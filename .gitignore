@@ -1,0 +1,44 @@
+# dependencies / build
+node_modules/
+dist/
+build/
+target/
+*.tsbuildinfo
+.pnpm-store/
+
+# runtime state (never commit)
+$VIRUS_HOME/
+.virus/
+*.db
+*.db-journal
+*.sqlite
+logs/
+artifacts/
+sandbox/
+cache/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# research / hunt output
+testing/
+raw/
+incidents/
+
+# editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# python
+__pycache__/
+*.pyc
+.venv/
+uv.lock.bak
