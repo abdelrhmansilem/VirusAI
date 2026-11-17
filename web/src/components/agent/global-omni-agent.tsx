@@ -105,33 +105,19 @@ export function GlobalOmniAgent() {
     <>
       {/* Floating Cyber Launcher Badge (Visible when drawer is closed) */}
       {!isOpen && (
-        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2">
+        <div className="fixed bottom-3 right-3 z-50">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="group flex items-center gap-2.5 rounded-full border border-[#C8102E]/60 bg-[#0E0F12]/95 px-3.5 py-2 text-white shadow-2xl backdrop-blur-md transition-all hover:scale-105 hover:border-[#C8102E] hover:bg-[#181A20] hover:shadow-[0_0_20px_rgba(200,16,46,0.35)]"
-            title="Open VirusAI Main Agent Copilot (Ctrl+Space)"
+            className="group relative flex size-8 items-center justify-center rounded-full border border-primary/50 bg-card/90 text-primary shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:border-primary hover:bg-card hover:shadow-md hover:shadow-primary/30"
+            title="VirusAI Main Agent (Ctrl+Space)"
           >
-            <div className="relative flex size-6 items-center justify-center rounded-full bg-[#C8102E] text-white shadow-md">
+            <div className="relative flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs">
               <Zap className="size-3.5 fill-current animate-pulse" />
-              <span className="absolute -top-1 -right-1 flex size-2.5">
+              <span className="absolute -top-0.5 -right-0.5 flex size-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500"></span>
+                <span className="relative inline-flex size-2 rounded-full bg-emerald-500"></span>
               </span>
-            </div>
-
-            <div className="flex flex-col text-left">
-              <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider">
-                <span>VIRUS<span className="text-[#C8102E]">AI</span> AGENT</span>
-                <span className="rounded bg-white/10 px-1 py-0.2 text-[8px] text-zinc-400">Ctrl+Space</span>
-              </div>
-              <div className="flex items-center gap-2 text-[9px] text-[#8A8D93]">
-                <span className="truncate max-w-[120px] text-zinc-300">
-                  {stats.activeTask || "Target Engagement"}
-                </span>
-                <span>•</span>
-                <span className="text-[#ff667a]">{stats.findingsCount} Vulns</span>
-              </div>
             </div>
           </button>
         </div>

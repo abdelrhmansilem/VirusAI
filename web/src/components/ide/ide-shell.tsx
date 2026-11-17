@@ -14,7 +14,6 @@ import { AgentPane } from "@/components/ide/agent-pane";
 import { FilesPane } from "@/components/ide/files-pane";
 import { FindingsHub } from "@/components/ide/findings-hub";
 import { ProjectSwitcher } from "@/components/project/project-switcher";
-import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { api as backendApi } from "@/lib/api";
 import { bridge, type AppInfo } from "@/lib/virusai";
@@ -474,9 +473,6 @@ export function IdeShell() {
           </div>
         )}
       </div>
-
-      {/* Global Floating Omni Agent & Hotkey HUD (Ctrl+Space) */}
-      <GlobalOmniAgent />
     </div>
   );
 }
