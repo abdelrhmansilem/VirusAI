@@ -209,6 +209,13 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("virusai_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
+	// Transitional alias: the Next bundle this engine still embeds was built
+	// when the project was called ARTEX and writes artex_token. Keep reading it
+	// so SSE, downloads and the proxied browser panes authenticate. Delete this
+	// branch once the Vite rebuild ships.
+	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
+		return c.Value
+	}
 	return r.URL.Query().Get("token")
 }
 

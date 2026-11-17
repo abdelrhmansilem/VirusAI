@@ -215,7 +215,7 @@ func (c *Cluster) init(ctx context.Context) error {
 
 // start launches the cluster and waits for it to accept connections.
 func (c *Cluster) start(ctx context.Context) error {
-	out, err := c.run(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", c.cfg.LogPath, "-w", "-t", "90", "start")
+	out, err := c.runDetached(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", c.cfg.LogPath, "-w", "-t", "90", "start")
 	if err != nil {
 		return fmt.Errorf("pgkit: start: %w (%s). Server log: %s\n%s", err, tail(out, 800), c.cfg.LogPath, c.logTail())
 	}
@@ -414,4 +414,30 @@ func tail(s string, n int) string {
 		return s
 	}
 	return "…" + s[len(s)-n:]
+}
+
+// runDetached executes a PostgreSQL program that leaves a background daemon
+// behind (pg_ctl start). Capturing its output through a pipe deadlocks: the
+// daemon inherits the pipe's write end, so the copy never reaches EOF and Run
+// waits forever even though pg_ctl itself already exited. A real file has no
+// such coupling: holding a file handle cannot block the reader.
+func (c *Cluster) runDetached(ctx context.Context, name string, args ...string) (string, error) {
+	exe := filepath.Join(c.bin, exeName(name))
+	f, err := os.CreateTemp("", "virusai-"+name+"-*.log")
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	defer os.Remove(path)
+
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = append(os.Environ(), "PGCONNECT_TIMEOUT=10")
+	cmd.Stdout = f
+	cmd.Stderr = f
+	hideWindow(cmd)
+	runErr := cmd.Run()
+	_ = f.Close()
+
+	out, _ := os.ReadFile(path)
+	return string(out), runErr
 }
