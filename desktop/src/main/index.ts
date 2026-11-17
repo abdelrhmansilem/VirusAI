@@ -44,6 +44,33 @@ function appUrl(pathname: string): string {
   return `${base.replace(/\/$/, "")}${pathname}`;
 }
 
+// The Next dev server can take several seconds to answer its first request.
+// A single loadURL at boot loses that race and strands the window on the error
+// splash. Poll the base URL until it answers before loading the app.
+async function waitForUi(url: string, timeoutMs = 45_000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const up = await new Promise<boolean>((resolve) => {
+      let done = false;
+      let timer: NodeJS.Timeout | undefined;
+      const finish = (value: boolean) => {
+        if (!done) { done = true; if (timer) clearTimeout(timer); resolve(value); }
+      };
+      timer = setTimeout(() => finish(false), 4000);
+      try {
+        const req = net.request({ url, method: "GET" });
+        req.on("response", (res) => finish(res.statusCode != null));
+        req.on("error", () => finish(false));
+        req.end();
+      } catch {
+        finish(false);
+      }
+    });
+    if (up) return true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
 function splashHtml(message: string): string {
   const escaped = message.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c] ?? c);
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -154,6 +181,9 @@ async function boot(window: BrowserWindow): Promise<void> {
   // The setup token only exists until an admin password is set. Copy it so the
   // first run does not depend on a terminal the operator no longer has open.
   if (state.setupToken) clipboard.writeText(state.setupToken);
+
+  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("waiting for the UI..."))}`);
+  await waitForUi(appUrl("/"));
 
   try {
     await window.loadURL(appUrl("/ide"));
