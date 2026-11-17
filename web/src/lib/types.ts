@@ -518,6 +518,10 @@ export interface Finding {
   source_task_id?: string;
   inherited?: boolean;
   assets?: FindingAsset[];
+  domain?: string;
+  url?: string;
+  poc?: string;
+  description?: string;
   ts: string;
 }
 
@@ -649,15 +653,18 @@ export interface ChatAttachment {
 
 export interface Activity {
   seq: number;
+  id?: number;
   intent_id?: string;
   worker: string; // session owner: planner | mainagent | work#1 ...
   ts: string;
+  created_at?: string;
   kind: ActivityKind;
   tool?: string;
   tool_use_id?: string;
   is_error?: boolean;
   summary: string;
   detail?: string;
+  content?: string;
   metadata?: {
     llm_transition?: LLMTransition;
   };
@@ -895,6 +902,10 @@ export interface TrafficExchange {
   status: number;
   content_type: string;
   resp_len: number;
+  scheme?: string;
+  path?: string;
+  duration_ms?: number;
+  created_at?: string;
 }
 
 export interface TrafficResp {
@@ -905,12 +916,25 @@ export interface TrafficResp {
   page?: number;
   size?: number;
   exchanges?: TrafficExchange[];
+  items?: TrafficExchange[];
 }
 
 // Full raw request/response of one exchange (lazy-loaded on row select).
 export interface TrafficDetail {
+  id?: string;
+  method?: string;
+  scheme?: string;
+  host?: string;
+  path?: string;
+  status?: number;
+  duration_ms?: number;
+  created_at?: string;
   req: string;
   resp: string;
+  request_headers?: Record<string, string>;
+  request_body?: string;
+  response_headers?: Record<string, string>;
+  response_body?: string;
   // WebSocket/SSE exchanges carry their messages separately (trafficStream);
   // stream_kind is "" for an ordinary exchange.
   stream_count?: number;

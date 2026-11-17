@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Not started
+**Status**: 004A implemented + verified at `ce77af5` — projects, sessions, memory and recall landed with gates PASS. UI slice (notes / IDE in `web/`) is in flight under Gemini and uncommitted at HEAD `6af8c52`; 004B per-project roots deferred
 
 **Input**: "Projects and sessions, notes with embedded images, and a memory that survives a restart so
 I do not start from zero every time."

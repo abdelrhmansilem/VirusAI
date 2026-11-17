@@ -110,6 +110,7 @@ import type {
   WorkspaceFile,
   WorkspaceListing,
 } from "@/lib/types";
+import { auth } from "@/lib/auth";
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -254,7 +255,7 @@ export const api = {
       new_password: newPassword,
     });
     if (res?.token) {
-      auth.saveToken(res.token);
+      auth.setToken(res.token);
     }
     return res;
   },
@@ -828,6 +829,7 @@ export const api = {
         (opts.order ? `&order=${encodeURIComponent(opts.order)}` : ""),
     ),
   trafficExchange: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
+  trafficDetail: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
   // One page of a WebSocket/SSE exchange's messages, in order.
   trafficStream: (id: string, offset = 0, limit = 50) =>
     get<TrafficStreamPage>(`/traffic/stream?exchange=${encodeURIComponent(id)}&offset=${offset}&limit=${limit}`),

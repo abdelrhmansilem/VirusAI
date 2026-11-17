@@ -29,6 +29,8 @@ export function GlobalOmniAgent() {
   const isOpen = useOmniAgentStore((s) => s.isOpen);
   const setOpen = useOmniAgentStore((s) => s.setOpen);
   const toggleOpen = useOmniAgentStore((s) => s.toggleOpen);
+  const expanded = useOmniAgentStore((s) => s.isExpanded);
+  const setExpanded = useOmniAgentStore((s) => s.setExpanded);
 
   const [stats, setStats] = React.useState<{
     activeTask?: string;
@@ -36,8 +38,6 @@ export function GlobalOmniAgent() {
     findingsCount: number;
     trafficCount: number;
   }>({ tasksCount: 0, findingsCount: 0, trafficCount: 0 });
-
-  const [expanded, setExpanded] = React.useState(false);
 
   // Poll system perception metrics periodically for the header status bar
   React.useEffect(() => {
@@ -60,7 +60,10 @@ export function GlobalOmniAgent() {
 
           const tCount = tasksRes.status === "fulfilled" ? tasksRes.value?.tasks?.length || 0 : 0;
           const fCount = findingsRes.status === "fulfilled" ? findingsRes.value?.length || 0 : 0;
-          const trCount = trafficRes.status === "fulfilled" ? trafficRes.value?.items?.length || 0 : 0;
+          const trCount =
+            trafficRes.status === "fulfilled"
+              ? trafficRes.value?.exchanges?.length || trafficRes.value?.items?.length || 0
+              : 0;
 
           setStats({
             activeTask: tName,
@@ -158,7 +161,7 @@ export function GlobalOmniAgent() {
                     </span>
                   </div>
                   <span className="text-[10px] text-[#8A8D93]">
-                    Connected to Terminal, Browser, Burp Proxy & Database
+                    Connected to Terminal, Browser, Proxy Workbench & Database
                   </span>
                 </div>
               </div>

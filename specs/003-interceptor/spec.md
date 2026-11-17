@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Not started
+**Status**: Implemented + verified — fail-closed scope gate built; 12/12 gate tests PASS and live e2e verified (no-task/empty-scope → 403, in-scope → 200 real response, out-of-scope → 403); G-scope GREEN
 
 **Input**: "A Burp-like proxy inside the app, and a hard scope boundary at both the proxy and the AI
 layer. Nothing out of scope leaves the machine."

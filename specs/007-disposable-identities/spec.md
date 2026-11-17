@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Not started
+**Status**: Implemented — engine COMPLETE at `6af8c52` (REST APIs in `server/identities.go`, 7 agent CoreTools, direct-egress client + host allowlist + guards; all 7 slices gated PASS per `engine-progress.md`). UI panel is Gemini's `web/` work, uncommitted
 
 **Input**: "Let an autonomous run mint its own test identity, wait for the verification mail, and keep
 the code as evidence — so a two-account IDOR or a password-reset audit stops depending on the

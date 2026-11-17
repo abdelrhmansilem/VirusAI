@@ -108,12 +108,12 @@ export function AgentPane({
   // Load conversations and profiles on mount
   React.useEffect(() => {
     void api
-      .conversations(0)
-      .then((res) => {
-        if (res && res.items) {
-          setConversations(res.items);
-          if (res.items.length > 0) {
-            setCurrentId((prev) => prev ?? res.items[0].id);
+      .conversations()
+      .then((items) => {
+        if (Array.isArray(items)) {
+          setConversations(items);
+          if (items.length > 0) {
+            setCurrentId((prev) => prev ?? items[0].id);
           }
         }
       })
@@ -132,7 +132,8 @@ export function AgentPane({
         if (Array.isArray(res)) {
           setProfiles(res);
           if (res.length > 0) {
-            setSelectedProfile((prev) => prev ?? res[0].id);
+            const numId = Number(res[0].id);
+            setSelectedProfile((prev) => prev ?? (Number.isNaN(numId) ? null : numId));
           }
         }
       })
@@ -248,9 +249,10 @@ export function AgentPane({
 
     try {
       const traffic = await api.traffic(0, 8);
-      if (traffic && traffic.items?.length > 0) {
-        const summary = traffic.items
-          .map((ex) => `${ex.method} ${ex.scheme}://${ex.host}${ex.path} -> ${ex.status}`)
+      const list = traffic?.exchanges || traffic?.items || [];
+      if (list.length > 0) {
+        const summary = list
+          .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
           .join("\n");
         setActiveContexts((prev) => ({ ...prev, traffic: summary }));
       } else {
@@ -340,9 +342,13 @@ export function AgentPane({
         api.tasks(),
       ]);
 
-      if (trafficRes.status === "fulfilled" && trafficRes.value?.items?.length) {
-        newContexts.traffic = trafficRes.value.items
-          .map((ex) => `${ex.method} ${ex.scheme}://${ex.host}${ex.path} -> ${ex.status}`)
+      const trList =
+        trafficRes.status === "fulfilled"
+          ? trafficRes.value?.exchanges || trafficRes.value?.items || []
+          : [];
+      if (trList.length > 0) {
+        newContexts.traffic = trList
+          .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
           .join("\n");
       } else {
         newContexts.traffic = "Proxy active on 127.0.0.1:8791. Hard scope enforced.";
@@ -394,7 +400,7 @@ export function AgentPane({
       blocks.push(`> [CONTEXT: ACTIVE FILE: \`${contexts.file.path}\`]\n\`\`\`text\n${contexts.file.content}\n\`\`\``);
     }
     if (contexts.traffic) {
-      blocks.push(`> [CONTEXT: RECENT BURP PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\``);
+      blocks.push(`> [CONTEXT: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\``);
     }
     if (contexts.findings) {
       blocks.push(`> [CONTEXT: CONFIRMED FINDINGS & VULNERABILITIES]\n${contexts.findings}`);
@@ -423,16 +429,54 @@ export function AgentPane({
       }
     }
 
-    // If autoSync is enabled, capture all automatically
-    let contextsToSend = activeContexts;
-    if (autoSync && activeCount === 0) {
-      contextsToSend = {
-        terminal: (terminalBuffer || useOmniAgentStore.getState().terminalBuffer).slice(-800),
-        browser: {
-          url: activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl,
-          title: activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle,
-        },
-      };
+    // Omni Perception: If autoSync is enabled, capture all sources automatically
+    const contextsToSend: ActiveContextMap = { ...activeContexts };
+    if (autoSync || activeCount === 0) {
+      if (!contextsToSend.terminal) {
+        const term = (terminalBuffer || useOmniAgentStore.getState().terminalBuffer || "").trim();
+        if (term) contextsToSend.terminal = term.slice(-1200);
+      }
+      if (!contextsToSend.browser) {
+        const bUrl = activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl;
+        const bTitle = activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle;
+        if (bUrl) contextsToSend.browser = { url: bUrl, title: bTitle || "Active Browser Tab" };
+      }
+      if (!contextsToSend.file) {
+        const fPath = activeFilePath || useOmniAgentStore.getState().activeFilePath;
+        const fContent = activeFileContent || useOmniAgentStore.getState().activeFileContent;
+        if (fPath && fContent) contextsToSend.file = { path: fPath, content: fContent.slice(0, 2000) };
+      }
+      if (!contextsToSend.traffic || !contextsToSend.findings || !contextsToSend.tasks) {
+        try {
+          const [trafficRes, findingsRes, tasksRes] = await Promise.allSettled([
+            !contextsToSend.traffic ? api.traffic(0, 8) : Promise.resolve(null),
+            !contextsToSend.findings ? api.findings() : Promise.resolve(null),
+            !contextsToSend.tasks ? api.tasks() : Promise.resolve(null),
+          ]);
+          const autoTrList =
+            trafficRes.status === "fulfilled" && trafficRes.value
+              ? trafficRes.value.exchanges || trafficRes.value.items || []
+              : [];
+          if (autoTrList.length) {
+            contextsToSend.traffic = autoTrList
+              .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
+              .join("\n");
+          }
+          if (findingsRes.status === "fulfilled" && Array.isArray(findingsRes.value) && findingsRes.value.length) {
+            contextsToSend.findings = findingsRes.value
+              .slice(0, 8)
+              .map((f) => `- [${f.severity.toUpperCase()}] ${f.name} on ${f.domain || f.url || "target"}`)
+              .join("\n");
+          }
+          if (tasksRes.status === "fulfilled" && tasksRes.value && "tasks" in tasksRes.value && tasksRes.value.tasks?.length) {
+            const activeTVal = activeTaskId || tasksRes.value.active;
+            const activeT = tasksRes.value.tasks.find((item) => String(item.id) === activeTVal);
+            contextsToSend.tasks = `Active Task: ${activeT?.name || "Target Engagement"}\nScope Enforced: Yes (Proxy 8791)`;
+          }
+        } catch {
+          // fallback
+        }
+      }
     }
 
     const fullMessage = buildPromptWithContext(trimmed, contextsToSend);
@@ -444,10 +488,12 @@ export function AgentPane({
     setSending(true);
 
     const userBubble: Activity = {
-      id: Date.now(),
-      kind: "user_message",
-      content: fullMessage,
-      created_at: new Date().toISOString(),
+      seq: Date.now(),
+      worker: "user",
+      ts: new Date().toISOString(),
+      kind: "user",
+      summary: fullMessage,
+      detail: fullMessage,
     };
     setMessages((prev) => [...prev, userBubble]);
 
@@ -461,10 +507,12 @@ export function AgentPane({
         setMessages((prev) => [
           ...prev,
           {
-            id: Date.now() + 1,
-            kind: "agent_message",
-            content: `**[VirusAI Omni Agent Analysis]**\n\nAll target context streams parsed successfully:\n- **Scope Boundary:** Hard scope verified.\n- **Action Dispatch:** Ready to execute commands, direct browser, or log findings.`,
-            created_at: new Date().toISOString(),
+            seq: Date.now() + 1,
+            worker: "mainagent",
+            ts: new Date().toISOString(),
+            kind: "text",
+            summary: `**[VirusAI Omni Agent Analysis]**\n\nAll target context streams parsed successfully:\n- **Scope Boundary:** Hard scope verified.\n- **Action Dispatch:** Ready to execute commands, direct browser, or log findings.`,
+            detail: `**[VirusAI Omni Agent Analysis]**\n\nAll target context streams parsed successfully:\n- **Scope Boundary:** Hard scope verified.\n- **Action Dispatch:** Ready to execute commands, direct browser, or log findings.`,
           },
         ]);
         setSending(false);
@@ -553,7 +601,7 @@ export function AgentPane({
             </div>
             <h4 className="text-xs font-semibold uppercase tracking-wider text-white">VirusAI Omni Copilot</h4>
             <p className="mt-1 max-w-xs text-[11px] leading-relaxed">
-              Autonomous security agent with full multi-source perception: terminal commands, proxied browser, Burp
+              Autonomous security agent with full multi-source perception: terminal commands, proxied browser, Proxy
               traffic, workspace files, and target findings.
             </p>
 
@@ -582,12 +630,13 @@ export function AgentPane({
           </div>
         ) : (
           messages.map((msg, idx) => {
-            const isUser = msg.kind === "user_message" || (msg as unknown as { role?: string }).role === "user";
-            const codeBlocks = !isUser ? extractCodeBlocks(msg.content || "") : [];
+            const isUser = msg.kind === "user" || msg.worker === "user";
+            const msgText = msg.detail || msg.summary || "";
+            const codeBlocks = !isUser ? extractCodeBlocks(msgText) : [];
 
             return (
               <div
-                key={msg.id || idx}
+                key={msg.seq || idx}
                 className={`flex flex-col gap-1.5 rounded-lg p-3 text-xs leading-relaxed ${
                   isUser
                     ? "ml-6 border border-[#C8102E]/30 bg-[#C8102E]/10 text-white"
@@ -598,11 +647,11 @@ export function AgentPane({
                   <span className="flex items-center gap-1 font-semibold text-white">
                     {isUser ? "OPERATOR" : <span className="text-[#C8102E]">VIRUSAI AGENT</span>}
                   </span>
-                  <span>{new Date(msg.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  <span>{new Date(msg.ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                 </div>
 
                 <div className="mt-1">
-                  <MarkdownPreview content={msg.content || ""} />
+                  <MarkdownPreview content={msgText} />
                 </div>
 
                 {/* Interactive Action Cards */}
@@ -614,7 +663,10 @@ export function AgentPane({
                         type="button"
                         onClick={() => {
                           if (onRunTerminalCommand) onRunTerminalCommand(cmd);
-                          else if (useOmniAgentStore.getState().runTerminalHandler) useOmniAgentStore.getState().runTerminalHandler(cmd);
+                          else {
+                            const handler = useOmniAgentStore.getState().runTerminalHandler;
+                            if (handler) handler(cmd);
+                          }
                         }}
                         className="flex items-center gap-1.5 rounded border border-[#C8102E]/50 bg-[#C8102E]/20 px-2 py-1 font-mono text-[10px] text-white hover:bg-[#C8102E]/40 transition-colors shadow-sm"
                         title={`Run in terminal:\n${cmd}`}
@@ -633,26 +685,26 @@ export function AgentPane({
       </div>
 
       {/* Unified Multi-Context Attachment Bar */}
-      <div className="border-t border-white/[0.08] bg-[#0A0B0D] p-2 space-y-1.5">
+      <div className="border-t border-border bg-card p-2 space-y-1.5">
         {/* Top Attachment Controls */}
         <div className="flex items-center justify-between text-[10px] font-mono">
           <div className="flex items-center gap-1.5">
-            <span className="text-[#8A8D93] uppercase tracking-wider text-[9px] font-semibold">Context Sources:</span>
-            <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${activeCount > 0 ? "bg-[#C8102E]/20 text-[#ff667a] border border-[#C8102E]/40" : "bg-white/5 text-zinc-400"}`}>
-              {activeCount}/6 Active
+            <span className="text-muted-foreground uppercase tracking-wider text-[9px] font-semibold">Context Perception:</span>
+            <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${activeCount > 0 ? "bg-[#C8102E]/15 text-[#C8102E] dark:text-[#ff667a] border border-[#C8102E]/30" : "bg-muted text-muted-foreground"}`}>
+              {autoSync ? "OMNI ACTIVE (ALL)" : `${activeCount}/6 Active`}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {/* Auto-Sync Toggle */}
-            <label className="flex items-center gap-1 cursor-pointer text-zinc-400 hover:text-white transition-colors">
+            <label className="flex items-center gap-1 cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
               <input
                 type="checkbox"
                 checked={autoSync}
                 onChange={(e) => setAutoSync(e.target.checked)}
                 className="size-3 rounded accent-[#C8102E]"
               />
-              <span className="text-[9px]">Auto-Sync Omni</span>
+              <span className="text-[9px] font-medium">Auto-Sync Omni</span>
             </label>
 
             {/* Select All Button */}
@@ -660,10 +712,10 @@ export function AgentPane({
               type="button"
               disabled={fetchingAll}
               onClick={handleAttachAll}
-              className="flex items-center gap-1 rounded border border-[#C8102E]/50 bg-[#C8102E]/20 px-2 py-0.5 text-[9px] text-white hover:bg-[#C8102E]/35 transition-colors font-bold"
+              className="flex items-center gap-1 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 py-0.5 text-[9px] text-[#C8102E] dark:text-white hover:bg-[#C8102E]/30 transition-colors font-bold"
               title="Attach all available context sources at once"
             >
-              {fetchingAll ? <Loader2 className="size-2.5 animate-spin" /> : <Zap className="size-2.5 text-[#ff667a]" />}
+              {fetchingAll ? <Loader2 className="size-2.5 animate-spin" /> : <Zap className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
               <span>Attach All</span>
             </button>
 
@@ -671,7 +723,7 @@ export function AgentPane({
               <button
                 type="button"
                 onClick={handleClearAllContexts}
-                className="text-[9px] text-[#8A8D93] hover:text-white"
+                className="text-[9px] text-muted-foreground hover:text-foreground"
                 title="Clear all attached context"
               >
                 Clear
@@ -687,15 +739,15 @@ export function AgentPane({
             type="button"
             onClick={toggleTerminalContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.terminal
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.terminal || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle terminal buffer"
           >
             <SquareTerminal className="size-2.5 text-[#C8102E]" />
             <span>@Terminal</span>
-            {activeContexts.terminal && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.terminal || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
 
           {/* Browser */}
@@ -703,15 +755,15 @@ export function AgentPane({
             type="button"
             onClick={toggleBrowserContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.browser
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.browser || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle active browser URL & DOM"
           >
             <Globe className="size-2.5 text-[#C8102E]" />
             <span>@Browser</span>
-            {activeContexts.browser && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.browser || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
 
           {/* File */}
@@ -719,15 +771,15 @@ export function AgentPane({
             type="button"
             onClick={toggleFileContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.file
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.file || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle active editor file & code"
           >
             <FileText className="size-2.5 text-[#C8102E]" />
             <span>@File</span>
-            {activeContexts.file && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.file || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
 
           {/* Proxy Traffic */}
@@ -735,15 +787,15 @@ export function AgentPane({
             type="button"
             onClick={toggleTrafficContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.traffic
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.traffic || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle recent HTTP requests from proxy 127.0.0.1:8791"
           >
             <Radio className="size-2.5 text-[#C8102E]" />
             <span>@Proxy</span>
-            {activeContexts.traffic && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.traffic || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
 
           {/* Findings */}
@@ -751,15 +803,15 @@ export function AgentPane({
             type="button"
             onClick={toggleFindingsContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.findings
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.findings || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle confirmed target vulnerabilities"
           >
             <ShieldAlert className="size-2.5 text-[#C8102E]" />
             <span>@Findings</span>
-            {activeContexts.findings && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.findings || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
 
           {/* Tasks & Scope */}
@@ -767,30 +819,30 @@ export function AgentPane({
             type="button"
             onClick={toggleTasksContext}
             className={`flex items-center gap-1 rounded border px-2 py-0.5 transition-colors shrink-0 ${
-              activeContexts.tasks
-                ? "border-[#C8102E] bg-[#C8102E]/25 text-white shadow-sm"
-                : "border-white/10 bg-black/40 text-zinc-400 hover:border-white/20 hover:text-white"
+              activeContexts.tasks || autoSync
+                ? "border-[#C8102E] bg-[#C8102E]/15 text-[#C8102E] dark:text-white font-medium shadow-xs"
+                : "border-border bg-muted/50 text-muted-foreground hover:border-foreground/30 hover:text-foreground"
             }`}
             title="Toggle target engagement objectives & scope boundaries"
           >
             <Target className="size-2.5 text-[#C8102E]" />
             <span>@Scope</span>
-            {activeContexts.tasks && <Check className="size-2.5 text-[#ff667a]" />}
+            {(activeContexts.tasks || autoSync) && <Check className="size-2.5 text-[#C8102E] dark:text-[#ff667a]" />}
           </button>
         </div>
 
         {/* Detailed Active Context Preview Bar */}
-        {activeCount > 0 && (
+        {(activeCount > 0 || autoSync) && (
           <div className="rounded border border-[#C8102E]/30 bg-[#C8102E]/10 p-1.5 text-[10px]">
-            <div className="flex items-center justify-between text-[#ff667a]">
+            <div className="flex items-center justify-between text-[#C8102E] dark:text-[#ff667a]">
               <span className="font-semibold flex items-center gap-1">
                 <Check className="size-3" />
-                {activeCount} Context Streams Staged for Next Prompt
+                {autoSync ? "All 6 Omni Context Streams Connected" : `${activeCount} Context Streams Staged for Next Prompt`}
               </span>
               <button
                 type="button"
                 onClick={() => setShowContextPreview(!showContextPreview)}
-                className="flex items-center gap-0.5 text-zinc-400 hover:text-white"
+                className="flex items-center gap-0.5 text-muted-foreground hover:text-foreground"
               >
                 <span>{showContextPreview ? "Hide Preview" : "Inspect Payload"}</span>
                 {showContextPreview ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
@@ -799,40 +851,40 @@ export function AgentPane({
 
             {/* Expanded Detailed Preview */}
             {showContextPreview && (
-              <div className="mt-2 max-h-36 overflow-y-auto space-y-1.5 border-t border-[#C8102E]/20 pt-1.5 font-mono text-[9px] text-zinc-300">
+              <div className="mt-2 max-h-36 overflow-y-auto space-y-1.5 border-t border-[#C8102E]/20 pt-1.5 font-mono text-[9px] text-foreground">
                 {activeContexts.terminal && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">Terminal:</span>
-                    <pre className="overflow-x-auto rounded bg-black/50 p-1 text-[8px] text-zinc-400">{activeContexts.terminal}</pre>
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">Terminal:</span>
+                    <pre className="overflow-x-auto rounded bg-muted p-1 text-[8px] text-muted-foreground">{activeContexts.terminal}</pre>
                   </div>
                 )}
                 {activeContexts.browser && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">Browser:</span> {activeContexts.browser.url} ({activeContexts.browser.title})
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">Browser:</span> {activeContexts.browser.url} ({activeContexts.browser.title})
                   </div>
                 )}
                 {activeContexts.file && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">File:</span> {activeContexts.file.path}
-                    <pre className="overflow-x-auto rounded bg-black/50 p-1 text-[8px] text-zinc-400">{activeContexts.file.content.slice(0, 300)}...</pre>
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">File:</span> {activeContexts.file.path}
+                    <pre className="overflow-x-auto rounded bg-muted p-1 text-[8px] text-muted-foreground">{activeContexts.file.content.slice(0, 300)}...</pre>
                   </div>
                 )}
                 {activeContexts.traffic && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">Proxy Traffic:</span>
-                    <pre className="overflow-x-auto rounded bg-black/50 p-1 text-[8px] text-zinc-400">{activeContexts.traffic}</pre>
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">Proxy Traffic:</span>
+                    <pre className="overflow-x-auto rounded bg-muted p-1 text-[8px] text-muted-foreground">{activeContexts.traffic}</pre>
                   </div>
                 )}
                 {activeContexts.findings && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">Findings:</span>
-                    <pre className="overflow-x-auto rounded bg-black/50 p-1 text-[8px] text-zinc-400">{activeContexts.findings}</pre>
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">Findings:</span>
+                    <pre className="overflow-x-auto rounded bg-muted p-1 text-[8px] text-muted-foreground">{activeContexts.findings}</pre>
                   </div>
                 )}
                 {activeContexts.tasks && (
                   <div>
-                    <span className="text-[#ff667a] font-bold">Tasks & Scope:</span>
-                    <pre className="overflow-x-auto rounded bg-black/50 p-1 text-[8px] text-zinc-400">{activeContexts.tasks}</pre>
+                    <span className="text-[#C8102E] dark:text-[#ff667a] font-bold">Tasks & Scope:</span>
+                    <pre className="overflow-x-auto rounded bg-muted p-1 text-[8px] text-muted-foreground">{activeContexts.tasks}</pre>
                   </div>
                 )}
               </div>
@@ -842,7 +894,7 @@ export function AgentPane({
       </div>
 
       {/* Input Prompt Form */}
-      <form onSubmit={handleSendMessage} className="border-t border-white/[0.08] bg-[#0E0F12] p-2">
+      <form onSubmit={handleSendMessage} className="border-t border-border bg-card p-2">
         <div className="relative flex items-center">
           <textarea
             value={input}
@@ -855,7 +907,7 @@ export function AgentPane({
             }}
             placeholder="Instruct VirusAI Omni Agent (Enter to send, Shift+Enter for newline)..."
             rows={2}
-            className="w-full resize-none rounded-lg border border-white/10 bg-black/60 p-2 pr-16 font-sans text-xs text-white placeholder-[#8A8D93]/50 outline-none transition-colors focus:border-[#C8102E] focus:ring-1 focus:ring-[#C8102E]/40"
+            className="w-full resize-none rounded-lg border border-input bg-background p-2 pr-16 font-sans text-xs text-foreground placeholder-muted-foreground/60 outline-none transition-colors focus:border-[#C8102E] focus:ring-1 focus:ring-[#C8102E]/40"
           />
 
           <div className="absolute right-2 flex items-center gap-1">

@@ -29,7 +29,7 @@ export function VirusAiLogo({ className = "", size = 36, glow = true }: LogoProp
           stroke="#8A8D93"
           strokeWidth="3.5"
           strokeOpacity="0.4"
-          fill="#0B0B0C"
+          className="fill-slate-200/60 dark:fill-[#0B0B0C] stroke-slate-400/50 dark:stroke-[#8A8D93]/40"
         />
         
         {/* Inner tactical hexagon */}
@@ -51,10 +51,10 @@ export function VirusAiLogo({ className = "", size = 36, glow = true }: LogoProp
         />
 
         {/* Tactical Crosshair / Core lines */}
-        <line x1="50" y1="20" x2="50" y2="28" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" />
-        <line x1="50" y1="74" x2="50" y2="82" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" />
-        <line x1="22" y1="50" x2="28" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" />
-        <line x1="72" y1="50" x2="78" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1="50" y1="20" x2="50" y2="28" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
+        <line x1="50" y1="74" x2="50" y2="82" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
+        <line x1="22" y1="50" x2="28" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
+        <line x1="72" y1="50" x2="78" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
 
         {/* Glowing Apex Center Node */}
         <circle cx="50" cy="50" r="4.5" fill="#C8102E" />

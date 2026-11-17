@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Not started
+**Status**: Portable distribution built + clean-install smoke test passed (146.6 MB portable, run from isolated data dir → `/api/health` 200; G-ship GREEN). This is NOT a completed "Signed installer": code signing, auto-update and application icon remain open follow-ups
 
 **Input**: "A productizable installable — like VS Code or Burp — with my branding, AGPL obligations
 met, and a first run that needs no terminal."

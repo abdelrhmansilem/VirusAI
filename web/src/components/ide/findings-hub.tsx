@@ -98,7 +98,9 @@ export function FindingsHub({ activeTaskId, onCreatePocNote, onSendToAgent }: Fi
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
-      f.name.toLowerCase().includes(q) ||
+      (f.name && f.name.toLowerCase().includes(q)) ||
+      (f.vulnclass && f.vulnclass.toLowerCase().includes(q)) ||
+      (f.summary && f.summary.toLowerCase().includes(q)) ||
       (f.domain && f.domain.toLowerCase().includes(q)) ||
       (f.description && f.description.toLowerCase().includes(q))
     );

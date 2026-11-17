@@ -12,11 +12,13 @@ import {
   FilePlus,
   Folder,
   FolderOpen,
+  FolderPlus,
   Play,
   Plus,
   RefreshCw,
   Save,
   Sparkles,
+  X,
 } from "lucide-react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -26,6 +28,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { bridge, type DirEntry } from "@/lib/virusai";
 import { MarkdownPreview } from "@/components/ide/markdown-preview";
 import { NOTE_TEMPLATES, type NoteTemplate } from "@/components/ide/notes-templates";
+import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
 interface NodeState {
   entries: DirEntry[] | null;
@@ -51,6 +54,7 @@ export function FilesPane({
   onActiveFileChange?: (path: string, content: string) => void;
 }) {
   const api = bridge();
+  const resolvedThemeMode = usePreferencesStore((s) => s.resolvedThemeMode);
   const [root, setRoot] = React.useState("");
   const [nodes, setNodes] = React.useState<Record<string, NodeState>>({});
   const [selected, setSelected] = React.useState<string>("");
@@ -60,7 +64,33 @@ export function FilesPane({
   const [error, setError] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [showTemplates, setShowTemplates] = React.useState(false);
+  const [creatingType, setCreatingType] = React.useState<"file" | "folder" | null>(null);
+  const [newItemName, setNewItemName] = React.useState("");
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
+
+  const handleCreateItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newItemName.trim();
+    if (!name || !api) return;
+    try {
+      if (creatingType === "file") {
+        await api.fs.write(name, "");
+        setCreatingType(null);
+        setNewItemName("");
+        setNodes({});
+        await loadDir("");
+        await openFile(name);
+      } else if (creatingType === "folder") {
+        await api.fs.mkdir(name);
+        setCreatingType(null);
+        setNewItemName("");
+        setNodes({});
+        await loadDir("");
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
 
   const loadDir = React.useCallback(
     async (path: string) => {
@@ -295,69 +325,13 @@ export function FilesPane({
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-[#0B0B0C]">
-      {/* File Tree Explorer (Left) */}
-      <div className="flex w-[35%] min-w-[170px] max-w-[280px] flex-col border-r border-white/[0.08] bg-[#0E0F12]">
-        <div className="flex items-center justify-between gap-1 border-b border-white/[0.08] px-2 py-1">
-          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[#8A8D93]" title={root}>
-            {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
-          </span>
-          <div className="flex items-center gap-1">
-            {/* New Note from Template */}
-            <div className="relative">
-              <button
-                type="button"
-                title="Create Note from Security Template"
-                className="flex items-center gap-1 rounded bg-[#C8102E]/10 border border-[#C8102E]/30 px-1.5 py-0.5 text-[10px] font-mono text-[#ff667a] hover:bg-[#C8102E]/25 transition-colors"
-                onClick={() => setShowTemplates((v) => !v)}
-              >
-                <Plus className="h-3 w-3" />
-                <span>Note</span>
-              </button>
-
-              {showTemplates && (
-                <div className="absolute left-0 top-full z-50 mt-1 w-56 rounded-lg border border-white/10 bg-[#141519] p-1.5 shadow-2xl backdrop-blur-md">
-                  <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-[#8A8D93]">
-                    Security Note Templates
-                  </div>
-                  {NOTE_TEMPLATES.map((tmpl) => (
-                    <button
-                      key={tmpl.id}
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-zinc-200 hover:bg-[#C8102E]/20 hover:text-white transition-colors"
-                      onClick={() => createNoteFromTemplate(tmpl)}
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-[#C8102E] shrink-0" />
-                      <span className="truncate">{tmpl.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <button
-              type="button"
-              title="Refresh Directory"
-              className="rounded p-1 text-[#8A8D93] hover:bg-white/10 hover:text-white"
-              onClick={() => {
-                setNodes({});
-                void loadDir("");
-              }}
-            >
-              <RefreshCw className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-auto py-1">{renderTree("", 0)}</div>
-      </div>
-
-      {/* Editor & Preview Surface (Right) */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#0B0B0C]" ref={editorContainerRef} onPaste={handlePaste}>
+    <div className="flex h-full min-h-0 bg-background text-foreground">
+      {/* Editor & Preview Surface (Left / Center) */}
+      <div className="flex min-w-0 flex-1 flex-col bg-background" ref={editorContainerRef} onPaste={handlePaste}>
         {/* Editor Toolbar Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0E0F12] px-2.5 py-1">
+        <div className="flex items-center justify-between gap-2 border-b border-border bg-card/60 backdrop-blur-xs px-2.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-mono text-[11px] text-zinc-300">
+            <span className="truncate font-mono text-[11px] text-foreground font-medium">
               {selected || "Select or create a file"}
               {dirty ? <span className="ml-1.5 text-[#C8102E] font-bold">●</span> : null}
             </span>
@@ -371,13 +345,13 @@ export function FilesPane({
           <div className="flex shrink-0 items-center gap-1.5">
             {/* Markdown View Modes (Only visible for .md files) */}
             {isMarkdown && (
-              <div className="flex items-center rounded border border-white/10 bg-black/40 p-0.5">
+              <div className="flex items-center rounded border border-border bg-background p-0.5">
                 <button
                   type="button"
                   title="Raw Editor"
                   onClick={() => setMode("edit")}
                   className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                    mode === "edit" ? "bg-white/15 text-white font-medium" : "text-[#8A8D93] hover:text-white"
+                    mode === "edit" ? "bg-accent text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <FileCode className="h-3 w-3" />
@@ -388,7 +362,7 @@ export function FilesPane({
                   title="Markdown Review (Preview)"
                   onClick={() => setMode("preview")}
                   className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                    mode === "preview" ? "bg-[#C8102E]/25 text-[#ff667a] font-medium" : "text-[#8A8D93] hover:text-white"
+                    mode === "preview" ? "bg-[#C8102E]/25 text-[#ff667a] font-medium" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Eye className="h-3 w-3" />
@@ -399,7 +373,7 @@ export function FilesPane({
                   title="Split View (Live Edit + Review)"
                   onClick={() => setMode("split")}
                   className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                    mode === "split" ? "bg-white/15 text-white font-medium" : "text-[#8A8D93] hover:text-white"
+                    mode === "split" ? "bg-accent text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <Columns className="h-3 w-3" />
@@ -414,7 +388,7 @@ export function FilesPane({
                 type="button"
                 onClick={handleRun}
                 title="Execute or test in active terminal"
-                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-500 hover:bg-emerald-500/20 transition-colors font-medium"
               >
                 <Play className="h-3 w-3 fill-current" />
                 <span>Test / Run</span>
@@ -429,7 +403,7 @@ export function FilesPane({
               className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
                 dirty
                   ? "bg-[#C8102E] text-white hover:bg-[#a00d24] shadow-[0_0_8px_rgba(200,16,46,0.3)]"
-                  : "bg-white/5 text-[#8A8D93] opacity-60"
+                  : "bg-muted text-muted-foreground opacity-60"
               }`}
               title="Save changes (Ctrl+S)"
             >
@@ -442,34 +416,33 @@ export function FilesPane({
         {/* Content Body */}
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {!selected ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-[#8A8D93]">
-              <div className="rounded-full border border-white/10 bg-white/[0.03] p-4">
-                <FileCode className="h-8 w-8 text-[#8A8D93]/60" />
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground">
+              <div className="rounded-full border border-border bg-card p-4 shadow-xs">
+                <FileCode className="h-8 w-8 text-muted-foreground/60" />
               </div>
               <p className="max-w-xs text-xs">
-                Select a file from the tree to edit or click <strong className="text-white">+ Note</strong> to start an
-                exploit PoC or target recon note.
+                Select a file from the explorer on the right or click <strong className="text-foreground">+ File</strong> / <strong className="text-foreground">+ Note</strong> to create exploit PoCs or notes.
               </p>
             </div>
           ) : mode === "preview" && isMarkdown ? (
-            <div className="h-full overflow-y-auto p-4 bg-[#0B0B0C]">
+            <div className="h-full overflow-y-auto p-4 bg-background">
               <MarkdownPreview content={content} currentFilePath={selected} />
             </div>
           ) : mode === "split" && isMarkdown ? (
             <div className="flex h-full w-full">
               {/* Left: CodeMirror */}
-              <div className="h-full w-1/2 border-r border-white/10 overflow-auto">
+              <div className="h-full w-1/2 border-r border-border overflow-auto">
                 <CodeMirror
                   value={content}
                   height="100%"
-                  theme="dark"
+                  theme={resolvedThemeMode === "dark" ? "dark" : "light"}
                   extensions={languageFor(selected)}
                   onChange={handleContentChange}
                   className="h-full text-xs font-mono"
                 />
               </div>
               {/* Right: Rendered Markdown */}
-              <div className="h-full w-1/2 overflow-y-auto p-4 bg-[#07080A]">
+              <div className="h-full w-1/2 overflow-y-auto p-4 bg-background">
                 <MarkdownPreview content={content} currentFilePath={selected} />
               </div>
             </div>
@@ -478,7 +451,7 @@ export function FilesPane({
               <CodeMirror
                 value={content}
                 height="100%"
-                theme="dark"
+                theme={resolvedThemeMode === "dark" ? "dark" : "light"}
                 extensions={languageFor(selected)}
                 onChange={handleContentChange}
                 className="h-full text-xs font-mono"
@@ -486,6 +459,124 @@ export function FilesPane({
             </div>
           )}
         </div>
+      </div>
+
+      {/* File Tree Explorer (Right Side) */}
+      <div className="flex w-64 min-w-[200px] max-w-[320px] shrink-0 flex-col border-l border-border bg-card/60 backdrop-blur-xs">
+        <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 bg-card/80">
+          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold" title={root}>
+            {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
+          </span>
+          <div className="flex items-center gap-0.5">
+            {/* New File Button */}
+            <button
+              type="button"
+              title="Create New File"
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              onClick={() => {
+                setCreatingType("file");
+                setNewItemName("");
+              }}
+            >
+              <FilePlus className="h-3.5 w-3.5" />
+            </button>
+
+            {/* New Folder Button */}
+            <button
+              type="button"
+              title="Create New Folder"
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              onClick={() => {
+                setCreatingType("folder");
+                setNewItemName("");
+              }}
+            >
+              <FolderPlus className="h-3.5 w-3.5" />
+            </button>
+
+            {/* New Note from Template */}
+            <div className="relative">
+              <button
+                type="button"
+                title="Create Note from Security Template"
+                className="flex items-center gap-1 rounded bg-[#C8102E]/10 border border-[#C8102E]/30 px-1.5 py-0.5 text-[10px] font-mono text-[#ff667a] hover:bg-[#C8102E]/25 transition-colors"
+                onClick={() => setShowTemplates((v) => !v)}
+              >
+                <Plus className="h-3 w-3" />
+                <span>Note</span>
+              </button>
+
+              {showTemplates && (
+                <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-border bg-card p-1.5 shadow-2xl backdrop-blur-md">
+                  <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                    Security Note Templates
+                  </div>
+                  {NOTE_TEMPLATES.map((tmpl) => (
+                    <button
+                      key={tmpl.id}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-foreground hover:bg-accent transition-colors"
+                      onClick={() => createNoteFromTemplate(tmpl)}
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#C8102E] shrink-0" />
+                      <span className="truncate">{tmpl.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              title="Refresh Directory"
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+              onClick={() => {
+                setNodes({});
+                void loadDir("");
+              }}
+            >
+              <RefreshCw className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline Creator Input Row */}
+        {creatingType && (
+          <form
+            onSubmit={(e) => void handleCreateItem(e)}
+            className="flex items-center gap-1 border-b border-border bg-accent/40 p-1.5 font-mono"
+          >
+            {creatingType === "file" ? (
+              <File className="size-3 text-[#ff4d6a] shrink-0" />
+            ) : (
+              <Folder className="size-3 text-amber-400 shrink-0" />
+            )}
+            <input
+              autoFocus
+              type="text"
+              placeholder={creatingType === "file" ? "name.md / script.py" : "folder-name"}
+              value={newItemName}
+              onChange={(e) => setNewItemName(e.target.value)}
+              className="h-5 flex-1 rounded border border-border bg-background px-1.5 text-[10px] text-foreground outline-none focus:border-primary"
+            />
+            <button
+              type="submit"
+              disabled={!newItemName.trim()}
+              className="rounded bg-primary/20 border border-primary/40 text-primary px-1.5 py-0.5 text-[9px] font-bold hover:bg-primary/30"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatingType(null)}
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-2.5" />
+            </button>
+          </form>
+        )}
+
+        <div className="min-h-0 flex-1 overflow-auto py-1">{renderTree("", 0)}</div>
       </div>
     </div>
   );

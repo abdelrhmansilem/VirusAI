@@ -22,6 +22,7 @@ import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
 import { SidebarSupportCard } from "./sidebar-support-card";
+import { ProjectSwitcher } from "@/components/project/project-switcher";
 
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
@@ -57,6 +58,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="px-2 pt-1 pb-1 border-b border-border/50">
+          <ProjectSwitcher className="w-full" />
+        </div>
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={sidebarItems} />

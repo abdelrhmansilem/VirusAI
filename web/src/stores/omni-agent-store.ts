@@ -12,6 +12,7 @@ export interface ContextSources {
 
 interface OmniAgentState {
   isOpen: boolean;
+  isExpanded: boolean;
   autoSync: boolean;
   sources: ContextSources;
 
@@ -30,6 +31,7 @@ interface OmniAgentState {
   // Actions
   setOpen: (open: boolean) => void;
   toggleOpen: () => void;
+  setExpanded: (expanded: boolean) => void;
   setAutoSync: (sync: boolean) => void;
   toggleSource: (key: keyof ContextSources) => void;
   setAllSources: (enabled: boolean) => void;
@@ -49,7 +51,8 @@ export const useOmniAgentStore = create<OmniAgentState>()(
   persist(
     (set) => ({
       isOpen: false,
-      autoSync: false,
+      isExpanded: false,
+      autoSync: true,
       sources: {
         terminal: true,
         browser: true,
@@ -71,6 +74,7 @@ export const useOmniAgentStore = create<OmniAgentState>()(
 
       setOpen: (open) => set({ isOpen: open }),
       toggleOpen: () => set((state) => ({ isOpen: !state.isOpen })),
+      setExpanded: (isExpanded) => set({ isExpanded }),
       setAutoSync: (autoSync) => set({ autoSync }),
 
       toggleSource: (key) =>

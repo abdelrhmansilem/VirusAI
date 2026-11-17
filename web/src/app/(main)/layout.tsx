@@ -16,6 +16,7 @@ import {
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { cn } from "@/lib/utils";
 import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
+import { useOmniAgentStore } from "@/stores/omni-agent-store";
 
 import { MainContent } from "./_components/main-content";
 
@@ -58,6 +59,9 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
     PREFERENCE_DEFAULTS.sidebar_collapsible,
   );
 
+  const isAgentOpen = useOmniAgentStore((s) => s.isOpen);
+  const isAgentExpanded = useOmniAgentStore((s) => s.isExpanded);
+
   if (!authed) return null;
 
   return (
@@ -77,7 +81,8 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
           "[html[data-content-layout=centered]_&>*]:max-w-screen-2xl",
           "peer-data-[variant=inset]:border",
           "[--dashboard-header-height:--spacing(12)]",
-          "min-w-0 overflow-x-hidden",
+          "min-w-0 overflow-x-hidden transition-[margin] duration-300",
+          isAgentOpen && (isAgentExpanded ? "mr-0 md:mr-[75vw] lg:mr-[60vw]" : "mr-0 sm:mr-[480px] md:mr-[540px]"),
         )}
       >
         <MainContent>{children}</MainContent>

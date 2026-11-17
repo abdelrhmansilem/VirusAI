@@ -69,11 +69,12 @@ export function MarkdownPreview({ content, className = "", currentFilePath = "" 
               <CodeBlock language={match ? match[1] : ""} code={codeString} />
             );
           },
-          img: ({ src, alt }) => {
-            let resolvedSrc = src || "";
+          img: ({ src, alt }: { src?: string | Blob; alt?: string }) => {
+            const rawSrc = typeof src === "string" ? src : "";
+            let resolvedSrc = rawSrc;
             // Resolve relative paths (e.g. ./img/shot.png or img/shot.png or notes/img/shot.png)
-            if (resolvedSrc && !resolvedSrc.startsWith("http://") && !resolvedSrc.startsWith("https://") && !resolvedSrc.startsWith("data:")) {
-              let cleanRel = resolvedSrc.replace(/^\.\//, "");
+            if (rawSrc && !rawSrc.startsWith("http://") && !rawSrc.startsWith("https://") && !rawSrc.startsWith("data:")) {
+              let cleanRel = rawSrc.replace(/^\.\//, "");
               if (currentFilePath && !cleanRel.startsWith("notes/")) {
                 const dir = currentFilePath.split("/").slice(0, -1).join("/");
                 if (dir) cleanRel = `${dir}/${cleanRel}`;
@@ -95,7 +96,7 @@ export function MarkdownPreview({ content, className = "", currentFilePath = "" 
                   }}
                 />
                 <div className="hidden items-center gap-2 p-3 text-[11px] text-amber-400 bg-amber-400/10 rounded">
-                  <span>Image unavailable: {src}</span>
+                  <span>Image unavailable: {rawSrc}</span>
                 </div>
                 {alt && <div className="mt-1 text-center font-mono text-[10px] text-[#8A8D93]">{alt}</div>}
               </div>

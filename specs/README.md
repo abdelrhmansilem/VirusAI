@@ -1,17 +1,24 @@
-# VirusAI â€” phase map
+# VirusAI — phase map
 
 Spec Kit is the system of record. One directory per phase, in build order. A phase is specified
 before it is built and is only closed when its gate evidence is written down.
 
 | # | Phase | Purpose | Status |
 |---|-------|---------|--------|
-| 001 | `001-engine-baseline` | Fork, decouple, owner of its own database, desktop shell that starts it | Implemented â€” gates G-build / G-run / G-auth green |
+| 001 | `001-engine-baseline` | Fork, decouple, owner of its own database, desktop shell that starts it | Implemented — gates G-build / G-run / G-auth green |
 | 002 | `002-ide-workspace` | Terminal (PowerShell + WSL), proxied browser, file tree/editor, splits and detachable tabs | In progress |
-| 003 | `003-interceptor` | Burp-like proxy inside the app: capture, pause, edit, forward, replay, hard scope gate | GREEN - fail-closed gate built, 12 tests + live e2e verified (allow + deny) |
-| 004 | `004-memory-projects` | Projects, sessions, notes with images, durable memory across runs | **Done (004A engine)** - projects/sessions/memory/recall landed (commit pending); notes + IDE UI in `web/` (Gemini, uncommitted) |
+| 003 | `003-interceptor` | Burp-like proxy inside the app: capture, pause, edit, forward, replay, hard scope gate | Implemented + verified — fail-closed gate built, 12/12 tests + live e2e (allow + deny); G-scope GREEN |
+| 004 | `004-memory-projects` | Projects, sessions, notes with images, durable memory across runs | 004A implemented + verified at `ce77af5` (projects/sessions/memory/recall); UI (notes/IDE) in flight in `web/` (Gemini, uncommitted); 004B per-project roots deferred |
 | 005 | `005-providers-skills` | AI providers, the important skills from `D:\skills`, MCP servers | Not started |
-| 006 | `006-distribution` | Signed installer, auto-update, first-run experience, licence compliance | Portable built (146.6 MB) and run from isolated data -> health 200. Signing and an app icon are follow-ups |
-| 007 | `007-disposable-identities` | Disposable email identities, OTP/verification-link extraction, evidence linkage - native Go, direct egress | Not started |
+| 006 | `006-distribution` | Signed installer, auto-update, first-run experience, licence compliance | Portable built + clean-install health 200 (G-ship GREEN). NOT a completed "Signed installer": code signing, auto-update and app icon are open follow-ups |
+| 007 | `007-disposable-identities` | Disposable email identities, OTP/verification-link extraction, evidence linkage — native Go, direct egress | Implemented — engine COMPLETE at `6af8c52` (REST APIs, 7 agent tools, guards; 7 slices gated PASS); UI panel is Gemini's `web/` work, uncommitted |
+| 008 | `008-backend-hardening` | Close the backend-review items still open at HEAD, plus retained hardening notes (no confirmed findings) | Specified — not started |
+
+Statuses above were reconciled against HEAD `6af8c52` by the backend review engagement
+`virusai-backend-review-2026-11-17` (T-08). Phase 008 neither renumbers nor replaces an earlier
+phase; it closes the still-open review items VAI-SRV-01 (partial), VAI-DB-03 and VAI-R6-01. The
+review produced **0 confirmed findings** — these are correctness/hardening closures of
+`needs_validation` items, not confirmed vulnerabilities.
 
 ## Rules for the table
 
@@ -20,4 +27,3 @@ before it is built and is only closed when its gate evidence is written down.
 - A phase may start before the previous one is closed only when it does not import that phase's
   unfinished behaviour.
 - Renumbering is not allowed. A dropped phase keeps its directory and gains `status: dropped`.
-

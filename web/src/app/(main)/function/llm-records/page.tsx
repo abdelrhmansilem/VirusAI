@@ -135,7 +135,7 @@ export default function LLMRecordsPage() {
   const [recEnabled, setRecEnabled] = React.useState(false);
   const [recBusy, setRecBusy] = React.useState(false);
 
-  // Inline detail panel (Burp-style split, not a dialog)
+  // Inline detail panel (Side-by-side split, not a dialog)
   const [selected, setSelected] = React.useState<LLMRecordItem | null>(null);
   const [detail, setDetail] = React.useState<LLMRecordDetail | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
@@ -373,7 +373,7 @@ export default function LLMRecordsPage() {
         </div>
       </div>
 
-      {/* History table + inline detail (Burp-style split) */}
+      {/* History table + inline detail (Side-by-side split) */}
       <div className="flex h-[calc(100vh-13rem)] min-h-0 flex-col gap-3">
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
           <div className="min-h-0 flex-1 overflow-auto">

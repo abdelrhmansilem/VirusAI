@@ -30,7 +30,7 @@ import {
 import { api } from "@/lib/api";
 import type { TrafficExchange, TrafficDetail } from "@/lib/types";
 
-interface BurpWorkbenchProps {
+interface ProxyWorkbenchProps {
   activeTaskId?: string;
   onSendToAgent?: (contextText: string) => void;
   onNavigateBrowser?: (url: string) => void;
@@ -47,7 +47,7 @@ interface InterceptedRequest {
   timestamp: string;
 }
 
-export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }: BurpWorkbenchProps) {
+export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }: ProxyWorkbenchProps) {
   const [activeTab, setActiveTab] = React.useState<TabMode>("intercept");
 
   // Intercept State
@@ -113,11 +113,12 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
   const fetchTraffic = React.useCallback(async () => {
     setLoadingHistory(true);
     try {
-      const res = await api.traffic(0, 100, "", "", "", "", activeTaskId);
-      if (res?.items) {
-        setTrafficItems(res.items);
-        if (!selectedExchange && res.items.length > 0) {
-          setSelectedExchange(res.items[0]);
+      const res = await api.traffic(0, 100);
+      const items = res?.exchanges || res?.items || [];
+      if (items.length > 0) {
+        setTrafficItems(items);
+        if (!selectedExchange) {
+          setSelectedExchange(items[0]);
         }
       }
     } catch {
@@ -130,9 +131,13 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
             scheme: "https",
             host: "target.com",
             path: "/api/v1/user/profile",
+            url: "https://target.com/api/v1/user/profile",
             status: 200,
             duration_ms: 84,
             created_at: new Date().toISOString(),
+            ts: new Date().toISOString(),
+            content_type: "application/json",
+            resp_len: 128,
           },
           {
             id: "tx-2",
@@ -140,9 +145,13 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
             scheme: "https",
             host: "target.com",
             path: "/api/v1/auth/login",
+            url: "https://target.com/api/v1/auth/login",
             status: 401,
             duration_ms: 120,
             created_at: new Date().toISOString(),
+            ts: new Date().toISOString(),
+            content_type: "application/json",
+            resp_len: 64,
           },
           {
             id: "tx-3",
@@ -150,9 +159,13 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
             scheme: "https",
             host: "unauthorized-cdn.net",
             path: "/tracker.js",
+            url: "https://unauthorized-cdn.net/tracker.js",
             status: 403,
             duration_ms: 12,
             created_at: new Date().toISOString(),
+            ts: new Date().toISOString(),
+            content_type: "application/javascript",
+            resp_len: 32,
           },
         ]);
       }
@@ -191,6 +204,8 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
           status: selectedExchange.status,
           duration_ms: selectedExchange.duration_ms,
           created_at: selectedExchange.created_at,
+          req: "",
+          resp: "",
           request_headers: {
             Host: selectedExchange.host,
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI-Sec/2.0",
@@ -243,7 +258,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
   // Send selected exchange to Repeater
   const sendToRepeater = (ex: TrafficExchange, detail?: TrafficDetail | null) => {
     setRepMethod(ex.method);
-    setRepUrl(`${ex.scheme}://${ex.host}${ex.path}`);
+    setRepUrl(ex.url || `${ex.scheme || "http"}://${ex.host}${ex.path || ""}`);
     if (detail?.request_headers) {
       const headerStr = Object.entries(detail.request_headers)
         .map(([k, v]) => `${k}: ${v}`)
@@ -258,7 +273,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
 
   // Send request / exchange to AI Agent for vulnerability audit
   const sendToAgent = (ex: TrafficExchange, detail?: TrafficDetail | null) => {
-    const rawReq = `${ex.method} ${ex.scheme}://${ex.host}${ex.path}\n${
+    const rawReq = `${ex.method} ${ex.url || `${ex.scheme || "http"}://${ex.host}${ex.path || ""}`}\n${
       detail?.request_headers
         ? Object.entries(detail.request_headers)
             .map(([k, v]) => `${k}: ${v}`)
@@ -274,7 +289,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
         : ""
     }\n\n${detail?.response_body || ""}`;
 
-    const prompt = `[BURP WORKBENCH EXAMINE]\nPlease analyze this HTTP transaction for vulnerabilities (IDOR, SQLi, SSRF, Auth Bypass, Information Leakage):\n\n\`\`\`http\n--- REQUEST ---\n${rawReq}\n\n--- RESPONSE ---\n${rawResp}\n\`\`\`\nSuggest concrete test payloads and attack vectors.`;
+    const prompt = `[PROXY WORKBENCH EXAMINE]\nPlease analyze this HTTP transaction for vulnerabilities (IDOR, SQLi, SSRF, Auth Bypass, Information Leakage):\n\n\`\`\`http\n--- REQUEST ---\n${rawReq}\n\n--- RESPONSE ---\n${rawResp}\n\`\`\`\nSuggest concrete test payloads and attack vectors.`;
 
     if (onSendToAgent) {
       onSendToAgent(prompt);
@@ -337,7 +352,8 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
     const q = filterQuery.toLowerCase();
     return (
       t.host.toLowerCase().includes(q) ||
-      t.path.toLowerCase().includes(q) ||
+      (t.path && t.path.toLowerCase().includes(q)) ||
+      (t.url && t.url.toLowerCase().includes(q)) ||
       t.method.toLowerCase().includes(q) ||
       String(t.status).includes(q)
     );
@@ -345,12 +361,12 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0B0B0C] text-zinc-200">
-      {/* Top Burp Workbench Sub-Nav */}
+      {/* Top Proxy Workbench Sub-Nav */}
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0E0F12] px-3">
         <div className="flex items-center gap-1">
           <div className="mr-2 flex items-center gap-1.5 text-[11px] font-bold text-white">
             <Shield className="size-3.5 text-[#C8102E]" />
-            <span className="tracking-wider">BURP WORKBENCH</span>
+            <span className="tracking-wider">PROXY WORKBENCH</span>
           </div>
 
           {/* TAB 1: INTERCEPT */}
@@ -685,12 +701,12 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                             </span>
                           </td>
                           <td className="px-3 py-1 text-white">{t.host}</td>
-                          <td className="px-3 py-1 max-w-[200px] truncate text-zinc-300">{t.path}</td>
+                          <td className="px-3 py-1 max-w-[200px] truncate text-zinc-300">{t.path || t.url || "/"}</td>
                           <td className="px-3 py-1">
                             <span
                               className={`rounded px-1 py-0.5 text-[10px] font-semibold ${
                                 t.status < 300
-                                  ? "text-emerald-400"
+                                    ? "text-emerald-400"
                                   : t.status < 400
                                   ? "text-blue-400"
                                   : isBlocked
@@ -701,7 +717,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                               {t.status}
                             </span>
                           </td>
-                          <td className="px-3 py-1 text-[#8A8D93]">{t.duration_ms}ms</td>
+                          <td className="px-3 py-1 text-[#8A8D93]">{t.duration_ms ?? 0}ms</td>
                           <td className="px-3 py-1">
                             {isBlocked ? (
                               <span className="flex items-center gap-1 text-[9px] text-red-400">
@@ -726,7 +742,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                 <div className="flex h-7 shrink-0 items-center justify-between border-b border-white/[0.08] px-3">
                   <span className="font-mono text-[10px] text-[#8A8D93] uppercase tracking-wider">
                     {selectedExchange
-                      ? `${selectedExchange.method} ${selectedExchange.scheme}://${selectedExchange.host}${selectedExchange.path}`
+                      ? `${selectedExchange.method} ${selectedExchange.url || `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`}`
                       : "Select a request from history"}
                   </span>
 
@@ -757,7 +773,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                           type="button"
                           onClick={() =>
                             onNavigateBrowser(
-                              `${selectedExchange.scheme}://${selectedExchange.host}${selectedExchange.path}`,
+                              selectedExchange.url || `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`,
                             )
                           }
                           className="flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-[#8A8D93] hover:text-white transition-colors"
@@ -784,11 +800,12 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                       </div>
                     ) : selectedDetail ? (
                       <pre className="whitespace-pre-wrap text-zinc-300">
-                        {`${selectedDetail.method} ${selectedDetail.path} HTTP/1.1\n`}
-                        {Object.entries(selectedDetail.request_headers || {})
-                          .map(([k, v]) => `${k}: ${v}`)
-                          .join("\n")}
-                        {selectedDetail.request_body ? `\n\n${selectedDetail.request_body}` : ""}
+                        {selectedDetail.req ||
+                          `${selectedDetail.method || "GET"} ${selectedDetail.path || "/"} HTTP/1.1\n` +
+                            Object.entries(selectedDetail.request_headers || {})
+                              .map(([k, v]) => `${k}: ${v}`)
+                              .join("\n") +
+                            (selectedDetail.request_body ? `\n\n${selectedDetail.request_body}` : "")}
                       </pre>
                     ) : (
                       <div className="text-zinc-500">No request selected</div>
@@ -801,7 +818,7 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                       <span>HTTP Response</span>
                       {selectedDetail && (
                         <span className="text-emerald-400">
-                          Status {selectedDetail.status} ({selectedDetail.duration_ms}ms)
+                          Status {selectedDetail.status ?? 200} ({selectedDetail.duration_ms ?? 0}ms)
                         </span>
                       )}
                     </div>
@@ -811,11 +828,12 @@ export function BurpWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }
                       </div>
                     ) : selectedDetail ? (
                       <pre className="whitespace-pre-wrap text-zinc-300">
-                        {`HTTP/1.1 ${selectedDetail.status}\n`}
-                        {Object.entries(selectedDetail.response_headers || {})
-                          .map(([k, v]) => `${k}: ${v}`)
-                          .join("\n")}
-                        {selectedDetail.response_body ? `\n\n${selectedDetail.response_body}` : ""}
+                        {selectedDetail.resp ||
+                          `HTTP/1.1 ${selectedDetail.status || 200}\n` +
+                            Object.entries(selectedDetail.response_headers || {})
+                              .map(([k, v]) => `${k}: ${v}`)
+                              .join("\n") +
+                            (selectedDetail.response_body ? `\n\n${selectedDetail.response_body}` : "")}
                       </pre>
                     ) : (
                       <div className="text-zinc-500">No response available</div>
