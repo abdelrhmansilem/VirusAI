@@ -7,10 +7,10 @@ before it is built and is only closed when its gate evidence is written down.
 |---|-------|---------|--------|
 | 001 | `001-engine-baseline` | Fork, decouple, owner of its own database, desktop shell that starts it | Implemented — gates G-build / G-run / G-auth green |
 | 002 | `002-ide-workspace` | Terminal (PowerShell + WSL), proxied browser, file tree/editor, splits and detachable tabs | In progress |
-| 003 | `003-interceptor` | Burp-like proxy inside the app: capture, pause, edit, forward, replay, hard scope gate | Not started |
+| 003 | `003-interceptor` | Burp-like proxy inside the app: capture, pause, edit, forward, replay, hard scope gate | In progress - fail-closed gate being implemented with tests |
 | 004 | `004-memory-projects` | Projects, sessions, notes with images, durable memory across runs | Not started |
 | 005 | `005-providers-skills` | AI providers, the important skills from `D:\skills`, MCP servers | Not started |
-| 006 | `006-distribution` | Signed installer, auto-update, first-run experience, licence compliance | Not started |
+| 006 | `006-distribution` | Signed installer, auto-update, first-run experience, licence compliance | Portable built (146.6 MB); clean-machine run being verified. Signing is a known follow-up |
 
 ## Rules for the table
 
