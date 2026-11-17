@@ -245,8 +245,8 @@ export function FilesPane({
           const stamp = Date.now();
           const imgRelPath = `notes/img/shot-${stamp}.png`;
           try {
-            // Write base64 image via fs bridge
-            await api.fs.write(imgRelPath, Buffer.from(base64, "base64").toString("binary"));
+            const binaryData = typeof Buffer !== "undefined" ? Buffer.from(base64, "base64").toString("binary") : atob(base64);
+            await api.fs.write(imgRelPath, binaryData);
             // Insert markdown link
             const mdTag = `\n![Screenshot](./${imgRelPath})\n`;
             setContent((prev) => prev + mdTag);

@@ -107,6 +107,7 @@ function webPreferences(): Electron.WebPreferences {
 }
 
 function createWindow(url?: string): BrowserWindow {
+  const iconPath = path.join(__dirname, "..", "..", "assets", "icon.ico");
   const window = new BrowserWindow({
     width: 1480,
     height: 940,
@@ -115,6 +116,7 @@ function createWindow(url?: string): BrowserWindow {
     backgroundColor: "#0B0B0C",
     show: true,
     title: "VirusAI",
+    icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: webPreferences(),
   });

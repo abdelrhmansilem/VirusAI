@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
+import { bridge } from "@/lib/virusai";
 
 interface ProjectSwitcherProps {
   className?: string;
@@ -38,9 +39,9 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
   const handleBrowseFolder = async () => {
     try {
-      const desktop = window.virusai?.app;
-      if (desktop?.chooseFolder) {
-        const folder = await desktop.chooseFolder();
+      const b = bridge();
+      if (b?.app?.chooseFolder) {
+        const folder = await b.app.chooseFolder();
         if (folder) setNewFolder(folder);
       }
     } catch (e) {
@@ -95,9 +96,10 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       setDropdownOpen(false);
       onProjectChange?.(p);
 
-      // Re-root local desktop workspace to project directory if specified
-      if (p.workspace_root && window.virusai?.fs?.setRoot) {
-        await window.virusai.fs.setRoot(p.workspace_root);
+      // Re-root local desktop or web workspace to project directory if specified
+      const b = bridge();
+      if (p.workspace_root && b?.fs?.setRoot) {
+        await b.fs.setRoot(p.workspace_root);
       }
 
       // Broadcast project change event for workspace & tasks

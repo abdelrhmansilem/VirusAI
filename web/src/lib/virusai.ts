@@ -9,6 +9,8 @@
  * embedded view.
  */
 
+import { auth } from "@/lib/auth";
+
 export interface DirEntry {
   name: string;
   path: string;
@@ -48,7 +50,7 @@ export interface Rect {
 }
 
 interface Bridge {
-  isDesktop: true;
+  isDesktop: boolean;
   app: {
     info(): Promise<AppInfo>;
     chooseFolder(): Promise<string | null>;
@@ -99,16 +101,149 @@ declare global {
   }
 }
 
+function createWebBridge(): Bridge {
+  const getAuthHeader = (): Record<string, string> => {
+    const token = typeof window !== "undefined" ? auth.getToken() : null;
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  };
+
+  return {
+    isDesktop: false,
+    app: {
+      async info() {
+        return {
+          version: "2.2.0",
+          platform: "web",
+          baseUrl: typeof window !== "undefined" ? window.location.origin : "",
+          setupToken: "",
+          workspaceRoot: "workspace",
+          proxyPort: 8791,
+          backendPort: 8790,
+          dev: false,
+        };
+      },
+      async chooseFolder() {
+        if (typeof window === "undefined") return null;
+        return window.prompt("Enter workspace folder path or relative subfolder:") || null;
+      },
+      async reveal() {},
+      async openExternal(url: string) {
+        if (typeof window !== "undefined") window.open(url, "_blank");
+      },
+    },
+    settings: {
+      async get() { return {}; },
+      async set(patch) { return patch; },
+    },
+    backend: {
+      async state() { return { ok: true }; },
+      async logs() { return []; },
+      async restart() { return {}; },
+      onLog() { return () => {}; },
+      onState() { return () => {}; },
+    },
+    fs: {
+      async root() {
+        return "workspace";
+      },
+      async setRoot(path: string) {
+        return path;
+      },
+      async list(relPath: string): Promise<DirEntry[]> {
+        const query = relPath ? `?path=${encodeURIComponent(relPath)}` : "";
+        const res = await fetch(`/api/workspace/list${query}`, {
+          headers: getAuthHeader(),
+        });
+        if (!res.ok) throw new Error(`Failed to list: ${res.statusText}`);
+        const data = await res.json();
+        return (data.entries || []).map((e: { name: string; path: string; dir: boolean; size: number; mtime: number }) => ({
+          name: e.name,
+          path: e.path,
+          dir: e.dir,
+          size: e.size,
+          mtime: e.mtime,
+        }));
+      },
+      async read(relPath: string): Promise<string> {
+        const res = await fetch(`/api/workspace/read?path=${encodeURIComponent(relPath)}`, {
+          headers: getAuthHeader(),
+        });
+        if (!res.ok) throw new Error(`Failed to read ${relPath}: ${res.statusText}`);
+        const data = await res.json();
+        if (data.binary) throw new Error("Binary file cannot be viewed in text editor");
+        return data.content ?? "";
+      },
+      async write(relPath: string, content: string): Promise<boolean> {
+        const res = await fetch("/api/workspace/write", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeader() },
+          body: JSON.stringify({ path: relPath, content }),
+        });
+        return res.ok;
+      },
+      async mkdir(relPath: string): Promise<boolean> {
+        const res = await fetch("/api/workspace/mkdir", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...getAuthHeader() },
+          body: JSON.stringify({ path: relPath }),
+        });
+        return res.ok;
+      },
+      async rename(from: string, to: string): Promise<boolean> {
+        const content = await this.read(from);
+        await this.write(to, content);
+        await this.remove(from);
+        return true;
+      },
+      async remove(relPath: string): Promise<boolean> {
+        const res = await fetch(`/api/workspace/delete?path=${encodeURIComponent(relPath)}`, {
+          method: "DELETE",
+          headers: getAuthHeader(),
+        });
+        return res.ok;
+      },
+    },
+    browser: {
+      async create() { return true; },
+      async setBounds() { return true; },
+      async setVisible() { return true; },
+      async navigate() { return true; },
+      async back() { return true; },
+      async forward() { return true; },
+      async reload() { return true; },
+      async devtools() { return true; },
+      async screenshot() { return ""; },
+      async destroy() { return true; },
+      async setProxy() { return true; },
+      async isProxied() { return true; },
+      onEvent() { return () => {}; },
+    },
+  };
+}
+
+let cachedWebBridge: Bridge | null = null;
+
 export function bridge(): Bridge | null {
   if (typeof window === "undefined") return null;
-  return window.virusai ?? null;
+  if (window.virusai) return window.virusai;
+  if (!cachedWebBridge) {
+    cachedWebBridge = createWebBridge();
+  }
+  return cachedWebBridge;
 }
 
 export function isDesktop(): boolean {
-  return bridge() !== null;
+  return typeof window !== "undefined" && !!window.virusai;
 }
 
 /** Absolute URL for a file inside the workspace, usable in <img src>. */
 export function workspaceFileUrl(rel: string): string {
-  return `virusai-file://local/${rel.split("/").map(encodeURIComponent).join("/")}`;
+  if (typeof window !== "undefined" && window.virusai) {
+    return `virusai-file://local/${rel.split("/").map(encodeURIComponent).join("/")}`;
+  }
+  return `/api/workspace/download?path=${encodeURIComponent(rel)}`;
 }
