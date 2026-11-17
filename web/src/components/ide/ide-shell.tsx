@@ -1,18 +1,28 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   Activity,
   Bot,
   Bug,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FolderOpen,
   Globe,
+  LayoutDashboard,
   LayoutGrid,
+  Moon,
+  Network,
   Plus,
+  Radio,
+  Settings,
   Shield,
   SquareTerminal,
+  Sun,
   Target,
+  Terminal,
   X,
 } from "lucide-react";
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
@@ -23,6 +33,8 @@ import { BurpWorkbench } from "@/components/ide/burp-workbench";
 import { FilesPane } from "@/components/ide/files-pane";
 import { FindingsHub } from "@/components/ide/findings-hub";
 import { TerminalView } from "@/components/ide/terminal-pane";
+import { VirusAiLogo } from "@/components/brand/logo";
+import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 import { api as backendApi } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { bridge, type AppInfo } from "@/lib/virusai";
@@ -31,7 +43,7 @@ import type { Finding, Task } from "@/lib/types";
 type Profile = { id: string; label: string; default?: boolean };
 type TerminalTab = { id: string; profile: string; label: string };
 type BrowserTab = { id: string; url: string; label: string };
-type HubView = "ide" | "burp" | "findings";
+type PlatformView = "ide" | "findings" | "tasks" | "dashboard";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 
@@ -62,14 +74,44 @@ export function IdeShell() {
   const [info, setInfo] = React.useState<AppInfo | null>(null);
   const [standalone, setStandalone] = React.useState<string>("");
 
-  // Primary Hub View: IDE Workspace vs Burp Workbench vs Findings
-  const [view, setView] = React.useState<HubView>("ide");
+  // Platform View (Unifying IDE & Console in one shell)
+  const [activePlatformView, setActivePlatformView] = React.useState<PlatformView>("ide");
 
-  // Pane Visibility Toggles (for IDE View)
+  // 5 Workspace Pane Visibility Toggles (Side-by-side flexibility!)
   const [showFiles, setShowFiles] = React.useState(true);
   const [showTerminal, setShowTerminal] = React.useState(true);
   const [showBrowser, setShowBrowser] = React.useState(true);
-  const [showAgent, setShowAgent] = React.useState(true);
+  const [showBurp, setShowBurp] = React.useState(true); // Burp Proxy side-by-side with browser!
+  const [showAgent, setShowAgent] = React.useState(false); // Can be toggled on demand
+
+  // Quick Console Bottom Drawer inside IDE
+  const [showConsoleDrawer, setShowConsoleDrawer] = React.useState(false);
+
+  // Theme Management (Light / Dark Mode toggle)
+  const [isDark, setIsDark] = React.useState(true);
+
+  React.useEffect(() => {
+    if (typeof document !== "undefined") {
+      const hasDark = document.documentElement.classList.contains("dark");
+      setIsDark(hasDark);
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const nextDark = !isDark;
+    setIsDark(nextDark);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", nextDark);
+      document.documentElement.setAttribute("data-theme-mode", nextDark ? "dark" : "light");
+      document.documentElement.style.colorScheme = nextDark ? "dark" : "light";
+      try {
+        localStorage.setItem("theme_mode", nextDark ? "dark" : "light");
+        document.cookie = `theme_mode=${nextDark ? "dark" : "light"}; path=/; max-age=31536000`;
+      } catch {
+        // silent
+      }
+    }
+  };
 
   // Cross-pane & Inter-component Context
   const [activeFilePath, setActiveFilePath] = React.useState("");
@@ -145,16 +187,19 @@ export function IdeShell() {
   // Keyboard Shortcuts for Toggles & Views
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Views: Ctrl+1 (IDE), Ctrl+2 (Burp), Ctrl+3 (Findings)
+      // Platform Views: Ctrl+1 (IDE), Ctrl+2 (Findings), Ctrl+3 (Tasks), Ctrl+4 (Dashboard)
       if ((e.ctrlKey || e.metaKey) && e.key === "1") {
         e.preventDefault();
-        setView("ide");
+        setActivePlatformView("ide");
       } else if ((e.ctrlKey || e.metaKey) && e.key === "2") {
         e.preventDefault();
-        setView("burp");
+        setActivePlatformView("findings");
       } else if ((e.ctrlKey || e.metaKey) && e.key === "3") {
         e.preventDefault();
-        setView("findings");
+        setActivePlatformView("tasks");
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "4") {
+        e.preventDefault();
+        setActivePlatformView("dashboard");
       }
       // Pane Toggles
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.shiftKey) {
@@ -166,17 +211,29 @@ export function IdeShell() {
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
         togglePane("browser");
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        togglePane("burp");
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         togglePane("agent");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        setShowConsoleDrawer((v) => !v);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const togglePane = (pane: "files" | "terminal" | "browser" | "agent") => {
-    const activeCount = (showFiles ? 1 : 0) + (showTerminal ? 1 : 0) + (showBrowser ? 1 : 0) + (showAgent ? 1 : 0);
+  const togglePane = (pane: "files" | "terminal" | "browser" | "burp" | "agent") => {
+    const activeCount =
+      (showFiles ? 1 : 0) +
+      (showTerminal ? 1 : 0) +
+      (showBrowser ? 1 : 0) +
+      (showBurp ? 1 : 0) +
+      (showAgent ? 1 : 0);
+
     if (pane === "files") {
       if (showFiles && activeCount <= 1) return;
       setShowFiles((v) => !v);
@@ -186,6 +243,9 @@ export function IdeShell() {
     } else if (pane === "browser") {
       if (showBrowser && activeCount <= 1) return;
       setShowBrowser((v) => !v);
+    } else if (pane === "burp") {
+      if (showBurp && activeCount <= 1) return;
+      setShowBurp((v) => !v);
     } else if (pane === "agent") {
       if (showAgent && activeCount <= 1) return;
       setShowAgent((v) => !v);
@@ -193,22 +253,20 @@ export function IdeShell() {
   };
 
   const handleRunInTerminal = (cmd: string) => {
-    setView("ide");
+    setActivePlatformView("ide");
     setShowTerminal(true);
     setPendingCmd(cmd);
   };
 
   const handleNavigateBrowser = (targetUrl: string) => {
-    setView("ide");
+    setActivePlatformView("ide");
     setShowBrowser(true);
     setActiveBrowserUrl(targetUrl);
     if (activeBrowser) {
       if (api) {
         void api.browser.navigate(activeBrowser, targetUrl);
       }
-      setBrowsers((prev) =>
-        prev.map((b) => (b.id === activeBrowser ? { ...b, url: targetUrl } : b)),
-      );
+      setBrowsers((prev) => prev.map((b) => (b.id === activeBrowser ? { ...b, url: targetUrl } : b)));
     } else {
       const tab = { id: uid(), url: targetUrl, label: "browser" };
       setBrowsers([tab]);
@@ -217,7 +275,7 @@ export function IdeShell() {
   };
 
   const handleSendToAgent = (promptText: string) => {
-    setView("ide");
+    setActivePlatformView("ide");
     setShowAgent(true);
     setAgentInjectedPrompt(promptText);
   };
@@ -226,16 +284,22 @@ export function IdeShell() {
     if (!api) return;
     const safeName = finding.name.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase().slice(0, 30);
     const notePath = `notes/findings/poc-${safeName}.md`;
-    const noteContent = `# Proof of Concept: ${finding.name}\n\n**Severity:** ${finding.severity.toUpperCase()}\n**Target Domain:** \`${finding.domain || "target.com"}\`\n**Target URL:** \`${finding.url || ""}\`\n**Discovered:** ${new Date().toLocaleDateString()}\n\n## 1. Vulnerability Summary\n${finding.description || "Describe the vulnerability here."}\n\n## 2. Exploitation Steps\n\`\`\`http\n${finding.poc || "GET / HTTP/1.1\nHost: target.com"}\n\`\`\`\n\n## 3. Impact Assessment\n- Unauthorized data access or manipulation.\n\n## 4. Remediation Guidance\n- Validate and sanitize input.\n- Implement strict access controls.\n`;
+    const noteContent = `# Proof of Concept: ${finding.name}\n\n**Severity:** ${finding.severity.toUpperCase()}\n**Target Domain:** \`${
+      finding.domain || "target.com"
+    }\`\n**Target URL:** \`${finding.url || ""}\`\n**Discovered:** ${new Date().toLocaleDateString()}\n\n## 1. Vulnerability Summary\n${
+      finding.description || "Describe the vulnerability here."
+    }\n\n## 2. Exploitation Steps\n\`\`\`http\n${
+      finding.poc || "GET / HTTP/1.1\nHost: target.com"
+    }\n\`\`\`\n\n## 3. Impact Assessment\n- Unauthorized data access or manipulation.\n\n## 4. Remediation Guidance\n- Validate and sanitize input.\n- Implement strict access controls.\n`;
 
     try {
       await api.fs.write(notePath, noteContent);
       setActiveFilePath(notePath);
       setActiveFileContent(noteContent);
-      setView("ide");
+      setActivePlatformView("ide");
       setShowFiles(true);
     } catch {
-      setView("ide");
+      setActivePlatformView("ide");
       setShowFiles(true);
     }
   };
@@ -253,13 +317,14 @@ export function IdeShell() {
     setActiveBrowser(tab.id);
   };
 
+  // 1. Terminal Pane Component
   const terminalPane = (
     <Pane
       title="terminal"
       actions={
         <>
           <select
-            className="rounded border border-white/10 bg-black/40 px-1 py-0.5 text-[11px] text-zinc-300 outline-none"
+            className="rounded border border-border bg-background/80 px-1 py-0.5 text-[11px] text-foreground outline-none"
             value={terminals.find((t) => t.id === activeTerminal)?.profile ?? profiles[0]?.id ?? "powershell"}
             onChange={(event) => addTerminal(event.target.value)}
           >
@@ -302,7 +367,7 @@ export function IdeShell() {
           </div>
         ))}
         {terminals.length === 0 ? (
-          <div className="flex h-full items-center justify-center gap-2 text-xs text-[#8A8D93]">
+          <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
             <SquareTerminal className="h-4 w-4" /> no terminal session
           </div>
         ) : null}
@@ -310,6 +375,7 @@ export function IdeShell() {
     </Pane>
   );
 
+  // 2. Files & Editor Pane
   const filesPane = (
     <Pane
       title="files & editor"
@@ -332,6 +398,7 @@ export function IdeShell() {
     </Pane>
   );
 
+  // 3. Browser Pane (Embedded Proxied Chromium)
   const browserPane = (
     <Pane
       title="browser"
@@ -366,18 +433,40 @@ export function IdeShell() {
               tabId={tab.id}
               active={activeBrowser === tab.id}
               initialUrl={tab.url}
-              visible={showBrowser && view === "ide"}
+              visible={showBrowser && activePlatformView === "ide"}
               onUrlChange={(url) => setActiveBrowserUrl(url)}
             />
           </div>
         ))}
         {browsers.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-xs text-[#8A8D93]">no browser tab</div>
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">no browser tab</div>
         ) : null}
       </div>
     </Pane>
   );
 
+  // 4. Burp Proxy & Workbench Pane (SIDE-BY-SIDE WITH BROWSER!)
+  const burpPane = (
+    <Pane
+      title="Burp Proxy & Workbench"
+      actions={
+        <IconButton title="Open in its own window" onClick={() => detach("burp", "")}>
+          <ExternalLink className="h-3 w-3" />
+        </IconButton>
+      }
+      tabs={[]}
+      activeTab=""
+      onSelect={() => undefined}
+    >
+      <BurpWorkbench
+        activeTaskId={activeTaskId}
+        onSendToAgent={handleSendToAgent}
+        onNavigateBrowser={handleNavigateBrowser}
+      />
+    </Pane>
+  );
+
+  // 5. AI Attack Agent Pane
   const agentPane = (
     <Pane
       title="AI Attack Agent"
@@ -396,41 +485,45 @@ export function IdeShell() {
         activeFilePath={activeFilePath}
         activeFileContent={activeFileContent}
         injectedPrompt={agentInjectedPrompt}
+        activeTaskId={activeTaskId}
         onRunTerminalCommand={handleRunInTerminal}
         onNavigateBrowser={handleNavigateBrowser}
       />
     </Pane>
   );
 
-  // Dynamic Sizing calculation
-  const activeCount = (showFiles ? 1 : 0) + (showTerminal ? 1 : 0) + (showBrowser ? 1 : 0) + (showAgent ? 1 : 0);
-
-  // Proportions when 4 panes are visible
-  const filesSize = activeCount === 4 ? "20%" : activeCount === 3 ? "24%" : "30%";
-  const terminalSize = activeCount === 4 ? "32%" : activeCount === 3 ? "40%" : "50%";
-  const browserSize = activeCount === 4 ? "26%" : activeCount === 3 ? "36%" : "50%";
-  const agentSize = activeCount === 4 ? "22%" : activeCount === 3 ? "30%" : "40%";
+  // Active Panes Count
+  const activePanes = [
+    showFiles && { id: "files", pane: filesPane, min: "12%", def: "20%" },
+    showTerminal && { id: "terminal", pane: terminalPane, min: "15%", def: "24%" },
+    showBrowser && { id: "browser", pane: browserPane, min: "18%", def: "28%" },
+    showBurp && { id: "burp", pane: burpPane, min: "18%", def: "28%" },
+    showAgent && { id: "agent", pane: agentPane, min: "15%", def: "20%" },
+  ].filter(Boolean) as { id: string; pane: React.ReactNode; min: string; def: string }[];
 
   return (
-    <div className="flex h-screen w-full flex-col bg-[#0B0B0C] text-zinc-200">
-      {/* Top Header */}
-      <header className="flex h-9 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0B0B0C] px-3">
-        {/* Brand & Workspace root */}
-        <div className="flex items-center gap-2">
-          <span className="text-[12px] font-bold tracking-[0.16em] text-white">
-            VIRUS<span className="text-[#C8102E]">AI</span>
-          </span>
-          <span className="rounded bg-white/[0.05] px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-[#8A8D93]">
-            v2.0
-          </span>
+    <div className="flex h-screen w-full flex-col bg-background text-foreground transition-colors duration-150">
+      {/* ============================================================== */}
+      {/* GLOBAL PLATFORM HEADER (UNIFYING IDE & CONSOLE IN ONE SYSTEM)  */}
+      {/* ============================================================== */}
+      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/60 backdrop-blur-sm px-3">
+        {/* Brand & Project Switcher */}
+        <div className="flex items-center gap-2.5">
+          <Link href="/ide" className="flex items-center gap-2 hover:opacity-85 transition-opacity">
+            <VirusAiLogo size={24} glow={false} />
+            <div className="flex items-baseline gap-1 font-bold tracking-wider text-xs">
+              <span>VIRUS</span>
+              <span className="text-[#C8102E]">AI</span>
+            </div>
+          </Link>
 
-          {/* Project / Engagement Switcher (Phase 004) */}
-          <div className="flex items-center gap-1.5 border-l border-white/10 pl-2">
+          {/* Project & Engagement Selector */}
+          <div className="flex items-center gap-1.5 border-l border-border pl-2.5">
             <Target className="size-3 text-[#C8102E]" />
             <select
               value={activeTaskId}
               onChange={(e) => void handleSwitchProject(e.target.value)}
-              className="h-6 max-w-[150px] truncate rounded border border-white/10 bg-black/60 px-1.5 font-mono text-[10px] text-zinc-200 outline-none hover:border-white/20 focus:border-[#C8102E]"
+              className="h-6 max-w-[150px] truncate rounded border border-border bg-background px-1.5 font-mono text-[10px] text-foreground outline-none hover:border-primary/50 focus:border-primary"
               title="Current Active Target Project / Engagement"
             >
               {tasks.map((t) => (
@@ -441,25 +534,19 @@ export function IdeShell() {
               {tasks.length === 0 && <option value="">Default Project</option>}
             </select>
           </div>
-
-          {info?.workspaceRoot ? (
-            <span className="max-w-[18ch] truncate font-mono text-[10px] text-[#8A8D93]" title={info.workspaceRoot}>
-              {info.workspaceRoot}
-            </span>
-          ) : null}
         </div>
 
-        {/* Center-Left: Primary Hub Views (IDE vs Burp vs Findings) */}
-        <div className="flex items-center rounded-lg border border-white/10 bg-black/60 p-0.5 shadow-inner">
+        {/* Center: Omni-Platform Navigation (Seamless Transit between IDE & Console) */}
+        <div className="flex items-center rounded-lg border border-border bg-background/80 p-0.5 shadow-xs">
           <button
             type="button"
-            onClick={() => setView("ide")}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
-              view === "ide"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                : "text-[#8A8D93] hover:text-white"
+            onClick={() => setActivePlatformView("ide")}
+            className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] font-semibold transition-all ${
+              activePlatformView === "ide"
+                ? "bg-[#C8102E]/20 text-[#ff4d6a] border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
+                : "text-muted-foreground hover:text-foreground"
             }`}
-            title="IDE Workspace (Ctrl+1)"
+            title="Offensive Security 5-Pane IDE (Ctrl+1)"
           >
             <LayoutGrid className="size-3" />
             <span>Workspace IDE</span>
@@ -467,43 +554,110 @@ export function IdeShell() {
 
           <button
             type="button"
-            onClick={() => setView("burp")}
+            onClick={() => setActivePlatformView("dashboard")}
             className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
-              view === "burp"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                : "text-[#8A8D93] hover:text-white"
+              activePlatformView === "dashboard"
+                ? "bg-[#C8102E]/20 text-[#ff4d6a] border border-[#C8102E]/50"
+                : "text-muted-foreground hover:text-foreground"
             }`}
-            title="In-App Burp Workbench: Proxy 8791, Repeater & Scope (Ctrl+2)"
+            title="Security Overview Dashboard (Ctrl+4)"
           >
-            <Shield className="size-3 text-[#C8102E]" />
-            <span>Burp Workbench</span>
+            <LayoutDashboard className="size-3" />
+            <span>Dashboard</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setView("findings")}
+            onClick={() => setActivePlatformView("tasks")}
             className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
-              view === "findings"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                : "text-[#8A8D93] hover:text-white"
+              activePlatformView === "tasks"
+                ? "bg-[#C8102E]/20 text-[#ff4d6a] border border-[#C8102E]/50"
+                : "text-muted-foreground hover:text-foreground"
             }`}
-            title="Target Findings & Vulnerability Tracker (Ctrl+3)"
+            title="Targets & Tasks (Ctrl+3)"
           >
-            <Bug className="size-3 text-amber-400" />
+            <Target className="size-3" />
+            <span>Tasks</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActivePlatformView("findings")}
+            className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
+              activePlatformView === "findings"
+                ? "bg-[#C8102E]/20 text-[#ff4d6a] border border-[#C8102E]/50"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            title="Vulnerability Findings & PoCs (Ctrl+2)"
+          >
+            <Bug className="size-3 text-amber-500" />
             <span>Findings</span>
           </button>
+
+          <Link
+            href="/function/assets"
+            className="flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Network className="size-3" />
+            <span>Assets</span>
+          </Link>
         </div>
 
-        {/* Center: Segmented Pane Toggles (Visible when in IDE mode) */}
-        {view === "ide" && (
-          <div className="flex items-center rounded-lg border border-white/10 bg-black/60 p-0.5 shadow-inner">
+        {/* Right Actions: Theme Toggle, Quick Console Drawer, Status */}
+        <div className="flex items-center gap-2">
+          {/* Light / Dark Mode Switcher (Fixed and fully dynamic!) */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-foreground hover:bg-muted transition-colors"
+            title={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
+          >
+            {isDark ? <Sun className="size-3 text-amber-400" /> : <Moon className="size-3 text-indigo-500" />}
+            <span className="capitalize">{isDark ? "Light" : "Dark"}</span>
+          </button>
+
+          {/* Quick Console Drawer Toggle */}
+          <button
+            type="button"
+            onClick={() => setShowConsoleDrawer((v) => !v)}
+            className={`flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] transition-colors ${
+              showConsoleDrawer
+                ? "border-primary bg-primary/20 text-primary font-bold"
+                : "border-border bg-background text-muted-foreground hover:text-foreground"
+            }`}
+            title="Toggle Console Hub Drawer (Ctrl+H)"
+          >
+            <span>Hub</span>
+            {showConsoleDrawer ? <ChevronDown className="size-2.5" /> : <ChevronUp className="size-2.5" />}
+          </button>
+
+          <span
+            className={`flex items-center gap-1.5 font-mono text-[10px] ${
+              api ? "text-emerald-500" : "text-amber-500"
+            }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full bg-current ${api ? "shadow-[0_0_6px_#10b981]" : ""}`} />
+            {api ? "8790" : "WEB"}
+          </span>
+        </div>
+      </header>
+
+      {/* ============================================================== */}
+      {/* WORKSPACE SUB-HEADER: 5 PANE TOGGLES (SIDE-BY-SIDE FLEXIBILITY) */}
+      {/* ============================================================== */}
+      {activePlatformView === "ide" && (
+        <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-card/40 px-3">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground mr-1">Panes:</span>
+
+            {/* Pane 1: Files */}
             <button
               type="button"
               onClick={() => togglePane("files")}
-              className={`flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
                 showFiles
-                  ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                  : "text-[#8A8D93] hover:text-white"
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
               title="Toggle Files & Editor (Ctrl+B)"
             >
@@ -511,13 +665,14 @@ export function IdeShell() {
               <span>Files</span>
             </button>
 
+            {/* Pane 2: Terminal */}
             <button
               type="button"
               onClick={() => togglePane("terminal")}
-              className={`flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
                 showTerminal
-                  ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                  : "text-[#8A8D93] hover:text-white"
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
               title="Toggle Multi-Terminal (Ctrl+J)"
             >
@@ -525,27 +680,44 @@ export function IdeShell() {
               <span>Terminal</span>
             </button>
 
+            {/* Pane 3: Browser */}
             <button
               type="button"
               onClick={() => togglePane("browser")}
-              className={`flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
                 showBrowser
-                  ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                  : "text-[#8A8D93] hover:text-white"
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
-              title="Toggle Proxied Browser (Ctrl+Shift+B)"
+              title="Toggle Proxied Chromium Browser (Ctrl+Shift+B)"
             >
-              <Globe className="h-3 w-3" />
+              <Globe className="h-3 w-3 text-blue-400" />
               <span>Browser</span>
             </button>
 
+            {/* Pane 4: Burp Proxy (SIDE-BY-SIDE WITH BROWSER!) */}
+            <button
+              type="button"
+              onClick={() => togglePane("burp")}
+              className={`flex items-center gap-1 rounded px-2.5 py-0.5 font-mono text-[10px] transition-all ${
+                showBurp
+                  ? "bg-[#C8102E]/25 text-[#ff4d6a] font-bold border border-[#C8102E]/60 shadow-[0_0_8px_rgba(200,16,46,0.3)]"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Toggle Burp Proxy & Workbench (Ctrl+Shift+P) — Opens side-by-side with Browser!"
+            >
+              <Shield className="h-3 w-3 text-[#C8102E]" />
+              <span>Burp Proxy</span>
+            </button>
+
+            {/* Pane 5: AI Agent */}
             <button
               type="button"
               onClick={() => togglePane("agent")}
-              className={`flex items-center gap-1.5 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
                 showAgent
-                  ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/50 shadow-[0_0_8px_rgba(200,16,46,0.25)]"
-                  : "text-[#8A8D93] hover:text-white"
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
               title="Toggle AI Attack Agent (Ctrl+Shift+A)"
             >
@@ -553,100 +725,163 @@ export function IdeShell() {
               <span>AI Agent</span>
             </button>
           </div>
-        )}
 
-        {/* Right meta & status */}
-        <div className="flex items-center gap-2.5 text-[11px] text-[#8A8D93]">
-          <span className={`flex items-center gap-1.5 font-mono text-[10px] ${api ? "text-emerald-400" : "text-amber-400"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full bg-current ${api ? "shadow-[0_0_6px_#10b981]" : ""}`} />
-            {api ? "ENGINE 8790" : "BROWSER MODE"}
-          </span>
-
-          <a
-            className="rounded border border-white/10 bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-[#C8102E]/50 hover:bg-[#C8102E]/10 hover:text-white"
-            href="/function/tasks"
-          >
-            Tasks
-          </a>
-
-          <a
-            className="rounded border border-white/10 bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-[#C8102E]/50 hover:bg-[#C8102E]/10 hover:text-white"
-            href="/dashboard"
-          >
-            Console
-          </a>
+          <div className="flex items-center gap-3 font-mono text-[10px] text-muted-foreground">
+            <span>Proxy: 127.0.0.1:8791</span>
+            {info?.workspaceRoot && (
+              <span className="max-w-[25ch] truncate" title={info.workspaceRoot}>
+                {info.workspaceRoot}
+              </span>
+            )}
+          </div>
         </div>
-      </header>
+      )}
 
-      {/* Workspace Body */}
-      <div className="min-h-0 flex-1">
+      {/* ============================================================== */}
+      {/* MAIN CONTENT AREA: WORKSPACE OR UNIFIED CONSOLE PAGES          */}
+      {/* ============================================================== */}
+      <div className="relative min-h-0 flex-1">
         {standalone ? (
           <div className="h-full">
             {standalone === "terminal" ? terminalPane : null}
             {standalone === "files" ? filesPane : null}
             {standalone === "browser" ? browserPane : null}
+            {standalone === "burp" ? burpPane : null}
             {standalone === "agent" ? agentPane : null}
           </div>
-        ) : view === "burp" ? (
-          <BurpWorkbench
-            activeTaskId={activeTaskId}
-            onSendToAgent={handleSendToAgent}
-            onNavigateBrowser={handleNavigateBrowser}
-          />
-        ) : view === "findings" ? (
+        ) : activePlatformView === "findings" ? (
           <FindingsHub
             activeTaskId={activeTaskId}
             onCreatePocNote={handleCreatePocNote}
             onSendToAgent={handleSendToAgent}
           />
-        ) : activeCount === 1 ? (
-          <div className="h-full w-full">
-            {showFiles && filesPane}
-            {showTerminal && terminalPane}
-            {showBrowser && browserPane}
-            {showAgent && agentPane}
+        ) : activePlatformView === "tasks" ? (
+          <div className="h-full overflow-y-auto p-6 bg-background">
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h1 className="text-lg font-bold text-foreground">Engagements & Tasks</h1>
+                  <p className="text-xs text-muted-foreground">
+                    Active task scopes are enforced in real-time by the proxy scope gate.
+                  </p>
+                </div>
+                <Link
+                  href="/function/tasks"
+                  className="rounded border border-primary/50 bg-primary/20 px-3 py-1 font-mono text-xs text-primary hover:bg-primary/30"
+                >
+                  Full Tasks Console ↗
+                </Link>
+              </div>
+
+              <div className="grid gap-3">
+                {tasks.map((t) => (
+                  <div
+                    key={t.id}
+                    onClick={() => void handleSwitchProject(t.id)}
+                    className={`cursor-pointer rounded-lg border p-4 transition-all ${
+                      activeTaskId === t.id
+                        ? "border-primary bg-primary/10 shadow-xs"
+                        : "border-border bg-card hover:border-primary/40"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs font-bold text-foreground">
+                        {t.name || `Task #${t.id}`}
+                      </span>
+                      {activeTaskId === t.id && (
+                        <span className="rounded bg-primary px-2 py-0.5 font-mono text-[9px] font-bold text-white">
+                          ACTIVE SCOPE
+                        </span>
+                      )}
+                    </div>
+                    {t.description && <p className="mt-1 text-xs text-muted-foreground">{t.description}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
+        ) : activePlatformView === "dashboard" ? (
+          <div className="h-full overflow-y-auto p-6 bg-background">
+            <div className="max-w-5xl mx-auto space-y-4">
+              <div className="flex items-center justify-between">
+                <h1 className="text-lg font-bold text-foreground">Security Operations Dashboard</h1>
+                <Link
+                  href="/dashboard"
+                  className="rounded border border-primary/50 bg-primary/20 px-3 py-1 font-mono text-xs text-primary hover:bg-primary/30"
+                >
+                  Full Dashboard Console ↗
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-4 font-mono">
+                <div className="rounded-lg border border-border bg-card p-4">
+                  <div className="text-[10px] text-muted-foreground uppercase">Proxy Status</div>
+                  <div className="text-lg font-bold text-emerald-500 mt-1">127.0.0.1:8791</div>
+                  <div className="text-[10px] text-muted-foreground mt-1">Scope Gate Active</div>
+                </div>
+                <div className="rounded-lg border border-border bg-card p-4">
+                  <div className="text-[10px] text-muted-foreground uppercase">Active Project</div>
+                  <div className="text-lg font-bold text-foreground mt-1">
+                    {tasks.find((t) => t.id === activeTaskId)?.name || "Default Project"}
+                  </div>
+                  <div className="text-[10px] text-muted-foreground mt-1">ID #{activeTaskId || "1"}</div>
+                </div>
+                <div className="rounded-lg border border-border bg-card p-4">
+                  <div className="text-[10px] text-muted-foreground uppercase">Engine Supervisor</div>
+                  <div className="text-lg font-bold text-foreground mt-1">Port 8790</div>
+                  <div className="text-[10px] text-muted-foreground mt-1">PostgreSQL 8792</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : activePanes.length === 1 ? (
+          /* Single Pane Full Screen (100%) */
+          <div className="h-full w-full">{activePanes[0].pane}</div>
         ) : (
-          <PanelGroup id="virusai-ide-dynamic-4pane" orientation="horizontal" className="h-full">
-            {showFiles && (
-              <>
-                <Panel defaultSize={filesSize} minSize="12%" className="min-w-0">
-                  {filesPane}
+          /* Dynamic Multi-Pane Layout (Side-by-Side!) */
+          <PanelGroup id="virusai-ide-dynamic-panes" orientation="horizontal" className="h-full">
+            {activePanes.map((p, idx) => (
+              <React.Fragment key={p.id}>
+                <Panel defaultSize={p.def} minSize={p.min} className="min-w-0">
+                  {p.pane}
                 </Panel>
-                <PanelResizeHandle className="w-[3px] bg-white/[0.06] transition-colors hover:bg-[#C8102E]" />
-              </>
-            )}
-
-            {showTerminal && (
-              <>
-                <Panel defaultSize={terminalSize} minSize="20%" className="min-w-0">
-                  {terminalPane}
-                </Panel>
-                {(showBrowser || showAgent) && (
-                  <PanelResizeHandle className="w-[3px] bg-white/[0.06] transition-colors hover:bg-[#C8102E]" />
+                {idx < activePanes.length - 1 && (
+                  <PanelResizeHandle className="w-[3px] bg-border transition-colors hover:bg-primary" />
                 )}
-              </>
-            )}
-
-            {showBrowser && (
-              <>
-                <Panel defaultSize={browserSize} minSize="18%" className="min-w-0">
-                  {browserPane}
-                </Panel>
-                {showAgent && (
-                  <PanelResizeHandle className="w-[3px] bg-white/[0.06] transition-colors hover:bg-[#C8102E]" />
-                )}
-              </>
-            )}
-
-            {showAgent && (
-              <Panel defaultSize={agentSize} minSize="18%" className="min-w-0">
-                {agentPane}
-              </Panel>
-            )}
+              </React.Fragment>
+            ))}
           </PanelGroup>
         )}
+
+        {/* ============================================================== */}
+        {/* IN-APP CONSOLE HUB DRAWER (Quick Access to Findings & Tasks)   */}
+        {/* ============================================================== */}
+        {showConsoleDrawer && activePlatformView === "ide" && (
+          <div className="absolute bottom-0 left-0 right-0 z-30 h-72 border-t-2 border-primary bg-card/95 shadow-2xl backdrop-blur-md transition-all">
+            <div className="flex h-7 items-center justify-between border-b border-border bg-muted/50 px-3">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-foreground">
+                In-App Console Hub (Findings & Project Context)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowConsoleDrawer(false)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="h-[calc(100%-28px)] overflow-hidden">
+              <FindingsHub
+                activeTaskId={activeTaskId}
+                onCreatePocNote={handleCreatePocNote}
+                onSendToAgent={handleSendToAgent}
+              />
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Global Floating Omni Agent & Hotkey HUD (Ctrl+Space) */}
+      <GlobalOmniAgent />
     </div>
   );
 }
@@ -665,7 +900,7 @@ function IconButton({
       type="button"
       title={title}
       onClick={onClick}
-      className="rounded p-1 text-[#8A8D93] hover:bg-white/10 hover:text-white transition-colors"
+      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
     >
       {children}
     </button>
@@ -688,17 +923,17 @@ function Pane({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex h-full min-h-0 flex-col border border-white/[0.06] bg-[#0B0B0C]">
-      <div className="flex h-7 shrink-0 items-center gap-1 border-b border-white/[0.08] bg-[#0E0F12] px-1.5">
-        <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-[#8A8D93]">{title}</span>
+    <section className="flex h-full min-h-0 flex-col border border-border bg-card">
+      <div className="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-muted/40 px-1.5">
+        <span className="mr-1 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">{title}</span>
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {tabs.map((tab) => (
             <div
               key={tab.id}
               className={`group flex max-w-[14ch] items-center gap-1 rounded-t px-2 py-[2px] font-mono text-[11px] transition-all ${
                 activeTab === tab.id
-                  ? "border-b-2 border-[#C8102E] bg-white/[0.07] text-white font-medium"
-                  : "text-[#8A8D93] hover:bg-white/[0.03] hover:text-white"
+                  ? "border-b-2 border-primary bg-background text-foreground font-medium"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
               <button type="button" className="truncate" onClick={() => onSelect(tab.id)}>
@@ -706,7 +941,7 @@ function Pane({
               </button>
               <button
                 type="button"
-                className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-[#C8102E]"
+                className="opacity-0 transition-opacity group-hover:opacity-100 hover:text-primary"
                 onClick={tab.onClose}
                 title="Close"
               >

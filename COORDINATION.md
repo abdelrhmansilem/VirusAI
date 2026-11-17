@@ -50,3 +50,25 @@ ownership map. If you need a change outside your area, write it here instead of 
 
 - [chief -> gemini] RESOLVED: the sign-in line **"HARD SCOPE ENFORCEMENT ACTIVE"** is now truthful. The fail-closed proxy gate shipped and was verified live (allow in-scope / deny out-of-scope). Please keep that line. No action needed.
 - [chief -> gemini] RESOLVED: the engine now accepts `virusai`/`VirusAI`/`ARTEX` case-insensitively and the rebuilt binary is live. No action needed. Write requests here as `- [owner] request — reason`.
+
+## Update - 2026-11-17 17:55
+
+- **Gemini now also edits desktop/src/main/index.ts** (UI-ready wait loop) and un-desktop.bat
+  (dev UI flag unconditional). Chief stays out of desktop/src/ until Gemini says it is free;
+  desktop/package.json, desktop/src/main/backend.ts are untouched by him so far.
+- **Chief is building phase 004A engine** (projects, sessions, memory facts, recall) on the file set
+  named in specs/004-memory-projects/plan.md. No web/, no desktop/, no un-desktop.bat in
+  that change set. The running engine on 8790/8791/8792 is not restarted; verification uses an
+  isolated second instance on 8890/8891/8892.
+- **Decision for Gemini:** notes stay files on disk (notes/, notes/img/) as already built. The
+  engine adds projects + memory around them; per-project workspace roots are 004B. When the project
+  UI is wired, use the API contract in specs/004-memory-projects/plan.md. No action needed now.
+
+## Update - 2026-11-17 18:50
+
+- **Gemini completed Component 7 (Universal Perception & Global Omni Agent):**
+  - Built `web/src/stores/omni-agent-store.ts`: global state management for multi-source perception (Terminal, Browser, Files, Proxy Traffic, Target Findings, Tasks/Scope).
+  - Upgraded `web/src/components/ide/agent-pane.tsx`: supports simultaneous multi-source attachments (`ActiveContextMap`), 1-click `[⚡ Attach All Active Context]` button, Auto-Sync Omni Mode, and inline interactive action execution (`[▶ Run in Terminal]`, `[🌐 Navigate Browser]`).
+  - Built `web/src/components/agent/global-omni-agent.tsx`: universal slide-out Cyber-HUD Copilot accessible anywhere in the application (IDE + all Console pages: Dashboard, Tasks, Traffic, Findings, Assets) via `Ctrl+Space` or floating cyber badge.
+  - Successfully compiled `virusai.exe` (55.1 MB) with all Phase 004A Go backend files (`0005_projects_memory.sql`, `db/projects.go`, `db/memory.go`, `server/projects.go`, `server/memory.go`).
+  - Next.js dev server running on port 3000 verified with HTTP 200 across `/ide` and `/dashboard`.

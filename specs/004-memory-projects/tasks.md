@@ -51,3 +51,10 @@
 - [x] T024: Global Theme Unification: Jet Black (`#0B0B0C`), Smoke Grey (`#8A8D93`), and Cherry Red (`#C8102E`) enforced across both `:root` and `.dark`.
 - [x] T026: Project & Engagement Switcher (`api.tasks` / `api.setActive`) integrated into IDE Header with live scope synchronization.
 - [x] T027: AI Agent Dynamic Injected Prompt Bridge (`injectedPrompt`) from Repeater, History, and Findings.
+
+### Component 7: Multi-Source Perception & Global Omni Agent (`global-omni-agent.tsx` & `omni-agent-store.ts`)
+- [x] T028: Multi-Context Staging State (`ActiveContextMap`): simultaneous attachment of Terminal, Browser, Active File, Proxy Traffic, Target Findings, and Tasks/Scope.
+- [x] T029: 1-Click `[⚡ Attach All Active Context]` button: concurrent asynchronous resolution of all 6 perception streams.
+- [x] T030: Expandable Context Staging Inspector & Auto-Sync Omni Mode (`useOmniAgentStore`).
+- [x] T031: Global Omni Agent Drawer: accessible from any route across both IDE and Console views via hotkey (`Ctrl+Space`) and Cyber Launcher floating badge.
+- [x] T032: Actionable Agent Cards: inline command execution in terminal (`[▶ Run in Terminal]`), browser steering (`[🌐 Navigate Browser]`), and findings registration.

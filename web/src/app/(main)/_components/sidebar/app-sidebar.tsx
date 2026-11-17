@@ -14,6 +14,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { APP_CONFIG } from "@/config/app-config";
+import { VirusAiLogo } from "@/components/brand/logo";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
@@ -41,11 +42,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild>
-              <Link prefetch={false} href="/function/tasks">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/logo.png" alt="ARTEX" width={40} height={40} className="shrink-0" />
-                <span className="font-semibold text-base">{APP_CONFIG.name}</span>
+            <SidebarMenuButton asChild className="h-11 px-2.5 hover:bg-white/5 transition-colors">
+              <Link prefetch={true} href="/ide" className="flex items-center gap-2.5">
+                <VirusAiLogo size={28} glow={false} />
+                <div className="flex flex-col">
+                  <span className="font-bold text-[13px] tracking-wider text-foreground">
+                    VIRUS<span className="text-[#C8102E]">AI</span>
+                  </span>
+                  <span className="text-[9px] font-mono text-muted-foreground uppercase tracking-widest">
+                    Sec IDE v2.0
+                  </span>
+                </div>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

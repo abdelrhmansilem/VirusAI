@@ -15,6 +15,7 @@ import {
 } from "@/lib/preferences/layout";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { cn } from "@/lib/utils";
+import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 
 import { MainContent } from "./_components/main-content";
 
@@ -81,6 +82,7 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
       >
         <MainContent>{children}</MainContent>
       </SidebarInset>
+      <GlobalOmniAgent />
     </SidebarProvider>
   );
 }
