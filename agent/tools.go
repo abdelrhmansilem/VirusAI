@@ -7,9 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/virusboda/virusai/db"
+	"github.com/virusboda/virusai/identities"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -142,7 +143,9 @@ type ToolSet struct {
 	cs              *db.CompanyStore // company store (optional)
 	ts              *db.ExplorationStore
 	worker          string
-	taskID          int64 // PG tasks.id; 0 when unknown (tests / orchestrator cross-task reads)
+	// identityProviderFor is overridden by tests; nil = production adapters.
+	identityProviderFor func(name string) (identities.Provider, error)
+	taskID              int64 // PG tasks.id; 0 when unknown (tests / orchestrator cross-task reads)
 	// coverageDisabled mirrors tasks.coverage_enabled=false. Stored inverted so the
 	// zero value (all existing ToolSet constructions) means ENABLED — matching the
 	// DB default (true). When true: graphOverviewData drops the coverage block, the

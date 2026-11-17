@@ -88,3 +88,8 @@ func allowHost(host string) error {
 var UsernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,23}$`)
 
 func ValidUsername(s string) bool { return UsernamePattern.MatchString(s) }
+
+// Exported constructors for production wiring (servers and agent tools).
+// Tests use the package-local constructors with an httptest base URL and client.
+func NewGuerrilla() Provider { return newGuerrilla("") }
+func NewMaildrop() Provider  { return newMaildrop("") }

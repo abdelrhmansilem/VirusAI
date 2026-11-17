@@ -20,17 +20,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Autumn-27/norma/llm"
+	actool "github.com/Autumn-27/norma/tool"
+	"github.com/Autumn-27/norma/transcript"
 	"github.com/virusboda/virusai/agent"
 	"github.com/virusboda/virusai/db"
 	"github.com/virusboda/virusai/egress"
+	"github.com/virusboda/virusai/identities"
 	"github.com/virusboda/virusai/intercept"
 	"github.com/virusboda/virusai/llmpool"
 	"github.com/virusboda/virusai/llmrec"
 	"github.com/virusboda/virusai/report"
 	"github.com/virusboda/virusai/traffic"
-	"github.com/Autumn-27/norma/llm"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
 )
 
 // BuildVersion is the backend application version, injected from cmd/virusai at
@@ -55,8 +56,10 @@ type Server struct {
 	setupMu    sync.Mutex
 	setupToken string // one-time token POST /api/auth/init requires; empty when none is active
 
-	loginLimit     *loginLimiter  // per-IP attempt limit on POST /api/auth/login
-	trustedProxies []netip.Prefix // VIRUSAI_TRUSTED_PROXIES; see clientIP
+	loginLimit *loginLimiter // per-IP attempt limit on POST /api/auth/login
+	// identityProviderFor is overridden by tests with a mock provider factory; nil = production adapters.
+	identityProviderFor func(name string) (identities.Provider, error)
+	trustedProxies      []netip.Prefix // VIRUSAI_TRUSTED_PROXIES; see clientIP
 
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
@@ -730,6 +733,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tasks/{id}/credentials", s.listTaskCredentials)
 	mux.HandleFunc("POST /api/tasks/{id}/credentials", s.addTaskCredential)
 	mux.HandleFunc("DELETE /api/tasks/{id}/credentials/{cid}", s.deleteTaskCredential)
+	mux.HandleFunc("GET /api/tasks/{id}/identities", s.listTaskIdentities)
+	mux.HandleFunc("POST /api/tasks/{id}/identities", s.createIdentity)
+	mux.HandleFunc("GET /api/identities/{id}", s.getIdentity)
+	mux.HandleFunc("DELETE /api/identities/{id}", s.releaseIdentity)
+	mux.HandleFunc("POST /api/identities/{id}/check", s.checkIdentity)
+	mux.HandleFunc("GET /api/identities/{id}/messages", s.listIdentityMessages)
+	mux.HandleFunc("POST /api/identities/{id}/wait", s.waitIdentity)
+	mux.HandleFunc("GET /api/identity-messages/{id}", s.getIdentityMessage)
+	mux.HandleFunc("GET /api/identity-messages/{id}/raw", s.getIdentityMessageRaw)
+	mux.HandleFunc("POST /api/findings/{id}/identity-evidence", s.bindIdentityEvidence)
+	mux.HandleFunc("DELETE /api/findings/{id}/identity-evidence/{bid}", s.unbindIdentityEvidence)
+	mux.HandleFunc("GET /api/identity-providers", s.listIdentityProviders)
+	mux.HandleFunc("PUT /api/identity-providers/{name}", s.putIdentityProvider)
+	mux.HandleFunc("DELETE /api/identity-providers/{name}/key", s.deleteIdentityProviderKey)
 	mux.HandleFunc("POST /api/tasks/{id}/archive", s.queueTaskArchive)
 	mux.HandleFunc("POST /api/tasks/archive/batch", s.queueTaskArchivesBatch)
 	mux.HandleFunc("POST /api/task-archives/{id}/restore", s.queueTaskArchiveRestore)

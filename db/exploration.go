@@ -215,6 +215,9 @@ func (d *DB) Exploration(id int64) *ExplorationStore { return &ExplorationStore{
 
 func (s *ExplorationStore) ID() int64 { return s.expID }
 
+// DB returns the underlying store handle for features that need task-scoped reads (e.g. disposable identities).
+func (s *ExplorationStore) DB() *DB { return s.db }
+
 // Root returns the exploration's description and goal.
 func (s *ExplorationStore) Root() (description, goal string, err error) {
 	var d sql.NullString

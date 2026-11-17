@@ -11,12 +11,12 @@
 ## Task Breakdown
 
 ### Slice 1: Data Model & Storage Layer (db/)
-- [ ] **T001**: Create migration `db/migrations/0006_identities.sql`.
+- [x] **T001**: Create migration `db/migrations/0006_identities.sql`.
   - Tables: `identities`, `identity_messages`, `identity_providers`, `identity_evidence_bindings`.
   - Triggers & unique indices as defined in `plan.md`.
-- [ ] **T002**: Register sealed secret columns in `db/secrets.go`:
+- [x] **T002**: Register sealed secret columns in `db/secrets.go`:
   - `colIdentitySession`, `colIdentityKey`, `colIdentitySubject`, `colIdentityText`, `colIdentityHTML`, `colIdentityOTP`, `colIdentityRawHead`.
-- [ ] **T003**: Implement `db/identities.go` & `db/identities_test.go`:
+- [x] **T003**: Implement `db/identities.go` & `db/identities_test.go`:
   - CRUD for identities (`CreateIdentity`, `GetIdentity`, `ListTaskIdentities`, `ReleaseIdentity`).
   - Message ingestion, deduplication via `provider_msg_id` & `body_sha256`, and delivery cursor updating.
   - Evidence binding CRUD (`BindFindingMessage`, `ListFindingEvidence`).
@@ -25,12 +25,12 @@
 ---
 
 ### Slice 2: Direct Egress & Host-Guarded Transport (identities/)
-- [ ] **T004**: Create `identities/provider.go`:
+- [x] **T004**: Create `identities/provider.go`:
   - Define `Provider` interface (`Name`, `Privacy`, `Create`, `Check`, `Fetch`).
   - Define `Privacy` enum (`PrivacyPrivate`, `PrivacyPublic`).
   - Define canonical errors (`ErrProviderDown`, `ErrRateLimited`, `ErrIdentityExpired`).
   - Define strict host allowlist: `api.guerrillamail.com`, `api.maildrop.cc`.
-- [ ] **T005**: Create `identities/client.go` & `identities/client_test.go`:
+- [x] **T005**: Create `identities/client.go` & `identities/client_test.go`:
   - Implement `directTransport()` with `Proxy: nil` (explicitly bypassing `8791` and environment proxy variables).
   - Implement `DialContext` guard that checks destination host against allowlist before dialling.
   - Implement redirect checker: refuse redirects to out-of-allowlist hosts.
@@ -39,19 +39,19 @@
 ---
 
 ### Slice 3: Provider Implementations (identities/)
-- [ ] **T006**: Implement `identities/guerrilla.go`:
+- [x] **T006**: Implement `identities/guerrilla.go`:
   - Adapter for `api.guerrillamail.com/ajax.php`.
   - Handle session initialization (`get_email_address`), custom alias setting (`set_email_user`), inbox check (`check_email`), and full fetch (`fetch_email`).
-- [ ] **T007**: Implement `identities/maildrop.go`:
+- [x] **T007**: Implement `identities/maildrop.go`:
   - Adapter for `api.maildrop.cc/graphql`.
   - Query inbox list and fetch message content (HTML + text).
-- [ ] **T008**: Implement HTML-to-text renderer in `identities/html.go` using existing `golang.org/x/net/html`.
+- [x] **T008**: Implement HTML-to-text renderer in `identities/html.go` using existing `golang.org/x/net/html`.
   - **Verification**: `go test -v ./identities -run TestProviders` exits 0.
 
 ---
 
 ### Slice 4: Extraction & Candidate Scoring Engine (identities/)
-- [ ] **T009**: Implement `identities/extract.go` & `identities/extract_test.go`:
+- [x] **T009**: Implement `identities/extract.go` & `identities/extract_test.go`:
   - Candidate OTP extractor: regex `(?<!\d)(\d{4,8})(?!\d)`.
   - Candidate scoring algorithm: +30 points for proximity to verification keywords (`code`, `verification`, `one-time`, `pin`), +20 points for single token per sentence, -40 points for year-like numbers (19xx, 20xx).
   - Link extraction and ranking: prioritize URLs matching `verify`, `confirm`, `token`, `reset`, `activate`.
@@ -61,7 +61,7 @@
 ---
 
 ### Slice 5: Bounded Poller & Delivery Cursor (identities/)
-- [ ] **T010**: Implement `identities/poller.go` & `identities/poller_test.go`:
+- [x] **T010**: Implement `identities/poller.go` & `identities/poller_test.go`:
   - Bounded wait loop over `egress.Governor` with configurable timeout and attempt limit.
   - Atomic cursor claim: `delivered_at = now()`, `delivered_to = <caller>` ensuring each message/code is consumed once per wait.
   - **Verification**: `go test -v ./identities -run TestPoller` exits 0.
@@ -69,7 +69,7 @@
 ---
 
 ### Slice 6: Server REST API (server/)
-- [ ] **T011**: Implement `server/identities.go` & `server/identities_test.go`:
+- [x] **T011**: Implement `server/identities.go` & `server/identities_test.go`:
   - `POST /api/tasks/{id}/identities`: mint new identity.
   - `GET /api/tasks/{id}/identities`: list identities for active task.
   - `GET /api/identities/{id}/messages`: list messages with extracted OTPs/links.
@@ -82,9 +82,9 @@
 ---
 
 ### Slice 7: Agent Tools Integration (agent/)
-- [ ] **T012**: Implement `agent/tools_identity.go` & `agent/tools_identity_test.go`:
+- [x] **T012**: Implement `agent/tools_identity.go` & `agent/tools_identity_test.go`:
   - Implement 7 Core Tools: `identity_create`, `identity_wait`, `identity_messages`, `identity_detail`, `identity_release`, `identity_bind_finding`, `identity_providers`.
   - Register tools in `agent/tools.go` and add to `noTargetTools` in `intercept/target_extract.go` so parameters are never dialed as attack targets.
   - **Verification**: `go test -v ./agent -run TestIdentityTools` exits 0.
-- [ ] **T013**: Full engine compilation & regression test:
+- [x] **T013**: Full engine compilation & regression test:
   - Run `go build -tags embedui ./cmd/virusai` and verify binary compiles clean without warnings.

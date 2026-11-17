@@ -29,6 +29,11 @@ var noTargetTools = toolSet(
 	"insert_assets", "add_company_scope", "add_task_scope", "list_assets",
 	"list_untested_assets", "list_companies", "report_finding", "record_fact",
 	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "record_coverage",
+	// Disposable identities (007): no parameter of these tools is ever dialled.
+	// Provider hosts come from a compiled-in allowlist over a Proxy:nil transport,
+	// and the verification link is followed only by the scope-gated browser.
+	"identity_create", "identity_wait", "identity_messages", "identity_detail",
+	"identity_release", "identity_bind_finding", "identity_providers",
 	// cross-task orchestration, findings and retests (server)
 	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
 	"list_task_findings", "add_task_hint", "get_task_worker_trace",

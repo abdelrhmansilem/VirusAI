@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/virusboda/virusai/db"
 )
 
 // assetInterceptCandidates extracts the domain/IP/URL candidate strings of an
@@ -682,6 +682,10 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Task credentials (#3): reuse user-declared test accounts, record
 		// self-registered ones so they are not forgotten.
 		t.saveTaskCredential(), t.listTaskCredentials(),
+		// Disposable identities (007): no tool parameter is ever dialled; provider
+		// hosts are compiled-in and the verification link is never fetched here.
+		t.identityCreate(), t.identityWait(), t.identityMessages(), t.identityDetail(),
+		t.identityRelease(), t.identityBindFinding(), t.identityProviders(),
 		// Cross-work review: a worker can also reuse other works' observations to avoid
 		// duplicate work.
 		// search_all_worker_traces: no need to know an intent_id first — fish out matching
