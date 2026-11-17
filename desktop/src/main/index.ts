@@ -108,7 +108,7 @@ function createWindow(url?: string): BrowserWindow {
   });
 
   window.once("ready-to-show", () => {
-    if (url) void window.loadURL(url);
+    if (url) void window.loadURL(url).catch(() => undefined);
     window.show();
   });
   window.on("closed", () => {
@@ -158,7 +158,16 @@ async function boot(window: BrowserWindow): Promise<void> {
   try {
     await window.loadURL(appUrl("/ide"));
   } catch {
-    await window.loadURL(appUrl("/login"));
+    try {
+      await window.loadURL(appUrl("/login"));
+    } catch (err) {
+      // A rejected loadURL that escapes boot() becomes an unhandled rejection:
+      // the window stays blank with no explanation. Say what failed instead.
+      const msg = `could not load the UI at ${appUrl("/")}\n\n${String(err)}`;
+      await window
+        .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(msg))}`)
+        .catch(() => undefined);
+    }
   }
   window.show(); window.focus(); if (isDev) window.webContents.openDevTools({ mode: "detach" });
 }
@@ -384,7 +393,14 @@ app.whenReady().then(async () => {
   });
 
   registerIpc();
-  await boot(win);
+  try {
+    await boot(win);
+  } catch (err) {
+    // boot() already degrades to a splash for expected failures; this catches
+    // the surprise ones so startup never dies as an unhandled rejection.
+    console.error("[desktop] boot failed", err);
+    dialog.showErrorBox("VirusAI", `Startup failed:\n\n${String(err)}`);
+  }
 
   if (settings.browserViaProxy) {
     for (const tabs of tabsByWindow.values()) {

@@ -134,10 +134,14 @@ export class Backend extends EventEmitter {
       this.scheduleRestart();
     });
 
-    const ok = await this.waitHealthy(60_000);
+    // The first launch runs initdb before the engine can answer anything: a
+    // cold cluster takes ~45s on this machine, so 60s is not a product-grade
+    // default. Later launches adopt the running cluster and answer in ~2s.
+    const startupBudgetMs = 180_000;
+    const ok = await this.waitHealthy(startupBudgetMs);
     this.state.starting = false;
     if (!ok) {
-      this.fail("engine did not become healthy in 60s");
+      this.fail(`engine did not become healthy in ${Math.round(startupBudgetMs / 1000)}s`);
       return;
     }
     this.state.running = true;
@@ -211,6 +215,14 @@ export class Backend extends EventEmitter {
   private pushLog(line: string): void {
     this.logRing.push(line);
     if (this.logRing.length > 2000) this.logRing.shift();
+    // Mirror to disk. A packaged app has no console, and this file is the only
+    // place the first-run setup token and an engine crash are readable after
+    // the window is already showing its splash.
+    try {
+      fs.appendFileSync(path.join(app.getPath("userData"), "engine.log"), line + "\n", "utf8");
+    } catch {
+      // a full or read-only disk must not take the engine supervisor down
+    }
     this.emit("log", line);
   }
 
