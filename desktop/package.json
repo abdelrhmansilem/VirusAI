@@ -19,5 +19,25 @@
     "electron": "^45.3.3",
     "electron-builder": "^26.18.0",
     "typescript": "^5.9.3"
+  },
+  "build": {
+    "appId": "security.virusai.desktop",
+    "productName": "VirusAI",
+    "directories": { "output": "release" },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../virusai.exe", "to": "backend/virusai.exe" },
+      { "from": "../pgsql", "to": "backend/pgsql", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": ["portable", "nsis"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

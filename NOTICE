@@ -1,0 +1,41 @@
+VirusAI
+Copyright (C) 2026 Abdelrhman Silem
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. The full licence text is in LICENSE.
+
+--------------------------------------------------------------------------------
+Derivative work
+--------------------------------------------------------------------------------
+
+VirusAI is a derivative of ARTEX, https://github.com/BaaRai/ARTEX, which is
+licensed under the GNU Affero General Public License v3.0.
+
+Copyright in the portions inherited from ARTEX remains with the ARTEX authors.
+Those portions are used here under the AGPL-3.0 and are not relicensed by the
+line above. If you distribute VirusAI, in source or as a binary, the AGPL-3.0
+requires you to make the complete corresponding source available under the same
+licence and to keep this notice and the upstream notices intact.
+
+--------------------------------------------------------------------------------
+Bundled third-party components
+--------------------------------------------------------------------------------
+
+PostgreSQL 16 server binaries — pgsql/
+  Source: io.zonky.test:embedded-postgres-binaries-windows-amd64 (Maven Central)
+  Licence: PostgreSQL Licence, https://www.postgresql.org/about/licence/
+  Fetched by scripts/fetch-postgres.ps1, not linked into the engine.
+
+Go module dependencies — see go.mod and go.sum
+  Each module keeps its own licence; the list and versions are in those files.
+
+--------------------------------------------------------------------------------
+Trademarks and brand
+--------------------------------------------------------------------------------
+
+The VirusAI name, logo and visual identity are the author's. They are not
+licensed under the AGPL-3.0 and may not be reused by a fork without permission.
+This reservation covers the brand only; it does not limit any right the
+AGPL-3.0 grants you over the source code.
