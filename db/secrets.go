@@ -58,8 +58,11 @@ func (c secretColumn) rowFilter() string {
 	return ""
 }
 
-// idCol names the row key: settings and tools rows are keyed by name, the rest by id.
+// idCol names the row key: settings, tools and identity_providers rows are keyed by name, the rest by id.
 func (c secretColumn) idCol() string {
+	if c == colIdentityKey {
+		return "name"
+	}
 	if c.setting != "" || c == colToolExec {
 		return "key"
 	}
@@ -84,7 +87,20 @@ var (
 	// Evidence head blocks carry the captured Cookie and Authorization headers.
 	colEvReqHead  = secretColumn{"traffic_evidence_snapshots", "req_head", false, ""}
 	colEvRespHead = secretColumn{"traffic_evidence_snapshots", "resp_head", false, ""}
-	secretColumns = append([]secretColumn{colLLMKey, colLLMProxy, colMCPEnv, colCredPass, colNotifConfig, colToolExec, colEvReqHead, colEvRespHead}, secretSettingColumns()...)
+	// Phase 007: disposable-identity session material and message bodies carry
+	// reset links/codes. provider_msg_id, body_sha256 and link stay clear for
+	// dedupe, ordering and display.
+	colIdentitySession = secretColumn{"identities", "session_ref", false, ""}
+	colIdentityKey     = secretColumn{"identity_providers", "api_key", false, ""}
+	colIdentitySubject = secretColumn{"identity_messages", "subject", false, ""}
+	colIdentityText    = secretColumn{"identity_messages", "body_text", false, ""}
+	colIdentityHTML    = secretColumn{"identity_messages", "body_html", false, ""}
+	colIdentityOTP     = secretColumn{"identity_messages", "otp", false, ""}
+	colIdentityRawHead = secretColumn{"identity_messages", "raw_head", false, ""}
+	secretColumns      = append([]secretColumn{
+		colLLMKey, colLLMProxy, colMCPEnv, colCredPass, colNotifConfig, colToolExec, colEvReqHead, colEvRespHead,
+		colIdentitySession, colIdentityKey, colIdentitySubject, colIdentityText, colIdentityHTML, colIdentityOTP, colIdentityRawHead,
+	}, secretSettingColumns()...)
 )
 
 // secretSettingKeys are the settings stored encrypted, AAD "settings.<key>".
