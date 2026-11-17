@@ -78,3 +78,11 @@ Spec Kit is the system of record: `specs/README.md` + `specs/NNN-*/spec.md`.
 - Runtime data: `%APPDATA%\VirusAI\` (`data/pg`, `data/traffic`, `settings.json`, `engine.log`).
 - Portable artifact: `desktop\release\VirusAI 0.1.0.exe`.
 - Password: `V1rusAI-Init-2026!`
+
+## 7. Incident 2026-11-17 17:40-17:54 - UI load race (resolved)
+
+Symptom: the window showed "could not load the UI at http://127.0.0.1:3000/ - ERR_CONNECTION_REFUSED" on the VirusAI splash.
+Root cause: `boot()` in `desktop/src/main/index.ts` called `loadURL(/ide)` once, then `/login` once. A cold Next dev server takes ~3.7s to answer its first request, so both attempts failed before it was ready, and the window stayed on the error splash with no retry.
+Fix (commit 38df866): added `waitForUi()` - polls the UI base URL with a 4s per-attempt timeout for up to 45s before loading; updates the splash to "waiting for the UI..." while it waits. Uses a plain `setTimeout` timer; Electron's `net.request` has no `setTimeout`/`resume` at runtime despite the TypeScript types.
+Verification: restarted the app via `run-desktop.bat`; stderr empty, engine healthy, 8790/8791/8792 listening, PowerShell and WSL PTYs open, new IDE UI visible (Workspace IDE / Files / Terminal / Browser / AI Agent / ENGINE 8790). Health `{"ok":true"}`.
+Note: launching Electron directly without inheriting `VIRUSAI_DEV_UI` loads the embedded UI instead of the dev UI. Use `run-desktop.bat` while Gemini's UI work is in flight.
