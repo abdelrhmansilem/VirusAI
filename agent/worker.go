@@ -92,6 +92,10 @@ type Worker struct {
 	// the rendered system prompt. Empty = off. It is data, not instructions:
 	// the server renders it from outcome records and sets it before the run.
 	lessonsBlock string
+	// memoryBlock is the recalled durable-memory block for the active project,
+	// appended after lessonsBlock. Empty = no active project / nothing recalled.
+	// Like lessonsBlock it is data rendered by the server, not a prompt.
+	memoryBlock string
 }
 
 // WorkerSessionID returns the stable transcript key used by a worker intent.
@@ -149,6 +153,10 @@ func (w *Worker) SetConstraintInject(fn func() bool) { w.injectConstraints = fn 
 // rendered system prompt. Empty disables it. The block is rendered by the
 // server from outcome records and is never editable through the prompt UI.
 func (w *Worker) SetLessonsBlock(block string) { w.lessonsBlock = block }
+
+// SetMemoryBlock sets the recalled durable-memory block for the active project,
+// appended after the lessons block. Empty disables it.
+func (w *Worker) SetMemoryBlock(block string) { w.memoryBlock = block }
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (w *Worker) wantConstraints() bool { return w.injectConstraints == nil || w.injectConstraints() }
@@ -447,7 +455,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// inherit a parent run's background into the action reviewer.
 	ctx = intercept.WithReviewContext(ctx, runDir, intercept.ReviewBackground{})
 	overview := renderWorkerGraphOverview(tsx.graphOverviewData(), newDataEnvelope())
-	sysBody := workerSystem(w.proxyAddr, w.proxyCACert, w.workDir, runDir) + w.lessonsBlock
+	sysBody := workerSystem(w.proxyAddr, w.proxyCACert, w.workDir, runDir) + w.lessonsBlock + w.memoryBlock
 	if w.wantConstraints() {
 		sysBody += constraintBlock(ts) // inject the operation constraints (if any) into the system prompt; the worker strictly obeys them during execution
 	}

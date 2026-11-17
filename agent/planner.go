@@ -43,6 +43,9 @@ type Planner struct {
 	// lessonsBlock is the code-owned RSI evidence block appended after the
 	// rendered system prompt. Empty = off. Rendered by the server as data.
 	lessonsBlock string
+	// memoryBlock is the recalled durable-memory block for the active project,
+	// appended after lessonsBlock. Empty = no active project / nothing recalled.
+	memoryBlock string
 
 	// todos keeps ONE plan-scratchpad per task (keyed by exploration id) so the
 	// planner's multi-step plan survives across wake-ups — each Plan() is a fresh
@@ -108,6 +111,10 @@ func (p *Planner) SetConstraintInject(fn func() bool) { p.injectConstraints = fn
 // rendered system prompt. Empty disables it. The server renders it from
 // outcome records; it is never editable through the prompt UI.
 func (p *Planner) SetLessonsBlock(block string) { p.lessonsBlock = block }
+
+// SetMemoryBlock sets the recalled durable-memory block for the active project,
+// appended after the lessons block. Empty disables it.
+func (p *Planner) SetMemoryBlock(block string) { p.memoryBlock = block }
 
 // wantConstraints reports whether constraint injection is enabled (default yes).
 func (p *Planner) wantConstraints() bool { return p.injectConstraints == nil || p.injectConstraints() }
@@ -511,7 +518,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	// This task's work dir <workDir>/tasks/<taskID>; create it first.
 	taskDir := ensureRunDir(p.workDir, taskID, 0)
 	ctx = intercept.WithReviewContext(ctx, taskDir, intercept.ReviewBackground{})
-	sysBody := plannerSystem(goal, p.workDir, taskDir) + p.lessonsBlock
+	sysBody := plannerSystem(goal, p.workDir, taskDir) + p.lessonsBlock + p.memoryBlock
 	constraints := ""
 	if p.wantConstraints() {
 		constraints = constraintBlock(ts)
