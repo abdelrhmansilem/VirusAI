@@ -10,8 +10,12 @@ rem Pass --dev-ui when a Next dev server is actually running on :3000.
 
 set NODE_OPTIONS=--max-old-space-size=1024
 set VIRUSAI_BACKEND=%~dp0virusai.exe
-set VIRUSAI_DEV_UI=http://127.0.0.1:3000
-echo [dev] window will load the Next dev server on :3000
+if /i "%~1"=="--dev-ui" (
+    set VIRUSAI_DEV_UI=http://127.0.0.1:3000
+    echo [dev] window will load the Next dev server on :3000
+) else (
+    echo [prod] window will load embedded UI from engine on :8790
+)
 
 if not exist "%VIRUSAI_BACKEND%" (
     echo Engine not found: %VIRUSAI_BACKEND%
