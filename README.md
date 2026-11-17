@@ -5,7 +5,7 @@ instrumented browser and a file editor in the same window, backed by an engine t
 database and its own recording proxy.
 
 > **Status: early development.** Phases 001 (engine baseline) and 002 (workspace) are working.
-> The proxy records traffic but does not yet enforce scope. See [the phase map](specs/README.md)
+> The proxy records traffic and enforces a fail-closed scope gate. See [the phase map](specs/README.md)
 > for what is built, what is next and what is only specified.
 
 ## What works today
@@ -58,7 +58,7 @@ sets it when you pass `--dev-ui`; a packaged build uses the UI embedded in the e
 ## Responsible use
 
 This is an offensive-security tool. Only point it at systems you own or have written authorisation
-to test. Scope enforcement at the proxy and AI layers is a planned gate (phase 003); until it ships,
+to test. The recording proxy enforces a fail-closed scope gate: with no active task, an empty scope, or a host outside the declared scope rows, every proxied request is refused with a 403 before it reaches the target. Declare scope for the engagement before browsing through the embedded browser.
 *you* are the gate — declare the target in your notes and keep a record of what you touched.
 
 ## Layout
