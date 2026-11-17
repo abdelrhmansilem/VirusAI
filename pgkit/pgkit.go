@@ -66,8 +66,9 @@ const (
 )
 
 // Start initialises the cluster if needed, starts it, ensures the database
-// exists, and returns a handle. The caller must Stop it on shutdown; Stop is a
-// no-op when the cluster was adopted and started by an earlier process.
+// exists, and returns a handle. The caller must Stop it on shutdown. Stop also
+// shuts down a cluster adopted from an earlier (crashed) process, so no
+// postmaster is orphaned after a normal quit.
 func Start(ctx context.Context, cfg Config) (*Cluster, error) {
 	if cfg.DataDir == "" {
 		return nil, errors.New("pgkit: DataDir is required")
@@ -132,11 +133,14 @@ func (c *Cluster) Adopted() bool { return c.adopted }
 // Port is the TCP port the cluster listens on.
 func (c *Cluster) Port() int { return c.port() }
 
-// Stop shuts the cluster down when this process started it. An adopted cluster
-// is left running: some other process (an earlier engine, or the operator's own
-// psql) owns it, and killing it would be a surprise.
+// Stop shuts the cluster down on engine exit, including a cluster adopted from
+// an earlier process: this engine is the lifecycle owner for the cluster it
+// connects to, so a crash -> adopt -> normal quit must not leave an orphan
+// postmaster bound to the port (see FR-B / US2 in the 008 spec). The adopted
+// flag only changes how the port is reported (see port); it does not exempt a
+// cluster from being stopped.
 func (c *Cluster) Stop() error {
-	if c == nil || c.adopted {
+	if c == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)

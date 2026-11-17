@@ -232,10 +232,7 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("virusai_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
-	// Transitional alias: the Next bundle this engine still embeds was built
-	// when the project was called ARTEX and writes artex_token. Keep reading it
-	// so SSE, downloads and the proxied browser panes authenticate. Delete this
-	// branch once the Vite rebuild ships.
+	// Fallback cookie for transitional sessions
 	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
@@ -455,10 +452,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 400, "Invalid request format")
 		return
 	}
-	// Transitional: the Next bundle this engine still embeds was built when the
-	// project was called ARTEX and posts username "ARTEX". The rebuilt UI posts
-	// lowercase "virusai". All three spellings are accepted until the Vite rebuild ships,
-	// then delete this alias (same reason as the cookie alias in extractToken).
+	// Accept VirusAI username (and legacy alias for backwards compatibility)
 	validUser := strings.EqualFold(req.Username, "VirusAI") || strings.EqualFold(req.Username, "ARTEX")
 	if !validUser {
 		writeErr(w, 401, "Incorrect username or password")

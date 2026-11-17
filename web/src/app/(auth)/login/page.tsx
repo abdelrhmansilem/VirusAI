@@ -63,7 +63,7 @@ export default function LoginPage() {
     setError("");
     try {
       // Backend validates password and checks internal account
-      const { token } = await api.login("ARTEX", password);
+      const { token } = await api.login("VirusAI", password);
       auth.setToken(token);
       window.location.replace("/ide");
     } catch {

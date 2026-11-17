@@ -96,14 +96,26 @@ func blockInternalDial(_, address string, _ syscall.RawConn) error {
 }
 
 // notifyTransport adds only a dial guard on top of the default Transport. Clone
-// keeps all of the default tuning (connection pool, HTTP/2, timeouts, proxy,
-// etc.), avoiding changing other behaviors just to add one check.
+// keeps the default tuning (connection pool, HTTP/2, timeouts, etc.) — but not
+// the proxy, which is explicitly cleared below so the guard sees the target.
 var notifyTransport = func() *http.Transport {
 	t, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return &http.Transport{}
 	}
 	clone := t.Clone()
+	// Never let this transport pick up HTTP(S)_PROXY from the environment.
+	//
+	// Target vs proxy: blockInternalDial runs in the dialer's Control hook. A
+	// transport with a non-nil Proxy dials the *proxy* address, so the Control
+	// hook sees the proxy's IP and the SSRF guard would validate the proxy
+	// instead of the delivery target — letting a target that resolves to
+	// 169.254.169.254 through a public/intranet proxy bypass the guard. Forcing
+	// Proxy to nil makes the hook see the resolved delivery target, which is
+	// what the guard is meant to check. This also matches the "IM pushes go
+	// direct" design below: notify delivery deliberately does not use the
+	// global egress proxy.
+	clone.Proxy = nil
 	clone.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: blockInternalDial}).DialContext
 	return clone
 }()

@@ -3,67 +3,26 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Activity,
   Bot,
-  Bug,
-  ChevronDown,
-  ChevronUp,
   ExternalLink,
   FolderOpen,
-  Globe,
-  LayoutDashboard,
-  LayoutGrid,
   Moon,
-  Network,
-  Plus,
-  Radio,
-  Settings,
-  Shield,
-  SquareTerminal,
   Sun,
-  Target,
-  Terminal,
   X,
 } from "lucide-react";
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
 
 import { AgentPane } from "@/components/ide/agent-pane";
-import { BrowserPane } from "@/components/ide/browser-pane";
-import { ProxyWorkbench } from "@/components/ide/proxy-workbench";
 import { FilesPane } from "@/components/ide/files-pane";
 import { FindingsHub } from "@/components/ide/findings-hub";
-import { TerminalView } from "@/components/ide/terminal-pane";
-import { VirusAiLogo } from "@/components/brand/logo";
 import { ProjectSwitcher } from "@/components/project/project-switcher";
 import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { api as backendApi } from "@/lib/api";
-import { auth } from "@/lib/auth";
 import { bridge, type AppInfo } from "@/lib/virusai";
 import type { Finding, Task } from "@/lib/types";
 
-type Profile = { id: string; label: string; default?: boolean };
-type TerminalTab = { id: string; profile: string; label: string };
-type BrowserTab = { id: string; url: string; label: string };
 type PlatformView = "ide" | "findings" | "tasks" | "dashboard";
-
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
-
-function useProfiles(): Profile[] {
-  const [profiles, setProfiles] = React.useState<Profile[]>([{ id: "powershell", label: "PowerShell", default: true }]);
-  React.useEffect(() => {
-    const token = auth.getToken();
-    void fetch("/api/pty/profiles", {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { profiles?: Profile[] } | null) => {
-        if (data?.profiles?.length) setProfiles(data.profiles);
-      })
-      .catch(() => undefined);
-  }, []);
-  return profiles;
-}
 
 function detach(kind: string, extra: string): void {
   const url = `${window.location.pathname}?pane=${kind}${extra ? `&${extra}` : ""}`;
@@ -72,18 +31,14 @@ function detach(kind: string, extra: string): void {
 
 export function IdeShell() {
   const api = bridge();
-  const profiles = useProfiles();
   const [info, setInfo] = React.useState<AppInfo | null>(null);
   const [standalone, setStandalone] = React.useState<string>("");
 
   // Platform View (Unifying IDE & Console in one shell)
   const [activePlatformView, setActivePlatformView] = React.useState<PlatformView>("ide");
 
-  // 5 Workspace Pane Visibility Toggles (Default focused: Files & Editor only)
+  // Workspace Pane Visibility Toggles (Focused IDE: Files & Editor + AI Agent)
   const [showFiles, setShowFiles] = React.useState(true);
-  const [showTerminal, setShowTerminal] = React.useState(false);
-  const [showBrowser, setShowBrowser] = React.useState(false);
-  const [showProxy, setShowProxy] = React.useState(false);
   const [showAgent, setShowAgent] = React.useState(false);
 
   // Quick Console Bottom Drawer inside IDE
@@ -120,7 +75,6 @@ export function IdeShell() {
   const [activeFileContent, setActiveFileContent] = React.useState("");
   const [activeBrowserUrl, setActiveBrowserUrl] = React.useState("https://www.google.com/");
   const [terminalBuffer, setTerminalBuffer] = React.useState("");
-  const [pendingCmd, setPendingCmd] = React.useState("");
   const [agentInjectedPrompt, setAgentInjectedPrompt] = React.useState("");
 
   // One-way push to Omni Agent store (no subscriber loop)
@@ -136,7 +90,7 @@ export function IdeShell() {
     useOmniAgentStore.getState().setFileContext(activeFilePath, activeFileContent);
   }, [activeFilePath, activeFileContent]);
 
-  // Durable Project / Task Management (Phase 004)
+  // Durable Project / Task Management
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [activeTaskId, setActiveTaskId] = React.useState<string>("");
 
@@ -161,11 +115,6 @@ export function IdeShell() {
     }
   };
 
-  const [terminals, setTerminals] = React.useState<TerminalTab[]>([]);
-  const [activeTerminal, setActiveTerminal] = React.useState("");
-  const [browsers, setBrowsers] = React.useState<BrowserTab[]>([]);
-  const [activeBrowser, setActiveBrowser] = React.useState("");
-
   // A detached window renders exactly one pane.
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -176,28 +125,6 @@ export function IdeShell() {
     if (!api) return;
     void api.app.info().then(setInfo);
   }, [api]);
-
-  // first terminal + first browser tab
-  React.useEffect(() => {
-    if (standalone === "browser" && browsers.length === 0) {
-      const tab = { id: uid(), url: "about:blank", label: "browser" };
-      setBrowsers([tab]);
-      setActiveBrowser(tab.id);
-      return;
-    }
-    if (standalone) return;
-    if (terminals.length === 0) {
-      const preferred = profiles.find((p) => p.default)?.id ?? profiles[0]?.id ?? "powershell";
-      const tab = { id: uid(), profile: preferred, label: preferred };
-      setTerminals([tab]);
-      setActiveTerminal(tab.id);
-    }
-    if (browsers.length === 0) {
-      const tab = { id: uid(), url: "about:blank", label: "browser" };
-      setBrowsers([tab]);
-      setActiveBrowser(tab.id);
-    }
-  }, [profiles, standalone, terminals.length, browsers.length]);
 
   // Keyboard Shortcuts for Toggles & Views
   React.useEffect(() => {
@@ -220,15 +147,6 @@ export function IdeShell() {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.shiftKey) {
         e.preventDefault();
         togglePane("files");
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        togglePane("terminal");
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        togglePane("browser");
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        togglePane("proxy");
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         togglePane("agent");
@@ -241,26 +159,12 @@ export function IdeShell() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const togglePane = (pane: "files" | "terminal" | "browser" | "proxy" | "agent") => {
-    const activeCount =
-      (showFiles ? 1 : 0) +
-      (showTerminal ? 1 : 0) +
-      (showBrowser ? 1 : 0) +
-      (showProxy ? 1 : 0) +
-      (showAgent ? 1 : 0);
+  const togglePane = (pane: "files" | "agent") => {
+    const activeCount = (showFiles ? 1 : 0) + (showAgent ? 1 : 0);
 
     if (pane === "files") {
       if (showFiles && activeCount <= 1) return;
       setShowFiles((v) => !v);
-    } else if (pane === "terminal") {
-      if (showTerminal && activeCount <= 1) return;
-      setShowTerminal((v) => !v);
-    } else if (pane === "browser") {
-      if (showBrowser && activeCount <= 1) return;
-      setShowBrowser((v) => !v);
-    } else if (pane === "proxy") {
-      if (showProxy && activeCount <= 1) return;
-      setShowProxy((v) => !v);
     } else if (pane === "agent") {
       if (showAgent && activeCount <= 1) return;
       setShowAgent((v) => !v);
@@ -268,26 +172,21 @@ export function IdeShell() {
   };
 
   const handleRunInTerminal = React.useCallback((cmd: string) => {
-    setActivePlatformView("ide");
-    setShowTerminal(true);
-    setPendingCmd(cmd);
+    const handler = useOmniAgentStore.getState().runTerminalHandler;
+    if (handler) {
+      handler(cmd);
+    }
   }, []);
 
   const handleNavigateBrowser = React.useCallback((targetUrl: string) => {
-    setActivePlatformView("ide");
-    setShowBrowser(true);
     setActiveBrowserUrl(targetUrl);
-    if (activeBrowser) {
-      if (api) {
-        void api.browser.navigate(activeBrowser, targetUrl);
-      }
-      setBrowsers((prev) => prev.map((b) => (b.id === activeBrowser ? { ...b, url: targetUrl } : b)));
-    } else {
-      const tab = { id: uid(), url: targetUrl, label: "browser" };
-      setBrowsers([tab]);
-      setActiveBrowser(tab.id);
+    const handler = useOmniAgentStore.getState().navigateBrowserHandler;
+    if (handler) {
+      handler(targetUrl);
+    } else if (typeof window !== "undefined") {
+      window.open(targetUrl, "_blank");
     }
-  }, [activeBrowser]);
+  }, []);
 
   const handleSendToAgent = (promptText: string) => {
     setActivePlatformView("ide");
@@ -320,78 +219,7 @@ export function IdeShell() {
     }
   };
 
-  const addTerminal = (profile: string) => {
-    const label = profiles.find((p) => p.id === profile)?.label ?? profile;
-    const tab = { id: uid(), profile, label };
-    setTerminals((prev) => [...prev, tab]);
-    setActiveTerminal(tab.id);
-  };
-
-  const addBrowser = () => {
-    const tab = { id: uid(), url: "about:blank", label: "browser" };
-    setBrowsers((prev) => [...prev, tab]);
-    setActiveBrowser(tab.id);
-  };
-
-  // 1. Terminal Pane Component
-  const terminalPane = (
-    <Pane
-      title="terminal"
-      actions={
-        <>
-          <select
-            className="rounded border border-border bg-background/80 px-1 py-0.5 text-[11px] text-foreground outline-none"
-            value={terminals.find((t) => t.id === activeTerminal)?.profile ?? profiles[0]?.id ?? "powershell"}
-            onChange={(event) => addTerminal(event.target.value)}
-          >
-            {profiles.map((profile) => (
-              <option key={profile.id} value={profile.id}>
-                {profile.label}
-              </option>
-            ))}
-          </select>
-          <IconButton title="New terminal" onClick={() => addTerminal(profiles[0]?.id ?? "powershell")}>
-            <Plus className="h-3.5 w-3.5" />
-          </IconButton>
-          <IconButton title="Open in its own window" onClick={() => detach("terminal", "")}>
-            <ExternalLink className="h-3 w-3" />
-          </IconButton>
-        </>
-      }
-      tabs={terminals.map((tab) => ({
-        id: tab.id,
-        label: tab.label,
-        onClose: () => {
-          setTerminals((prev) => prev.filter((t) => t.id !== tab.id));
-          if (activeTerminal === tab.id) {
-            const next = terminals.find((t) => t.id !== tab.id);
-            setActiveTerminal(next?.id ?? "");
-          }
-        },
-      }))}
-      activeTab={activeTerminal}
-      onSelect={setActiveTerminal}
-    >
-      <div className="relative h-full">
-        {terminals.map((tab) => (
-          <div key={tab.id} className={activeTerminal === tab.id ? "h-full" : "hidden"}>
-            <TerminalView
-              profile={tab.profile}
-              pendingCommand={activeTerminal === tab.id ? pendingCmd : undefined}
-              onCommandExecuted={() => setPendingCmd("")}
-            />
-          </div>
-        ))}
-        {terminals.length === 0 ? (
-          <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-            <SquareTerminal className="h-4 w-4" /> no terminal session
-          </div>
-        ) : null}
-      </div>
-    </Pane>
-  );
-
-  // 2. Files & Editor Pane
+  // 1. Files & Editor Pane
   const filesPane = (
     <Pane
       title="files & editor"
@@ -414,75 +242,7 @@ export function IdeShell() {
     </Pane>
   );
 
-  // 3. Browser Pane (Embedded Proxied Chromium)
-  const browserPane = (
-    <Pane
-      title="browser"
-      actions={
-        <>
-          <IconButton title="New browser tab" onClick={addBrowser}>
-            <Plus className="h-3.5 w-3.5" />
-          </IconButton>
-          <IconButton title="Open in its own window" onClick={() => detach("browser", "")}>
-            <ExternalLink className="h-3 w-3" />
-          </IconButton>
-        </>
-      }
-      tabs={browsers.map((tab) => ({
-        id: tab.id,
-        label: tab.label,
-        onClose: () => {
-          setBrowsers((prev) => prev.filter((t) => t.id !== tab.id));
-          if (activeBrowser === tab.id) {
-            const next = browsers.find((t) => t.id !== tab.id);
-            setActiveBrowser(next?.id ?? "");
-          }
-        },
-      }))}
-      activeTab={activeBrowser}
-      onSelect={setActiveBrowser}
-    >
-      <div className="relative h-full">
-        {browsers.map((tab) => (
-          <div key={tab.id} className={activeBrowser === tab.id ? "h-full" : "hidden"}>
-            <BrowserPane
-              tabId={tab.id}
-              active={activeBrowser === tab.id}
-              initialUrl={tab.url}
-              visible={showBrowser && activePlatformView === "ide"}
-              onUrlChange={(url) => setActiveBrowserUrl(url)}
-            />
-          </div>
-        ))}
-        {browsers.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">no browser tab</div>
-        ) : null}
-      </div>
-    </Pane>
-  );
-
-  // 4. Proxy Workbench Pane (SIDE-BY-SIDE WITH BROWSER!)
-  const proxyPane = (
-    <Pane
-      title="Proxy Workbench"
-      actions={
-        <IconButton title="Open in its own window" onClick={() => detach("proxy", "")}>
-          <ExternalLink className="h-3 w-3" />
-        </IconButton>
-      }
-      tabs={[]}
-      activeTab=""
-      onSelect={() => undefined}
-    >
-      <ProxyWorkbench
-        activeTaskId={activeTaskId}
-        onSendToAgent={handleSendToAgent}
-        onNavigateBrowser={handleNavigateBrowser}
-      />
-    </Pane>
-  );
-
-  // 5. AI Attack Agent Pane
+  // 2. AI Attack Agent Pane
   const agentPane = (
     <Pane
       title="AI Attack Agent"
@@ -508,13 +268,10 @@ export function IdeShell() {
     </Pane>
   );
 
-  // Active Panes Count
+  // Active Panes Count (Files & AI Agent)
   const activePanes = [
-    showFiles && { id: "files", pane: filesPane, min: "15%", def: "100%" },
-    showTerminal && { id: "terminal", pane: terminalPane, min: "15%", def: "30%" },
-    showBrowser && { id: "browser", pane: browserPane, min: "18%", def: "35%" },
-    showProxy && { id: "proxy", pane: proxyPane, min: "18%", def: "35%" },
-    showAgent && { id: "agent", pane: agentPane, min: "15%", def: "25%" },
+    showFiles && { id: "files", pane: filesPane, min: "25%", def: showAgent ? "65%" : "100%" },
+    showAgent && { id: "agent", pane: agentPane, min: "20%", def: showFiles ? "35%" : "100%" },
   ].filter(Boolean) as { id: string; pane: React.ReactNode; min: string; def: string }[];
 
   return (
@@ -546,52 +303,7 @@ export function IdeShell() {
               <span>Files</span>
             </button>
 
-            {/* Pane 2: Terminal */}
-            <button
-              type="button"
-              onClick={() => togglePane("terminal")}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
-                showTerminal
-                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Toggle Terminal (Ctrl+J)"
-            >
-              <SquareTerminal className="h-3 w-3" />
-              <span>Terminal</span>
-            </button>
-
-            {/* Pane 3: Browser */}
-            <button
-              type="button"
-              onClick={() => togglePane("browser")}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
-                showBrowser
-                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Toggle Proxied Chromium Browser (Ctrl+Shift+B)"
-            >
-              <Globe className="h-3 w-3 text-blue-400" />
-              <span>Browser</span>
-            </button>
-
-            {/* Pane 4: Proxy */}
-            <button
-              type="button"
-              onClick={() => togglePane("proxy")}
-              className={`flex items-center gap-1 rounded px-2.5 py-0.5 font-mono text-[10px] transition-all ${
-                showProxy
-                  ? "bg-[#C8102E]/25 text-[#ff4d6a] font-bold border border-[#C8102E]/60 shadow-[0_0_8px_rgba(200,16,46,0.3)]"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Toggle Proxy Workbench (Ctrl+Shift+P)"
-            >
-              <Shield className="h-3 w-3 text-[#C8102E]" />
-              <span>Proxy</span>
-            </button>
-
-            {/* Pane 5: AI Agent */}
+            {/* Pane 2: AI Agent */}
             <button
               type="button"
               onClick={() => togglePane("agent")}
@@ -608,7 +320,7 @@ export function IdeShell() {
           </div>
         </div>
 
-        {/* Right Actions: Theme Toggle, Status, Omni-Copilot */}
+        {/* Right Actions: Theme Toggle, Status */}
         <div className="flex items-center gap-2">
           {/* Light / Dark Mode Switcher */}
           <button
@@ -642,10 +354,7 @@ export function IdeShell() {
       <div className="relative min-h-0 flex-1">
         {standalone ? (
           <div className="h-full">
-            {standalone === "terminal" ? terminalPane : null}
             {standalone === "files" ? filesPane : null}
-            {standalone === "browser" ? browserPane : null}
-            {standalone === "proxy" ? proxyPane : null}
             {standalone === "agent" ? agentPane : null}
           </div>
         ) : activePlatformView === "findings" ? (
