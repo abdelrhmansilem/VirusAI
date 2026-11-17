@@ -49,14 +49,14 @@ function splashHtml(message: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     :root { color-scheme: dark; }
     body { margin:0; height:100vh; display:grid; place-items:center;
-      background:#0b0d10; color:#e6edf3;
+      background:#0B0B0C; color:#F2F3F5;
       font-family:ui-sans-serif,system-ui,"Segoe UI",sans-serif; }
     .box { text-align:center; }
     .mark { font-size:30px; letter-spacing:.14em; font-weight:600; }
-    .mark span { color:#7c9cff; }
-    .msg { margin-top:14px; font-size:13px; color:#8b949e; white-space:pre-wrap; max-width:52ch; }
-    .bar { margin:22px auto 0; width:220px; height:2px; background:#1c2128; overflow:hidden; }
-    .bar i { display:block; height:100%; width:40%; background:#7c9cff;
+    .mark span { color:#C8102E; }
+    .msg { margin-top:14px; font-size:13px; color:#8A8D93; white-space:pre-wrap; max-width:52ch; }
+    .bar { margin:22px auto 0; width:220px; height:2px; background:#1A1A1C; overflow:hidden; }
+    .bar i { display:block; height:100%; width:40%; background:#C8102E;
       animation:slide 1.1s ease-in-out infinite; }
     @keyframes slide { 0%{transform:translateX(-100%)} 100%{transform:translateX(350%)} }
   </style></head><body><div class="box">
@@ -85,7 +85,7 @@ function createWindow(url?: string): BrowserWindow {
     height: 940,
     minWidth: 1024,
     minHeight: 640,
-    backgroundColor: "#0b0d10",
+    backgroundColor: "#0B0B0C",
     show: true,
     title: "VirusAI",
     autoHideMenuBar: true,
@@ -100,7 +100,7 @@ function createWindow(url?: string): BrowserWindow {
       overrideBrowserWindowOptions: {
         width: 1100,
         height: 820,
-        backgroundColor: "#0b0d10",
+        backgroundColor: "#0B0B0C",
         autoHideMenuBar: true,
         webPreferences: webPreferences(),
       },
