@@ -38,11 +38,13 @@ ownership map. If you need a change outside your area, write it here instead of 
   from an isolated user-data directory, initialised a fresh cluster and reached `/api/health` 200.
 - **G-IDE GREEN**: PowerShell and WSL PTYs live on one page; files and proxied browser panes work in
   Electron. 50 traffic exchanges were captured from the embedded browser.
-- **G-scope GREEN**: the proxy refuses out-of-scope targets with a fail-closed gate. Evidence: `db/task_scope.go` scope is now enforced; live e2e confirmed 403 for no-task/out-of-scope and 200 for a declared host.
-  Evidence: `db/task_scope.go` calls scope "not enforced"; `guard/guard.go` says the old RoE
-  mechanism was removed. A fail-closed addon is in progress.
-- **Known gap for Gemini**: the sign-in page still shows the upstream logo/name and posts username
-  `ARTEX`. The engine accepts that username temporarily; please rebrand and switch to `VirusAI`.
+- **G-scope GREEN**: the proxy refuses out-of-scope targets with a fail-closed gate. Evidence:
+  `db/task_scope.go` scope is now enforced; `go test` 12/12 pass; live e2e confirmed 403 for
+  no-task / out-of-scope and 200 for a declared host.
+- **Gemini UI in flight**: `web/` rebrand + IDE + notes are being edited on Gemini's side and are
+  currently uncommitted. The engine accepts `virusai`/`VirusAI`/`ARTEX`, so any spelling works.
+  The embedded bundle at `server/webui/dist` is still the OLD ARTEX build until Gemini's UI is
+  rebuilt and copied there (see phase 006).
 
 ## Requests between agents
 
