@@ -60,7 +60,7 @@ export function FilesPane({
   const [selected, setSelected] = React.useState<string>("");
   const [content, setContent] = React.useState<string>("");
   const [original, setOriginal] = React.useState<string>("");
-  const [mode, setMode] = React.useState<EditorMode>("edit");
+  const [mode, setMode] = React.useState<EditorMode>("preview");
   const [error, setError] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [showTemplates, setShowTemplates] = React.useState(false);
@@ -112,10 +112,28 @@ export function FilesPane({
 
   React.useEffect(() => {
     if (!api) return;
-    void api.fs.root().then((value) => {
-      setRoot(value);
-      void loadDir("");
-    });
+    const refreshWorkspace = async () => {
+      try {
+        const val = await api.fs.root();
+        setRoot(val);
+        setNodes({});
+        setSelected("");
+        setContent("");
+        void loadDir("");
+      } catch (e) {
+        console.warn("Failed to refresh workspace root", e);
+      }
+    };
+
+    void refreshWorkspace();
+
+    const handleSwitch = () => {
+      void refreshWorkspace();
+    };
+    window.addEventListener("virusai:project-switched", handleSwitch);
+    return () => {
+      window.removeEventListener("virusai:project-switched", handleSwitch);
+    };
   }, [api, loadDir]);
 
   const openFile = async (path: string) => {
@@ -127,9 +145,9 @@ export function FilesPane({
       setOriginal(text);
       setError("");
       onActiveFileChange?.(path, text);
-      if (path.endsWith(".md")) {
-        // If it's a markdown note, start in split mode for best workflow
-        setMode("split");
+      if (path.endsWith(".md") || path.endsWith(".markdown")) {
+        // User directive: Default editor mode in IDE to Review (preview), not Split
+        setMode("preview");
       } else {
         setMode("edit");
       }

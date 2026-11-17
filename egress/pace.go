@@ -19,19 +19,23 @@ import (
 // PaceUser is the user and password of the marker userinfo.
 const PaceUser = "virusai-pace"
 
-// MarkProxyURL returns raw with the marker userinfo. raw is returned unchanged
-// when it does not parse or already carries a userinfo.
-func MarkProxyURL(raw string) string {
+// MarkProxyURL returns raw with the marker userinfo: the user is PaceUser and
+// the password is taskID, so one marker carries both pacing and per-task
+// attribution. An empty taskID yields an empty password (an un-attributed
+// marker — fail closed at the scope gate, which then names no task). raw is
+// returned unchanged when it does not parse or already carries a userinfo.
+func MarkProxyURL(raw, taskID string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil {
 		return raw
 	}
-	u.User = url.UserPassword(PaceUser, PaceUser)
+	u.User = url.UserPassword(PaceUser, taskID)
 	return u.String()
 }
 
 // IsPaceMarker reports whether a Proxy-Authorization value is Basic
-// credentials for PaceUser.
+// credentials for PaceUser. It matches on the USER only: the password is the
+// per-task attribution ID and must not affect pacing.
 func IsPaceMarker(proxyAuthorization string) bool {
 	scheme, enc, ok := strings.Cut(strings.TrimSpace(proxyAuthorization), " ")
 	if !ok || !strings.EqualFold(scheme, "Basic") {
@@ -43,6 +47,27 @@ func IsPaceMarker(proxyAuthorization string) bool {
 	}
 	user, _, _ := strings.Cut(string(dec), ":")
 	return user == PaceUser
+}
+
+// TaskIDFromProxyAuthorization returns the task ID carried in the password of
+// a pace-marker Proxy-Authorization value. It returns "" when the header is
+// not Basic credentials for PaceUser, so foreign credentials or an absent
+// marker can never name a task. Pacing ignores the password; only attribution
+// reads it.
+func TaskIDFromProxyAuthorization(proxyAuthorization string) string {
+	scheme, enc, ok := strings.Cut(strings.TrimSpace(proxyAuthorization), " ")
+	if !ok || !strings.EqualFold(scheme, "Basic") {
+		return ""
+	}
+	dec, err := base64.StdEncoding.DecodeString(strings.TrimSpace(enc))
+	if err != nil {
+		return ""
+	}
+	user, taskID, _ := strings.Cut(string(dec), ":")
+	if user != PaceUser {
+		return ""
+	}
+	return taskID
 }
 
 // Wait paces one request to hostKey under the current profile. See

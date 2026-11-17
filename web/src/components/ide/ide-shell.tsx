@@ -6,8 +6,6 @@ import {
   Bot,
   ExternalLink,
   FolderOpen,
-  Moon,
-  Sun,
   X,
 } from "lucide-react";
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
@@ -320,19 +318,8 @@ export function IdeShell() {
           </div>
         </div>
 
-        {/* Right Actions: Theme Toggle, Status */}
+        {/* Right Actions: Status & Ports */}
         <div className="flex items-center gap-2">
-          {/* Light / Dark Mode Switcher */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-foreground hover:bg-muted transition-colors"
-            title={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
-          >
-            {isDark ? <Sun className="size-3 text-amber-400" /> : <Moon className="size-3 text-indigo-500" />}
-            <span className="capitalize">{isDark ? "Light" : "Dark"}</span>
-          </button>
-
           <span
             className={`flex items-center gap-1.5 font-mono text-[10px] ${
               api ? "text-emerald-500" : "text-amber-500"

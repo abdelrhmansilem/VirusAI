@@ -199,27 +199,37 @@ func (c *Cluster) init(ctx context.Context) error {
 		return fmt.Errorf("pgkit: store password: %w", err)
 	}
 
-	// Pin the port and the interface in the cluster config instead of passing
-	// them through pg_ctl -o, whose quoting differs between cmd.exe and POSIX.
+	// Pin the port and performance settings in the cluster config
+	return c.ensureConfig()
+}
+
+func (c *Cluster) ensureConfig() error {
 	conf := filepath.Join(c.cfg.DataDir, "postgresql.conf")
+	b, err := os.ReadFile(conf)
+	if err != nil {
+		return nil
+	}
+	content := string(b)
+	if strings.Contains(content, "fsync = off") {
+		return nil
+	}
 	f, err := os.OpenFile(conf, os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return fmt.Errorf("pgkit: open postgresql.conf: %w", err)
 	}
-	_, werr := fmt.Fprintf(f, "\n# VirusAI\nport = %d\nlisten_addresses = '127.0.0.1'\nmax_connections = 100\n", c.cfg.Port)
-	cerr := f.Close()
+	defer f.Close()
+	_, werr := fmt.Fprintf(f, "\n# VirusAI Performance & Instant-Start Settings\nport = %d\nlisten_addresses = '127.0.0.1'\nmax_connections = 100\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nshared_buffers = 128MB\nwal_writer_delay = 1000ms\ncheckpoint_timeout = 30min\n", c.cfg.Port)
 	if werr != nil {
 		return fmt.Errorf("pgkit: write postgresql.conf: %w", werr)
-	}
-	if cerr != nil {
-		return fmt.Errorf("pgkit: close postgresql.conf: %w", cerr)
 	}
 	return nil
 }
 
 // start launches the cluster and waits for it to accept connections.
 func (c *Cluster) start(ctx context.Context) error {
-	out, err := c.runDetached(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", c.cfg.LogPath, "-w", "-t", "90", "start")
+	_ = c.ensureConfig()
+	ctlLog := filepath.Join(c.cfg.DataDir, "pg_ctl.log")
+	out, err := c.runDetached(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "90", "start")
 	if err != nil {
 		return fmt.Errorf("pgkit: start: %w (%s). Server log: %s\n%s", err, tail(out, 800), c.cfg.LogPath, c.logTail())
 	}

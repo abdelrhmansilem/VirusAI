@@ -61,6 +61,7 @@ type Worker struct {
 	workDir         string
 	proxyAddr       string
 	proxyCACert     string            // recording proxy's CA cert path (for WebFetch HTTPS verify)
+	taskID          string            // producing task ID, stamped into the Bash proxy marker (FR-A)
 	webSearch       WebSearchOpts     // web_search tool backend selection (off by default)
 	tx              *transcript.Store // raw LLM conversation persistence (nil = off)
 	window          int               // context window in tokens (for compaction)
@@ -205,8 +206,12 @@ func (w *Worker) compactionWindow() int {
 
 // SetProxy configures the recording proxy address that workers route target
 // traffic through, plus the CA cert path WebFetch trusts to verify HTTPS through
-// that MITM proxy. Empty addr disables the hint.
-func (w *Worker) SetProxy(addr, caCert string) { w.proxyAddr, w.proxyCACert = addr, caCert }
+// that MITM proxy and the producing task ID stamped into the Bash proxy marker.
+// Empty addr disables the hint; an empty taskID leaves requests un-attributed
+// (fail closed at the scope gate).
+func (w *Worker) SetProxy(addr, caCert, taskID string) {
+	w.proxyAddr, w.proxyCACert, w.taskID = addr, caCert, taskID
+}
 
 // SetWebSearch selects the web_search backend for this worker (off by default).
 func (w *Worker) SetWebSearch(o WebSearchOpts) { w.webSearch = o }
@@ -224,15 +229,16 @@ func (w *Worker) SetWebSearch(o WebSearchOpts) { w.webSearch = o }
 //
 // With a MITM CA (capture on) the proxy URL carries the pace marker userinfo
 // (egress.MarkProxyURL): the recording proxy then paces this connection's
-// requests by the noise profile. Only Bash gets the marker; WebFetch, the http
-// custom tools and enrich keep the plain URL, since egress paces them already.
+// requests by the noise profile. The marker password is taskID, so the proxy
+// can judge each request against the producing task's scope (FR-A). WebFetch
+// stamps its own marker from the target scope in its context (withWebFetch).
 // The global proxy (capture off) is left as configured.
-func proxyEnv(proxyAddr, caCert string) []string {
+func proxyEnv(proxyAddr, caCert, taskID string) []string {
 	if proxyAddr == "" {
 		return nil
 	}
 	if caCert != "" {
-		proxyAddr = egress.MarkProxyURL(proxyAddr)
+		proxyAddr = egress.MarkProxyURL(proxyAddr, taskID)
 	}
 	env := []string{
 		"HTTP_PROXY=" + proxyAddr, "HTTPS_PROXY=" + proxyAddr,
@@ -519,7 +525,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		WebSearchProxy:        w.webSearch.Proxy,
 		// Bash subcommands' HTTP goes through the recording proxy + trusts its CA by
 		// default (tools need no -x/-k).
-		BashEnv:    proxyEnv(w.proxyAddr, w.proxyCACert),
+		BashEnv:    proxyEnv(w.proxyAddr, w.proxyCACert, w.taskID),
 		WorkingDir: runDir,
 		MaxTurns:   w.turnCap(ctx), // 0 = unlimited (configurable in agent management); clamped by the intent budget
 		// Wall-clock budget, judged at turn boundaries without interrupting mid-flight;

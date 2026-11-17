@@ -491,39 +491,15 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		}
 		if tr != nil {
 			m.traffic = tr
-			// Fail-closed proxy scope gate. The loader resolves the active task and
-			// its declared scope on every request; with no task, a bad id, no asset
-			// store, an empty scope or a load error it denies. The gate is installed
-			// with no loader at Open, so traffic between Open and here is already
-			// refused.
-			tr.SetScopeLoaderWithTask(func(host, taskHint string) (bool, string, error) {
-				var task *Task
-				if taskHint != "" {
-					task = m.ResolveTask(taskHint)
-				}
-				if task == nil {
-					task = m.ActiveTask()
-				}
-				if task == nil {
-					return false, "no active task", nil
-				}
-				taskID, err := strconv.ParseInt(task.ID, 10, 64)
-				if err != nil || taskID <= 0 {
-					return false, "invalid active task", nil
-				}
-				as := m.Assets()
-				if as == nil {
-					return false, "asset store unavailable", nil
-				}
-				allowed, err := as.ScopeAllowsHost(taskID, host)
-				if err != nil {
-					return false, "", err
-				}
-				if !allowed {
-					return false, "host not in task scope", nil
-				}
-				return true, "", nil
-			})
+			// Fail-closed, PER-TASK proxy scope gate (FR-A). The task hint is
+			// written only by production agent/proxy egress from the producing
+			// task's ID, and every request is judged against THAT task's own
+			// scope. There is deliberately no fallback to the single global
+			// ActiveTask(): opening another task for viewing must not re-scope a
+			// still-running worker, and a missing/stale hint must fail closed.
+			// The gate is installed with no loader at Open, so traffic between
+			// Open and here is already refused.
+			tr.SetScopeLoaderWithTask(m.scopeLoaderWithTask())
 			// Narrow exemptions only: the proxy's own loopback endpoint and the
 			// configured LLM hosts, each an exact host:port. Nothing is matched by
 			// suffix or wildcard. Snapshotted at wiring time; profiles added or
@@ -590,6 +566,46 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// restart with capture already on keeps Playwright routed through the proxy.
 	m.syncBrowserMCPProxy()
 	return m, nil
+}
+
+// scopeLoaderWithTask is the fail-closed, per-task scope loader installed on
+// the recording proxy (see its install site above). It is a method so the
+// fail-closed behaviour is unit-testable with a real Manager and AssetStore:
+// every request is judged against the task named by the hint, with no global
+// ActiveTask() fallback. A missing hint, the literal "active", or an ID that
+// cannot be resolved as a real task all fail closed.
+func (m *Manager) scopeLoaderWithTask() traffic.ScopeLoaderWithTask {
+	return func(host, taskHint string) (bool, string, error) {
+		if taskHint == "" {
+			return false, "no task attribution", nil
+		}
+		// ResolveTask maps "active" to the global active task; accepting it would
+		// smuggle the global fallback back in through the hint. Production
+		// markers carry numeric task IDs only.
+		if taskHint == "active" {
+			return false, "stale task attribution", nil
+		}
+		task := m.ResolveTask(taskHint)
+		if task == nil {
+			return false, "stale task attribution", nil
+		}
+		taskID, err := strconv.ParseInt(task.ID, 10, 64)
+		if err != nil || taskID <= 0 {
+			return false, "invalid active task", nil
+		}
+		as := m.Assets()
+		if as == nil {
+			return false, "asset store unavailable", nil
+		}
+		allowed, err := as.ScopeAllowsHost(taskID, host)
+		if err != nil {
+			return false, "", err
+		}
+		if !allowed {
+			return false, "host not in task scope", nil
+		}
+		return true, "", nil
+	}
 }
 
 // TrafficEnabled reports whether traffic capture is on (default off). When off,

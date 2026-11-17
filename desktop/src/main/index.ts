@@ -134,8 +134,11 @@ function createWindow(url?: string): BrowserWindow {
     };
   });
 
+  if (url) {
+    void window.loadURL(url).catch(() => undefined);
+  }
+
   window.once("ready-to-show", () => {
-    if (url) void window.loadURL(url).catch(() => undefined);
     window.show();
   });
   window.on("closed", () => {
@@ -167,7 +170,6 @@ function tabsForSender(event: Electron.IpcMainInvokeEvent): BrowserTabs {
 }
 
 async function boot(window: BrowserWindow): Promise<void> {
-  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("starting the engine…"))}`);
   await backend?.start();
 
   const state = backend?.getState();
@@ -181,9 +183,6 @@ async function boot(window: BrowserWindow): Promise<void> {
   // The setup token only exists until an admin password is set. Copy it so the
   // first run does not depend on a terminal the operator no longer has open.
   if (state.setupToken) clipboard.writeText(state.setupToken);
-
-  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("waiting for the UI..."))}`);
-  await waitForUi(appUrl("/"));
 
   try {
     await window.loadURL(appUrl("/ide"));
@@ -277,6 +276,13 @@ function registerIpc(): void {
 
   ipcMain.handle("fs:root", (event) => {
     guard(event);
+    return files?.getRoot() ?? "";
+  });
+  ipcMain.handle("fs:setRoot", async (event, newRoot: string) => {
+    guard(event);
+    if (!newRoot || typeof newRoot !== "string") return files?.getRoot() ?? "";
+    files?.setRoot(newRoot);
+    settings.workspaceRoot = files?.getRoot() ?? newRoot;
     return files?.getRoot() ?? "";
   });
   ipcMain.handle("fs:list", async (event, rel: string, showHidden: boolean) => {
@@ -399,7 +405,8 @@ app.whenReady().then(async () => {
   settings = loadSettings();
   backend = new Backend(settings);
   files = new FsBridge(settings.workspaceRoot);
-  win = createWindow();
+  const splash = `data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("starting the engine…"))}`;
+  win = createWindow(splash);
   tabsFor(win);
 
   // The browser pane exists to look at targets through the recording proxy,

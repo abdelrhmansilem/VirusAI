@@ -58,7 +58,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="px-2 pt-1 pb-1 border-b border-border/50">
+        <div className="px-2 pt-1 pb-1 border-b border-border/50 group-data-[collapsible=icon]:hidden">
           <ProjectSwitcher className="w-full" />
         </div>
       </SidebarHeader>

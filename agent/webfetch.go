@@ -25,6 +25,20 @@ import (
 func withWebFetch(ctx context.Context, tools []actool.CoreTool, proxy, caCert string) []actool.CoreTool {
 	scope, scoped := intercept.TargetScopeFromContext(ctx)
 	gated := scoped && scope.Enabled != nil && scope.Enabled()
+	// With capture on (a MITM CA is present), stamp the proxy URL with the
+	// producing task's ID from the run's target scope. The recording proxy
+	// reads it as Proxy-Authorization and keys the scope gate on THAT task
+	// (FR-A). A session with no task ID yields an empty password → no task
+	// attribution → fail closed. Norma's Go client sends proxy-URL userinfo as
+	// Proxy-Authorization (http.ProxyURL), so this is production wiring, not a
+	// test-injected header. Capture off keeps the plain proxy URL.
+	if caCert != "" {
+		taskID := ""
+		if scoped {
+			taskID = scope.TaskID
+		}
+		proxy = egress.MarkProxyURL(proxy, taskID)
+	}
 	webFetch := actool.NewWebFetch(actool.WebFetchConfig{Proxy: proxy, CACert: caCert, CheckRedirect: intercept.RedirectCheck("WebFetch"),
 		DialContext: intercept.PinnedDialer("WebFetch", scoped), DisableDirectRetry: gated})
 	return append(tools[:len(tools):len(tools)], governedFetch{webFetch})

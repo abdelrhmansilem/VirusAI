@@ -9,16 +9,22 @@ import (
 )
 
 func TestMarkProxyURL(t *testing.T) {
+	const taskID = "task-42"
 	for in, want := range map[string]string{
-		"http://127.0.0.1:8788":            "http://virusai-pace:virusai-pace@127.0.0.1:8788",
+		"http://127.0.0.1:8788":            "http://virusai-pace:task-42@127.0.0.1:8788",
 		"http://u:p@127.0.0.1:8788":        "http://u:p@127.0.0.1:8788",
 		"":                                 "",
 		"127.0.0.1:8788":                   "127.0.0.1:8788",
-		"socks5://proxy.example.test:1080": "socks5://virusai-pace:virusai-pace@proxy.example.test:1080",
+		"socks5://proxy.example.test:1080": "socks5://virusai-pace:task-42@proxy.example.test:1080",
 	} {
-		if got := MarkProxyURL(in); got != want {
-			t.Errorf("MarkProxyURL(%q) = %q, want %q", in, got, want)
+		if got := MarkProxyURL(in, taskID); got != want {
+			t.Errorf("MarkProxyURL(%q, %q) = %q, want %q", in, taskID, got, want)
 		}
+	}
+	// An empty task ID yields an un-attributed marker (empty password): pacing
+	// still matches on the user, but attribution names no task (fail closed).
+	if got, want := MarkProxyURL("http://127.0.0.1:8788", ""), "http://virusai-pace:@127.0.0.1:8788"; got != want {
+		t.Errorf("MarkProxyURL with empty task = %q, want %q", got, want)
 	}
 }
 
@@ -35,6 +41,30 @@ func TestIsPaceMarker(t *testing.T) {
 	} {
 		if got := IsPaceMarker(v); got != want {
 			t.Errorf("IsPaceMarker(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestTaskIDFromProxyAuthorization(t *testing.T) {
+	enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	for v, want := range map[string]string{
+		"Basic " + enc("virusai-pace:task-42"): "task-42",
+		"basic " + enc("virusai-pace:7"):       "7",
+		"Basic " + enc("virusai-pace:"):        "", // un-attributed marker
+		"Basic " + enc("virusai-pace"):         "",
+		"Basic " + enc("user:task-42"):         "", // foreign credentials
+		"Bearer " + enc("virusai-pace:t"):      "",
+		"Basic !!!":                            "",
+		"":                                     "",
+	} {
+		if got := TaskIDFromProxyAuthorization(v); got != want {
+			t.Errorf("TaskIDFromProxyAuthorization(%q) = %q, want %q", v, got, want)
+		}
+	}
+	// The password field never changes the pacing decision.
+	for _, v := range []string{"Basic " + enc("virusai-pace:task-42"), "Basic " + enc("virusai-pace:") } {
+		if !IsPaceMarker(v) {
+			t.Errorf("IsPaceMarker(%q) = false, want true (password must not affect pacing)", v)
 		}
 	}
 }

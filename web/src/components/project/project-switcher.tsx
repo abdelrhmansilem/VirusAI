@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   Check,
   ChevronDown,
+  Folder,
   FolderGit2,
   FolderPlus,
   Plus,
@@ -29,10 +30,23 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   // Create form state
   const [newName, setNewName] = React.useState("");
   const [newDesc, setNewDesc] = React.useState("");
+  const [newFolder, setNewFolder] = React.useState("");
   const [creating, setCreating] = React.useState(false);
   const [error, setError] = React.useState("");
 
   const dropdownRef = React.useRef<HTMLDivElement>(null);
+
+  const handleBrowseFolder = async () => {
+    try {
+      const desktop = window.virusai?.app;
+      if (desktop?.chooseFolder) {
+        const folder = await desktop.chooseFolder();
+        if (folder) setNewFolder(folder);
+      }
+    } catch (e) {
+      console.warn("Folder picker error", e);
+    }
+  };
 
   const loadProjects = React.useCallback(async () => {
     try {
@@ -80,6 +94,12 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       setActiveProject(p);
       setDropdownOpen(false);
       onProjectChange?.(p);
+
+      // Re-root local desktop workspace to project directory if specified
+      if (p.workspace_root && window.virusai?.fs?.setRoot) {
+        await window.virusai.fs.setRoot(p.workspace_root);
+      }
+
       // Broadcast project change event for workspace & tasks
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: p }));
@@ -100,11 +120,16 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       const created = await api.createProject({
         name: newName.trim(),
         description: newDesc.trim() || undefined,
+        workspace_root: newFolder.trim() || undefined,
       });
       if (created) {
         await api.activateProject(created.id);
+        if (newFolder.trim() && window.virusai?.fs?.setRoot) {
+          await window.virusai.fs.setRoot(newFolder.trim());
+        }
         setNewName("");
         setNewDesc("");
+        setNewFolder("");
         setCreateModalOpen(false);
         await loadProjects();
         if (typeof window !== "undefined") {
@@ -233,6 +258,33 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
                   onChange={(e) => setNewName(e.target.value)}
                   className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-[#C8102E] focus:ring-1 focus:ring-[#C8102E]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-foreground mb-1">
+                  Local Workspace Folder
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="e.g. D:\Projects\AcmeCorp (or choose folder)"
+                    value={newFolder}
+                    onChange={(e) => setNewFolder(e.target.value)}
+                    className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-[#C8102E] focus:ring-1 focus:ring-[#C8102E]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowseFolder()}
+                    className="shrink-0 flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted transition-colors font-medium"
+                    title="Select folder on local machine"
+                  >
+                    <Folder className="size-3.5 text-[#C8102E]" />
+                    <span>Browse</span>
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  The IDE file tree will open this directory directly. Leave blank for default workspace.
+                </p>
               </div>
 
               <div>

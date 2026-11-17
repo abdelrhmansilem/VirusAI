@@ -14,6 +14,7 @@ before it is built and is only closed when its gate evidence is written down.
 | 007 | `007-disposable-identities` | Disposable email identities, OTP/verification-link extraction, evidence linkage — native Go, direct egress | Implemented — engine COMPLETE at `6af8c52` (REST APIs, 7 agent tools, guards; 7 slices gated PASS); UI panel integrated |
 | 008 | `008-backend-hardening` | Close the backend-review items still open at HEAD, plus retained hardening notes (no confirmed findings) | In progress — FR-C transport guard & SSRF target validation implemented |
 | 009 | `009-unified-ide-omni-ui` | Unified IDE inside persistent AppSidebar, standalone function routes (Terminal/Browser/Proxy), Project Switcher, right-side explorer, squeezable Omni Agent HUD (Ctrl+Space), and ergonomic Light/Dark themes | Implemented & verified |
+| 010 | `010-workspace-proxy-omni-polish` | Local project folder selection, review-first IDE default, sticky header, split collapse fix, background omni-context, Burp-style raw request editor, and full Light/Dark proxy theme audit | In progress |
 
 Statuses above were reconciled against HEAD `6af8c52` by the backend review engagement
 `virusai-backend-review-2026-11-17` (T-08). Phase 008 neither renumbers nor replaces an earlier

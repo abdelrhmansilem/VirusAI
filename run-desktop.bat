@@ -24,10 +24,20 @@ if not exist "%VIRUSAI_BACKEND%" (
     exit /b 1
 )
 
+rem Fast launch: skip recompiling desktop shell if dist already exists
+if /i "%~1"=="--build" goto :dobuild
+if /i "%~2"=="--build" goto :dobuild
+if /i "%~1"=="--rebuild" goto :dobuild
+if /i "%~2"=="--rebuild" goto :dobuild
+if not exist "dist\main\index.js" goto :dobuild
+goto :skipbuild
+
+:dobuild
 echo [build] compiling the desktop shell...
 call ".\node_modules\.bin\tsc.cmd" -p tsconfig.json
 if errorlevel 1 goto :buildfail
 
+:skipbuild
 echo ==========================================
 echo       Starting VirusAI Desktop App...
 echo ==========================================

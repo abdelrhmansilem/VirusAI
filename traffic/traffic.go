@@ -450,9 +450,10 @@ func (t *Traffic) DB() *sql.DB { return t.db }
 // the requests of client connections marked for pacing (see pace.go).
 type sink struct {
 	mproxy.BaseAddon
-	t       *Traffic
-	paced   sync.Map // ClientConn.Id of a marked connection -> struct{}
-	streams sync.Map // *mproxy.Flow of a live WebSocket/SSE stream -> *streamState (stream.go)
+	t          *Traffic
+	paced      sync.Map // ClientConn.Id of a marked connection -> struct{}
+	taskByConn sync.Map // ClientConn.Id -> producing task ID from the marker (FR-A)
+	streams    sync.Map // *mproxy.Flow of a live WebSocket/SSE stream -> *streamState (stream.go)
 }
 
 func (s *sink) Response(f *mproxy.Flow) {

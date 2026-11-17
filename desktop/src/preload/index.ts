@@ -41,6 +41,7 @@ const api = {
 
   fs: {
     root: () => ipcRenderer.invoke("fs:root"),
+    setRoot: (path: string) => ipcRenderer.invoke("fs:setRoot", path),
     list: (path: string, showHidden = false) => ipcRenderer.invoke("fs:list", path, showHidden),
     read: (path: string) => ipcRenderer.invoke("fs:read", path),
     write: (path: string, content: string) => ipcRenderer.invoke("fs:write", path, content),

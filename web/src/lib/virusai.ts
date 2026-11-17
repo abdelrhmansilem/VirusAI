@@ -68,6 +68,7 @@ interface Bridge {
   };
   fs: {
     root(): Promise<string>;
+    setRoot(path: string): Promise<string>;
     list(path: string, showHidden?: boolean): Promise<DirEntry[]>;
     read(path: string): Promise<string>;
     write(path: string, content: string): Promise<boolean>;

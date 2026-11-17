@@ -42,40 +42,187 @@ interface InterceptedRequest {
   id: string;
   method: string;
   url: string;
-  headers: string;
-  body: string;
+  rawRequest: string;
   timestamp: string;
+}
+
+/**
+ * Parses raw HTTP/1.1 text into method, path, httpVersion, headers, and body.
+ */
+function parseRawHttp(raw: string): {
+  method: string;
+  path: string;
+  httpVersion: string;
+  headers: Record<string, string>;
+  rawHeaders: string;
+  body: string;
+  host?: string;
+} {
+  const normalized = raw.replace(/\r\n/g, "\n");
+  const splitIndex = normalized.indexOf("\n\n");
+  const head = splitIndex !== -1 ? normalized.slice(0, splitIndex) : normalized;
+  const body = splitIndex !== -1 ? normalized.slice(splitIndex + 2) : "";
+
+  const lines = head.split("\n");
+  const requestLine = lines[0] || "GET / HTTP/1.1";
+  const reqParts = requestLine.trim().split(/\s+/);
+  const method = reqParts[0]?.toUpperCase() || "GET";
+  const path = reqParts[1] || "/";
+  const httpVersion = reqParts[2] || "HTTP/1.1";
+
+  const headerLines = lines.slice(1);
+  const headers: Record<string, string> = {};
+  let host: string | undefined;
+
+  for (const line of headerLines) {
+    const colon = line.indexOf(":");
+    if (colon > 0) {
+      const k = line.slice(0, colon).trim();
+      const v = line.slice(colon + 1).trim();
+      if (k) {
+        headers[k] = v;
+        if (k.toLowerCase() === "host") {
+          host = v;
+        }
+      }
+    }
+  }
+
+  return {
+    method,
+    path,
+    httpVersion,
+    headers,
+    rawHeaders: headerLines.join("\n"),
+    body,
+    host,
+  };
+}
+
+/**
+ * Builds raw HTTP/1.1 stream text from method, URL, headers, and body.
+ */
+function buildRawHttp(method: string, urlStr: string, headersStr: string, bodyStr: string): string {
+  let path = "/";
+  let host = "";
+  try {
+    const u = new URL(urlStr.startsWith("http") ? urlStr : `https://${urlStr}`);
+    path = (u.pathname || "/") + (u.search || "") + (u.hash || "");
+    host = u.host;
+  } catch {
+    path = urlStr.startsWith("/") ? urlStr : `/${urlStr}`;
+  }
+
+  const lines = headersStr
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  const hasHost = lines.some((l) => l.toLowerCase().startsWith("host:"));
+  const headerSection = (hasHost || !host ? lines : [`Host: ${host}`, ...lines]).join("\n");
+
+  const reqLine = `${method.toUpperCase()} ${path || "/"} HTTP/1.1`;
+  if (bodyStr && bodyStr.trim()) {
+    return `${reqLine}\n${headerSection}\n\n${bodyStr}`;
+  }
+  return `${reqLine}\n${headerSection}\n\n`;
 }
 
 export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }: ProxyWorkbenchProps) {
   const [activeTab, setActiveTab] = React.useState<TabMode>("intercept");
 
+  // ==========================================
   // Intercept State
+  // ==========================================
+  const initialInterceptRaw =
+    "POST /api/v1/auth/session HTTP/1.1\nHost: target.com\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI/2.0\nAccept: application/json\nContent-Type: application/json\nAuthorization: Bearer eyJhbGciOiJIUzI1Ni...\n\n{\n  \"role\": \"user\",\n  \"action\": \"elevate_privileges\",\n  \"debug\": true\n}";
+
   const [interceptActive, setInterceptActive] = React.useState(false);
   const [interceptQueue, setInterceptQueue] = React.useState<InterceptedRequest[]>([
     {
       id: "int-1",
       method: "POST",
       url: "https://target.com/api/v1/auth/session",
-      headers:
-        "Host: target.com\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI/2.0\nAccept: application/json\nContent-Type: application/json\nAuthorization: Bearer eyJhbGciOiJIUzI1Ni...",
-      body: '{\n  "role": "user",\n  "action": "elevate_privileges",\n  "debug": true\n}',
+      rawRequest: initialInterceptRaw,
       timestamp: new Date().toLocaleTimeString(),
     },
   ]);
   const [selectedInterceptId, setSelectedInterceptId] = React.useState<string>("int-1");
   const [tamperedMethod, setTamperedMethod] = React.useState("POST");
   const [tamperedUrl, setTamperedUrl] = React.useState("https://target.com/api/v1/auth/session");
-  const [tamperedHeaders, setTamperedHeaders] = React.useState(
-    "Host: target.com\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI/2.0\nAccept: application/json\nContent-Type: application/json\nAuthorization: Bearer eyJhbGciOiJIUzI1Ni...",
-  );
-  const [tamperedBody, setTamperedBody] = React.useState(
-    '{\n  "role": "user",\n  "action": "elevate_privileges",\n  "debug": true\n}',
-  );
+  const [tamperedRaw, setTamperedRaw] = React.useState(initialInterceptRaw);
   const [onlyInScopeIntercept, setOnlyInScopeIntercept] = React.useState(true);
   const [ignoreStaticAssets, setIgnoreStaticAssets] = React.useState(true);
 
-  // History State
+  // Sync Intercept Raw when method dropdown changes
+  const handleTamperedMethodChange = (newMethod: string) => {
+    setTamperedMethod(newMethod);
+    setTamperedRaw((prev) => {
+      const lines = prev.split("\n");
+      const line1 = lines[0] || "";
+      const parts = line1.split(/\s+/);
+      if (parts.length >= 2) {
+        lines[0] = `${newMethod} ${parts[1]} ${parts[2] || "HTTP/1.1"}`;
+      } else {
+        lines[0] = `${newMethod} / HTTP/1.1`;
+      }
+      return lines.join("\n");
+    });
+  };
+
+  // Sync Intercept Raw when URL input changes
+  const handleTamperedUrlChange = (newUrl: string) => {
+    setTamperedUrl(newUrl);
+    try {
+      const u = new URL(newUrl.startsWith("http") ? newUrl : `https://${newUrl}`);
+      const newPath = (u.pathname || "/") + (u.search || "") + (u.hash || "");
+      const newHost = u.host;
+
+      setTamperedRaw((prev) => {
+        const parsed = parseRawHttp(prev);
+        const lines = prev.split("\n");
+        lines[0] = `${parsed.method} ${newPath} ${parsed.httpVersion || "HTTP/1.1"}`;
+        let hostFound = false;
+        for (let i = 1; i < lines.length; i++) {
+          if (lines[i].toLowerCase().startsWith("host:")) {
+            lines[i] = `Host: ${newHost}`;
+            hostFound = true;
+            break;
+          }
+        }
+        if (!hostFound && newHost) {
+          lines.splice(1, 0, `Host: ${newHost}`);
+        }
+        return lines.join("\n");
+      });
+    } catch {
+      setTamperedRaw((prev) => {
+        const lines = prev.split("\n");
+        const parts = (lines[0] || "").split(/\s+/);
+        lines[0] = `${parts[0] || "GET"} ${newUrl.startsWith("/") ? newUrl : "/" + newUrl} ${parts[2] || "HTTP/1.1"}`;
+        return lines.join("\n");
+      });
+    }
+  };
+
+  // Sync Intercept method & URL when raw text is edited
+  const handleTamperedRawChange = (newRaw: string) => {
+    setTamperedRaw(newRaw);
+    const parsed = parseRawHttp(newRaw);
+    if (parsed.method && parsed.method !== tamperedMethod) {
+      setTamperedMethod(parsed.method);
+    }
+    if (parsed.path.startsWith("http://") || parsed.path.startsWith("https://")) {
+      setTamperedUrl(parsed.path);
+    } else if (parsed.host) {
+      const scheme = tamperedUrl.startsWith("http://") ? "http" : "https";
+      setTamperedUrl(`${scheme}://${parsed.host}${parsed.path.startsWith("/") ? parsed.path : "/" + parsed.path}`);
+    }
+  };
+
+  // ==========================================
+  // HTTP History State
+  // ==========================================
   const [trafficItems, setTrafficItems] = React.useState<TrafficExchange[]>([]);
   const [selectedExchange, setSelectedExchange] = React.useState<TrafficExchange | null>(null);
   const [selectedDetail, setSelectedDetail] = React.useState<TrafficDetail | null>(null);
@@ -84,13 +231,17 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   const [loadingDetail, setLoadingDetail] = React.useState(false);
   const [inScopeOnly, setInScopeOnly] = React.useState(false);
 
-  // Repeater State
-  const [repMethod, setRepMethod] = React.useState("GET");
-  const [repUrl, setRepUrl] = React.useState("https://httpbin.org/get");
-  const [repHeaders, setRepHeaders] = React.useState(
-    "User-Agent: VirusAI/2.0 (Offensive Security IDE)\nAccept: application/json\n",
-  );
-  const [repBody, setRepBody] = React.useState("");
+  // ==========================================
+  // Repeater State (Burp Suite-style Raw Stream)
+  // ==========================================
+  const initialRepMethod = "GET";
+  const initialRepUrl = "https://httpbin.org/get";
+  const initialRepRaw =
+    "GET /get HTTP/1.1\nHost: httpbin.org\nUser-Agent: VirusAI/2.0 (Offensive Security IDE)\nAccept: application/json\n\n";
+
+  const [repMethod, setRepMethod] = React.useState(initialRepMethod);
+  const [repUrl, setRepUrl] = React.useState(initialRepUrl);
+  const [repRaw, setRepRaw] = React.useState(initialRepRaw);
   const [repLoading, setRepLoading] = React.useState(false);
   const [repResponse, setRepResponse] = React.useState<{
     status: number;
@@ -100,7 +251,75 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
     body: string;
   } | null>(null);
 
-  // Scope State
+  // Sync Repeater Raw when Method Select changes
+  const handleRepMethodChange = (newMethod: string) => {
+    setRepMethod(newMethod);
+    setRepRaw((prev) => {
+      const lines = prev.split("\n");
+      const line1 = lines[0] || "";
+      const parts = line1.split(/\s+/);
+      if (parts.length >= 2) {
+        lines[0] = `${newMethod} ${parts[1]} ${parts[2] || "HTTP/1.1"}`;
+      } else {
+        lines[0] = `${newMethod} / HTTP/1.1`;
+      }
+      return lines.join("\n");
+    });
+  };
+
+  // Sync Repeater Raw when URL changes
+  const handleRepUrlChange = (newUrl: string) => {
+    setRepUrl(newUrl);
+    try {
+      const u = new URL(newUrl.startsWith("http") ? newUrl : `https://${newUrl}`);
+      const newPath = (u.pathname || "/") + (u.search || "") + (u.hash || "");
+      const newHost = u.host;
+
+      setRepRaw((prev) => {
+        const parsed = parseRawHttp(prev);
+        const lines = prev.split("\n");
+        lines[0] = `${parsed.method} ${newPath} ${parsed.httpVersion || "HTTP/1.1"}`;
+        let hostFound = false;
+        for (let i = 1; i < lines.length; i++) {
+          if (lines[i].toLowerCase().startsWith("host:")) {
+            lines[i] = `Host: ${newHost}`;
+            hostFound = true;
+            break;
+          }
+        }
+        if (!hostFound && newHost) {
+          lines.splice(1, 0, `Host: ${newHost}`);
+        }
+        return lines.join("\n");
+      });
+    } catch {
+      setRepRaw((prev) => {
+        const lines = prev.split("\n");
+        const parts = (lines[0] || "").split(/\s+/);
+        lines[0] = `${parts[0] || "GET"} ${newUrl.startsWith("/") ? newUrl : "/" + newUrl} ${parts[2] || "HTTP/1.1"}`;
+        return lines.join("\n");
+      });
+    }
+  };
+
+  // Sync Repeater method & URL when Raw Request is edited
+  const handleRepRawChange = (newRaw: string) => {
+    setRepRaw(newRaw);
+    const parsed = parseRawHttp(newRaw);
+    if (parsed.method && parsed.method !== repMethod) {
+      setRepMethod(parsed.method);
+    }
+    if (parsed.path.startsWith("http://") || parsed.path.startsWith("https://")) {
+      setRepUrl(parsed.path);
+    } else if (parsed.host) {
+      const scheme = repUrl.startsWith("http://") ? "http" : "https";
+      setRepUrl(`${scheme}://${parsed.host}${parsed.path.startsWith("/") ? parsed.path : "/" + parsed.path}`);
+    }
+  };
+
+  // ==========================================
+  // Scope Gate State
+  // ==========================================
   const [scopeDomains, setScopeDomains] = React.useState<string[]>([
     "*.target.com",
     "api.target.com",
@@ -232,14 +451,12 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   // Intercept Actions: Forward / Drop / Tamper
   const handleForwardIntercept = (id: string) => {
     setInterceptQueue((prev) => prev.filter((r) => r.id !== id));
-    // If another exists, switch to it
     const remaining = interceptQueue.filter((r) => r.id !== id);
     if (remaining.length > 0) {
       setSelectedInterceptId(remaining[0].id);
       setTamperedMethod(remaining[0].method);
       setTamperedUrl(remaining[0].url);
-      setTamperedHeaders(remaining[0].headers);
-      setTamperedBody(remaining[0].body);
+      setTamperedRaw(remaining[0].rawRequest);
     }
   };
 
@@ -250,24 +467,25 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
       setSelectedInterceptId(remaining[0].id);
       setTamperedMethod(remaining[0].method);
       setTamperedUrl(remaining[0].url);
-      setTamperedHeaders(remaining[0].headers);
-      setTamperedBody(remaining[0].body);
+      setTamperedRaw(remaining[0].rawRequest);
     }
   };
 
   // Send selected exchange to Repeater
   const sendToRepeater = (ex: TrafficExchange, detail?: TrafficDetail | null) => {
-    setRepMethod(ex.method);
-    setRepUrl(ex.url || `${ex.scheme || "http"}://${ex.host}${ex.path || ""}`);
-    if (detail?.request_headers) {
-      const headerStr = Object.entries(detail.request_headers)
-        .map(([k, v]) => `${k}: ${v}`)
-        .join("\n");
-      setRepHeaders(headerStr);
-    }
-    if (detail?.request_body) {
-      setRepBody(detail.request_body);
-    }
+    const method = ex.method || "GET";
+    const url = ex.url || `${ex.scheme || "http"}://${ex.host}${ex.path || ""}`;
+    const headerStr = detail?.request_headers
+      ? Object.entries(detail.request_headers)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n")
+      : `Host: ${ex.host}\nUser-Agent: VirusAI/2.0\nAccept: */*`;
+    const body = detail?.request_body || "";
+
+    const raw = buildRawHttp(method, url, headerStr, body);
+    setRepMethod(method);
+    setRepUrl(url);
+    setRepRaw(raw);
     setActiveTab("repeater");
   };
 
@@ -301,20 +519,19 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
     setRepLoading(true);
     const start = performance.now();
     try {
-      const parsedHeaders: Record<string, string> = {};
-      repHeaders.split("\n").forEach((line) => {
-        const idx = line.indexOf(":");
-        if (idx > 0) {
-          const k = line.slice(0, idx).trim();
-          const v = line.slice(idx + 1).trim();
-          if (k) parsedHeaders[k] = v;
-        }
-      });
+      const parsed = parseRawHttp(repRaw);
+      let targetUrl = repUrl;
+      if (parsed.path.startsWith("http://") || parsed.path.startsWith("https://")) {
+        targetUrl = parsed.path;
+      } else if (parsed.host) {
+        const scheme = repUrl.startsWith("http://") ? "http" : "https";
+        targetUrl = `${scheme}://${parsed.host}${parsed.path.startsWith("/") ? parsed.path : "/" + parsed.path}`;
+      }
 
-      const res = await fetch(repUrl, {
-        method: repMethod,
-        headers: parsedHeaders,
-        body: ["GET", "HEAD"].includes(repMethod) ? undefined : repBody || undefined,
+      const res = await fetch(targetUrl, {
+        method: parsed.method,
+        headers: parsed.headers,
+        body: ["GET", "HEAD"].includes(parsed.method) ? undefined : parsed.body || undefined,
       });
 
       const dur = Math.round(performance.now() - start);
@@ -326,7 +543,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
       setRepResponse({
         status: res.status,
-        statusText: res.statusText,
+        statusText: res.statusText || (res.status === 200 ? "OK" : "Status " + res.status),
         durationMs: dur,
         headers: respHeaders,
         body: text,
@@ -338,7 +555,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
         statusText: "Connection Refused / CORS / Error",
         durationMs: dur,
         headers: {},
-        body: `Error executing request: ${String(err)}\nNote: If direct fetch is blocked by CORS, execute request in VirusAI proxied terminal or browser.`,
+        body: `Error executing request: ${String(err)}\nNote: If direct browser fetch is blocked by CORS, execute request via VirusAI proxied terminal or browser.`,
       });
     } finally {
       setRepLoading(false);
@@ -360,29 +577,29 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   });
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0B0B0C] text-zinc-200">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground select-text">
       {/* Top Proxy Workbench Sub-Nav */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0E0F12] px-3">
-        <div className="flex items-center gap-1">
-          <div className="mr-2 flex items-center gap-1.5 text-[11px] font-bold text-white">
-            <Shield className="size-3.5 text-[#C8102E]" />
-            <span className="tracking-wider">PROXY WORKBENCH</span>
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-1.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="mr-2 flex items-center gap-1.5 text-xs font-bold text-foreground">
+            <Shield className="size-4 text-primary" />
+            <span className="tracking-wide">PROXY WORKBENCH</span>
           </div>
 
           {/* TAB 1: INTERCEPT */}
           <button
             type="button"
             onClick={() => setActiveTab("intercept")}
-            className={`flex items-center gap-1.5 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
               activeTab === "intercept"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/40"
-                : "text-[#8A8D93] hover:text-white"
+                ? "bg-primary/10 text-primary border border-primary/30 font-semibold shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <Pause className="size-3 text-[#ff4d6a]" />
+            <Pause className="size-3.5 text-primary" />
             <span>Intercept</span>
             {interceptActive && interceptQueue.length > 0 && (
-              <span className="ml-1 rounded bg-[#C8102E] px-1 text-[9px] font-bold text-white animate-pulse">
+              <span className="ml-1 rounded-full bg-primary px-1.5 py-0.2 text-[9px] font-bold text-primary-foreground animate-pulse">
                 {interceptQueue.length}
               </span>
             )}
@@ -392,28 +609,30 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
           <button
             type="button"
             onClick={() => setActiveTab("history")}
-            className={`flex items-center gap-1 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
               activeTab === "history"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/40"
-                : "text-[#8A8D93] hover:text-white"
+                ? "bg-primary/10 text-primary border border-primary/30 font-semibold shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <Activity className="size-3" />
+            <Activity className="size-3.5" />
             <span>HTTP History</span>
-            <span className="ml-1 rounded bg-white/10 px-1 text-[9px]">{trafficItems.length}</span>
+            <span className="ml-1 rounded bg-muted px-1.5 py-0.2 text-[10px] text-muted-foreground">
+              {trafficItems.length}
+            </span>
           </button>
 
           {/* TAB 3: REPEATER */}
           <button
             type="button"
             onClick={() => setActiveTab("repeater")}
-            className={`flex items-center gap-1 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
               activeTab === "repeater"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/40"
-                : "text-[#8A8D93] hover:text-white"
+                ? "bg-primary/10 text-primary border border-primary/30 font-semibold shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <Zap className="size-3" />
+            <Zap className="size-3.5" />
             <span>Repeater</span>
           </button>
 
@@ -421,56 +640,58 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
           <button
             type="button"
             onClick={() => setActiveTab("scope")}
-            className={`flex items-center gap-1 rounded px-2.5 py-0.5 font-mono text-[11px] transition-all ${
+            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs transition-colors ${
               activeTab === "scope"
-                ? "bg-[#C8102E]/20 text-white font-semibold border border-[#C8102E]/40"
-                : "text-[#8A8D93] hover:text-white"
+                ? "bg-primary/10 text-primary border border-primary/30 font-semibold shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <ShieldCheck className="size-3" />
+            <ShieldCheck className="size-3.5" />
             <span>Scope Gate</span>
           </button>
         </div>
 
-        {/* Proxy Status Pill */}
-        <div className="flex items-center gap-2 font-mono text-[10px]">
-          <span className="flex items-center gap-1 text-emerald-400">
-            <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        {/* Proxy Status Badge */}
+        <div className="flex items-center gap-2 font-mono text-[11px]">
+          <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-medium">
+            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>127.0.0.1:8791 (MITM PROXY)</span>
           </span>
         </div>
       </div>
 
       {/* Main Body */}
-      <div className="min-h-0 flex-1">
-        {/* TAB 0: LIVE INTERCEPT */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {/* ========================================================= */}
+        {/* TAB 0: LIVE INTERCEPT                                     */}
+        {/* ========================================================= */}
         {activeTab === "intercept" && (
-          <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-full min-h-0 flex-col bg-background">
             {/* Intercept Control Bar */}
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-white/[0.08] bg-black/60 px-3">
-              <div className="flex items-center gap-3">
+            <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Master Intercept Toggle Button */}
                 <button
                   type="button"
                   onClick={() => setInterceptActive((v) => !v)}
-                  className={`flex items-center gap-2 rounded px-3 py-1 font-mono text-xs font-bold transition-all ${
+                  className={`flex items-center gap-2 rounded-md px-3 py-1.5 font-mono text-xs font-bold transition-all ${
                     interceptActive
-                      ? "bg-[#C8102E] text-white shadow-[0_0_12px_rgba(200,16,46,0.6)] animate-pulse"
-                      : "bg-white/10 text-[#8A8D93] hover:bg-white/15 hover:text-white"
+                      ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30 animate-pulse"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground border border-border"
                   }`}
                 >
                   <Pause className="size-3.5" />
                   <span>{interceptActive ? "INTERCEPT IS ON" : "INTERCEPT IS OFF"}</span>
                 </button>
 
-                {/* Queue Controls (Forward / Drop) */}
+                {/* Queue Controls (Forward / Drop / To Repeater / AI Audit) */}
                 {interceptActive && interceptQueue.length > 0 && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleForwardIntercept(selectedInterceptId)}
-                      className="flex items-center gap-1.5 rounded bg-emerald-600/80 hover:bg-emerald-600 px-3 py-1 font-mono text-xs font-bold text-white transition-colors"
-                      title="Forward request with any edits"
+                      className="flex items-center gap-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 font-mono text-xs font-semibold text-white transition-colors shadow-xs"
+                      title="Forward request with any tampering"
                     >
                       <FastForward className="size-3.5" />
                       <span>Forward</span>
@@ -479,8 +700,8 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                     <button
                       type="button"
                       onClick={() => handleDropIntercept(selectedInterceptId)}
-                      className="flex items-center gap-1.5 rounded bg-red-600/80 hover:bg-red-600 px-3 py-1 font-mono text-xs font-bold text-white transition-colors"
-                      title="Drop and cancel request"
+                      className="flex items-center gap-1.5 rounded-md bg-destructive hover:bg-destructive/90 px-3 py-1.5 font-mono text-xs font-semibold text-destructive-foreground transition-colors shadow-xs"
+                      title="Drop and terminate request"
                     >
                       <Ban className="size-3.5" />
                       <span>Drop</span>
@@ -491,26 +712,25 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                       onClick={() => {
                         setRepMethod(tamperedMethod);
                         setRepUrl(tamperedUrl);
-                        setRepHeaders(tamperedHeaders);
-                        setRepBody(tamperedBody);
+                        setRepRaw(tamperedRaw);
                         setActiveTab("repeater");
                       }}
-                      className="flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white"
+                      className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 font-mono text-xs text-foreground hover:bg-muted transition-colors"
                       title="Clone intercepted request into Repeater"
                     >
-                      <Zap className="size-3 text-[#C8102E]" />
+                      <Zap className="size-3 text-primary" />
                       <span>To Repeater</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => {
-                        const prompt = `[INTERCEPTED REQUEST AUDIT]\nPlease audit this live intercepted request before forwarding:\n\n\`\`\`http\n${tamperedMethod} ${tamperedUrl}\n${tamperedHeaders}\n\n${tamperedBody}\n\`\`\`\nSuggest parameter tampering payloads.`;
+                        const prompt = `[INTERCEPTED REQUEST AUDIT]\nPlease audit this live intercepted HTTP request before forwarding:\n\n\`\`\`http\n${tamperedRaw}\n\`\`\`\nSuggest parameter tampering payloads and test vectors.`;
                         if (onSendToAgent) onSendToAgent(prompt);
                       }}
-                      className="flex items-center gap-1 rounded border border-[#C8102E]/40 bg-[#C8102E]/20 px-2.5 py-1 font-mono text-[11px] text-[#ff667a] hover:bg-[#C8102E]/30"
+                      className="flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1.5 font-mono text-xs text-primary hover:bg-primary/20 transition-colors"
                     >
-                      <Bot className="size-3" />
+                      <Bot className="size-3.5" />
                       <span>AI Audit</span>
                     </button>
                   </div>
@@ -518,22 +738,22 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               </div>
 
               {/* Intercept Filter Toggles */}
-              <div className="flex items-center gap-3 font-mono text-[10px] text-[#8A8D93]">
-                <label className="flex items-center gap-1.5 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
+                <label className="flex items-center gap-1.5 cursor-pointer hover:text-foreground">
                   <input
                     type="checkbox"
                     checked={onlyInScopeIntercept}
                     onChange={(e) => setOnlyInScopeIntercept(e.target.checked)}
-                    className="accent-[#C8102E]"
+                    className="accent-primary"
                   />
                   <span>Only In-Scope</span>
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer">
+                <label className="flex items-center gap-1.5 cursor-pointer hover:text-foreground">
                   <input
                     type="checkbox"
                     checked={ignoreStaticAssets}
                     onChange={(e) => setIgnoreStaticAssets(e.target.checked)}
-                    className="accent-[#C8102E]"
+                    className="accent-primary"
                   />
                   <span>Ignore Assets (.css/.js/.img)</span>
                 </label>
@@ -543,70 +763,65 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
             {/* Intercept Main Body */}
             {interceptActive ? (
               interceptQueue.length > 0 ? (
-                <div className="flex h-full min-h-0 flex-col p-4 gap-3 bg-[#0B0B0C] overflow-y-auto">
-                  {/* Request Endpoint Bar */}
-                  <div className="flex items-center gap-2">
+                <div className="flex h-full min-h-0 flex-col p-4 gap-3 bg-background overflow-y-auto">
+                  {/* Request Endpoint Bar (Two-way Synced) */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <select
                       value={tamperedMethod}
-                      onChange={(e) => setTamperedMethod(e.target.value)}
-                      className="h-7 rounded border border-white/10 bg-black/60 px-2 font-mono text-xs font-bold text-white outline-none focus:border-[#C8102E]"
+                      onChange={(e) => handleTamperedMethodChange(e.target.value)}
+                      className="h-8 rounded-md border border-border bg-background px-2.5 font-mono text-xs font-bold text-foreground outline-none focus:border-primary shadow-xs"
                     >
                       <option value="GET">GET</option>
                       <option value="POST">POST</option>
                       <option value="PUT">PUT</option>
                       <option value="DELETE">DELETE</option>
                       <option value="PATCH">PATCH</option>
+                      <option value="OPTIONS">OPTIONS</option>
+                      <option value="HEAD">HEAD</option>
                     </select>
 
                     <input
                       type="text"
                       value={tamperedUrl}
-                      onChange={(e) => setTamperedUrl(e.target.value)}
-                      className="h-7 flex-1 rounded border border-white/10 bg-black/40 px-3 font-mono text-xs text-white outline-none focus:border-[#C8102E]"
+                      onChange={(e) => handleTamperedUrlChange(e.target.value)}
+                      placeholder="https://target.com/endpoint"
+                      className="h-8 min-w-[240px] flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"
                     />
                   </div>
 
-                  {/* Headers Tampering */}
-                  <div className="flex flex-col gap-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
-                      Headers (Editable)
+                  {/* Raw Request Stream (Burp Suite-style) */}
+                  <div className="flex flex-1 min-h-[300px] flex-col rounded-lg border border-border bg-card shadow-xs overflow-hidden">
+                    <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <span>Raw HTTP Request (Headers & Body)</span>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {tamperedRaw.split("\n").length} lines · {tamperedRaw.length} bytes
+                      </span>
                     </div>
                     <textarea
-                      value={tamperedHeaders}
-                      onChange={(e) => setTamperedHeaders(e.target.value)}
-                      rows={7}
-                      className="resize-none rounded border border-white/10 bg-black/40 p-2.5 font-mono text-[11px] text-zinc-200 outline-none focus:border-[#C8102E]"
-                    />
-                  </div>
-
-                  {/* Body Tampering */}
-                  <div className="flex flex-1 flex-col gap-1 min-h-[140px]">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
-                      Request Body (Editable)
-                    </div>
-                    <textarea
-                      value={tamperedBody}
-                      onChange={(e) => setTamperedBody(e.target.value)}
-                      className="flex-1 resize-none rounded border border-white/10 bg-black/40 p-2.5 font-mono text-[11px] text-zinc-200 outline-none focus:border-[#C8102E]"
+                      value={tamperedRaw}
+                      onChange={(e) => handleTamperedRawChange(e.target.value)}
+                      placeholder="GET / HTTP/1.1\nHost: target.com\n\n"
+                      spellCheck={false}
+                      className="flex-1 w-full resize-none bg-background p-3 font-mono text-xs leading-relaxed text-foreground outline-none border-0"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 font-mono text-zinc-400">
-                  <Pause className="size-8 text-[#C8102E] animate-pulse" />
-                  <div className="text-sm font-semibold text-white">Intercept is ON</div>
-                  <div className="text-xs text-[#8A8D93]">
+                <div className="flex h-full flex-col items-center justify-center gap-2 font-mono text-muted-foreground">
+                  <Pause className="size-8 text-primary animate-pulse" />
+                  <div className="text-sm font-semibold text-foreground">Intercept is ON</div>
+                  <div className="text-xs text-muted-foreground">
                     Waiting for requests passing through 127.0.0.1:8791...
                   </div>
                 </div>
               )
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 font-mono text-zinc-400 p-6 text-center">
-                <Play className="size-8 text-[#8A8D93]" />
-                <div className="text-sm font-semibold text-white">Traffic is flowing freely</div>
-                <div className="max-w-md text-xs text-[#8A8D93]">
-                  Proxy `127.0.0.1:8791` is actively recording and forwarding all requests. Click{" "}
-                  <span className="text-white font-bold">[INTERCEPT IS OFF]</span> above to pause and tamper with
+              <div className="flex h-full flex-col items-center justify-center gap-3 font-mono text-muted-foreground p-6 text-center">
+                <Play className="size-8 text-muted-foreground" />
+                <div className="text-sm font-semibold text-foreground">Traffic is flowing freely</div>
+                <div className="max-w-md text-xs text-muted-foreground">
+                  Proxy <code className="text-foreground font-semibold">127.0.0.1:8791</code> is actively recording and forwarding all requests. Click{" "}
+                  <span className="text-foreground font-bold">[INTERCEPT IS OFF]</span> above to pause and tamper with
                   requests in real-time.
                 </div>
               </div>
@@ -614,29 +829,31 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
           </div>
         )}
 
-        {/* TAB 1: HTTP HISTORY */}
+        {/* ========================================================= */}
+        {/* TAB 1: HTTP HISTORY                                       */}
+        {/* ========================================================= */}
         {activeTab === "history" && (
-          <div className="flex h-full min-h-0 flex-col">
+          <div className="flex h-full min-h-0 flex-col bg-background">
             {/* Filter Bar */}
-            <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-black/40 px-3">
-              <div className="flex items-center gap-2 flex-1 max-w-md">
-                <Search className="size-3 text-[#8A8D93]" />
+            <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-1">
+              <div className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md">
+                <Search className="size-3.5 text-muted-foreground" />
                 <input
                   type="text"
                   placeholder="Filter by host, path, status, method..."
                   value={filterQuery}
                   onChange={(e) => setFilterQuery(e.target.value)}
-                  className="w-full bg-transparent font-mono text-[11px] text-white outline-none placeholder:text-[#8A8D93]"
+                  className="w-full bg-transparent font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground"
                 />
               </div>
 
-              <div className="flex items-center gap-2">
-                <label className="flex items-center gap-1.5 text-[10px] font-mono text-[#8A8D93] cursor-pointer">
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground cursor-pointer hover:text-foreground">
                   <input
                     type="checkbox"
                     checked={inScopeOnly}
                     onChange={(e) => setInScopeOnly(e.target.checked)}
-                    className="accent-[#C8102E]"
+                    className="accent-primary"
                   />
                   <span>In-Scope Only</span>
                 </label>
@@ -645,21 +862,21 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                   type="button"
                   onClick={fetchTraffic}
                   disabled={loadingHistory}
-                  className="flex items-center gap-1 rounded bg-white/5 px-2 py-0.5 font-mono text-[10px] text-[#8A8D93] hover:text-white transition-colors"
+                  className="flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
                 >
-                  <RefreshCw className={`size-2.5 ${loadingHistory ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`size-3 ${loadingHistory ? "animate-spin" : ""}`} />
                   <span>Refresh</span>
                 </button>
               </div>
             </div>
 
             {/* Split View: Table on top, Inspector on bottom */}
-            <div className="grid h-full min-h-0 grid-rows-[45%_55%]">
+            <div className="grid h-full min-h-0 grid-rows-[45%_55%] divide-y divide-border">
               {/* Traffic Table */}
-              <div className="overflow-y-auto border-b border-white/[0.08]">
-                <table className="w-full text-left font-mono text-[11px]">
-                  <thead className="sticky top-0 bg-[#0E0F12] text-[10px] text-[#8A8D93] uppercase tracking-wider">
-                    <tr className="border-b border-white/[0.08]">
+              <div className="overflow-y-auto bg-card">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="sticky top-0 bg-muted/80 text-[10px] text-muted-foreground uppercase tracking-wider backdrop-blur-xs border-b border-border">
+                    <tr>
                       <th className="px-3 py-1.5">#</th>
                       <th className="px-3 py-1.5">Method</th>
                       <th className="px-3 py-1.5">Host</th>
@@ -669,10 +886,9 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                       <th className="px-3 py-1.5">Scope</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/[0.04]">
+                  <tbody className="divide-y divide-border/60">
                     {filteredTraffic.map((t, idx) => {
                       const isSelected = selectedExchange?.id === t.id;
-                      const isError = t.status >= 400;
                       const isBlocked = t.status === 403;
                       return (
                         <tr
@@ -680,52 +896,54 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                           onClick={() => setSelectedExchange(t)}
                           className={`cursor-pointer transition-colors ${
                             isSelected
-                              ? "bg-[#C8102E]/20 text-white font-medium"
-                              : "hover:bg-white/[0.03] text-zinc-300"
+                              ? "bg-primary/15 text-foreground font-medium"
+                              : "hover:bg-muted/50 text-foreground"
                           }`}
                         >
-                          <td className="px-3 py-1 text-[#8A8D93]">{idx + 1}</td>
-                          <td className="px-3 py-1">
+                          <td className="px-3 py-1.5 text-muted-foreground">{idx + 1}</td>
+                          <td className="px-3 py-1.5">
                             <span
-                              className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                 t.method === "GET"
-                                  ? "bg-blue-500/20 text-blue-400"
+                                  ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
                                   : t.method === "POST"
-                                  ? "bg-emerald-500/20 text-emerald-400"
+                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                                   : t.method === "PUT"
-                                  ? "bg-amber-500/20 text-amber-400"
-                                  : "bg-red-500/20 text-red-400"
+                                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                  : "bg-red-500/15 text-red-600 dark:text-red-400"
                               }`}
                             >
                               {t.method}
                             </span>
                           </td>
-                          <td className="px-3 py-1 text-white">{t.host}</td>
-                          <td className="px-3 py-1 max-w-[200px] truncate text-zinc-300">{t.path || t.url || "/"}</td>
-                          <td className="px-3 py-1">
+                          <td className="px-3 py-1.5 font-medium">{t.host}</td>
+                          <td className="px-3 py-1.5 max-w-[220px] truncate text-muted-foreground">
+                            {t.path || t.url || "/"}
+                          </td>
+                          <td className="px-3 py-1.5">
                             <span
-                              className={`rounded px-1 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                                 t.status < 300
-                                    ? "text-emerald-400"
+                                  ? "text-emerald-600 dark:text-emerald-400"
                                   : t.status < 400
-                                  ? "text-blue-400"
+                                  ? "text-blue-600 dark:text-blue-400"
                                   : isBlocked
-                                  ? "text-red-400 font-bold"
-                                  : "text-amber-400"
+                                  ? "text-red-600 dark:text-red-400 font-bold"
+                                  : "text-amber-600 dark:text-amber-400"
                               }`}
                             >
                               {t.status}
                             </span>
                           </td>
-                          <td className="px-3 py-1 text-[#8A8D93]">{t.duration_ms ?? 0}ms</td>
-                          <td className="px-3 py-1">
+                          <td className="px-3 py-1.5 text-muted-foreground">{t.duration_ms ?? 0}ms</td>
+                          <td className="px-3 py-1.5">
                             {isBlocked ? (
-                              <span className="flex items-center gap-1 text-[9px] text-red-400">
-                                <ShieldAlert className="size-2.5" /> BLOCKED
+                              <span className="flex items-center gap-1 text-[10px] text-red-600 dark:text-red-400 font-semibold">
+                                <ShieldAlert className="size-3" /> BLOCKED
                               </span>
                             ) : (
-                              <span className="flex items-center gap-1 text-[9px] text-emerald-400">
-                                <CheckCircle2 className="size-2.5" /> IN-SCOPE
+                              <span className="flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <CheckCircle2 className="size-3" /> IN-SCOPE
                               </span>
                             )}
                           </td>
@@ -737,34 +955,34 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               </div>
 
               {/* Request & Response Inspector */}
-              <div className="flex h-full min-h-0 flex-col bg-[#0E0F12]">
+              <div className="flex h-full min-h-0 flex-col bg-background">
                 {/* Inspector Header Actions */}
-                <div className="flex h-7 shrink-0 items-center justify-between border-b border-white/[0.08] px-3">
-                  <span className="font-mono text-[10px] text-[#8A8D93] uppercase tracking-wider">
+                <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border bg-muted/30 px-3 py-1">
+                  <span className="font-mono text-[11px] text-muted-foreground truncate max-w-[400px]">
                     {selectedExchange
                       ? `${selectedExchange.method} ${selectedExchange.url || `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`}`
                       : "Select a request from history"}
                   </span>
 
                   {selectedExchange && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => sendToRepeater(selectedExchange, selectedDetail)}
-                        className="flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-zinc-200 hover:border-[#C8102E]/50 hover:bg-[#C8102E]/20 hover:text-white transition-colors"
+                        className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-foreground hover:bg-primary/10 hover:text-primary transition-colors"
                         title="Send this request to Repeater tab"
                       >
-                        <Zap className="size-2.5 text-[#C8102E]" />
+                        <Zap className="size-3 text-primary" />
                         <span>Send to Repeater</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => sendToAgent(selectedExchange, selectedDetail)}
-                        className="flex items-center gap-1 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 py-0.5 font-mono text-[10px] text-[#ff667a] hover:bg-[#C8102E]/25 transition-colors"
+                        className="flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-[11px] text-primary hover:bg-primary/20 transition-colors"
                         title="Analyze request & response with AI Agent"
                       >
-                        <Bot className="size-2.5" />
+                        <Bot className="size-3" />
                         <span>AI Vulnerability Audit</span>
                       </button>
 
@@ -776,10 +994,10 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                               selectedExchange.url || `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`,
                             )
                           }
-                          className="flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[10px] text-[#8A8D93] hover:text-white transition-colors"
+                          className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
                           title="Open URL in proxied browser"
                         >
-                          <Globe className="size-2.5" />
+                          <Globe className="size-3" />
                           <span>Browser</span>
                         </button>
                       )}
@@ -788,18 +1006,18 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 </div>
 
                 {/* Split Request / Response Panes */}
-                <div className="grid h-full min-h-0 grid-cols-2 divide-x divide-white/[0.08] font-mono text-[11px]">
+                <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border font-mono text-xs">
                   {/* Left: Request */}
-                  <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                    <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
+                  <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3 bg-card">
+                    <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       HTTP Request Headers & Body
                     </div>
                     {loadingDetail ? (
-                      <div className="flex h-32 items-center justify-center text-[#8A8D93]">
+                      <div className="flex h-32 items-center justify-center text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                       </div>
                     ) : selectedDetail ? (
-                      <pre className="whitespace-pre-wrap text-zinc-300">
+                      <pre className="whitespace-pre-wrap text-foreground font-mono leading-relaxed">
                         {selectedDetail.req ||
                           `${selectedDetail.method || "GET"} ${selectedDetail.path || "/"} HTTP/1.1\n` +
                             Object.entries(selectedDetail.request_headers || {})
@@ -808,26 +1026,26 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                             (selectedDetail.request_body ? `\n\n${selectedDetail.request_body}` : "")}
                       </pre>
                     ) : (
-                      <div className="text-zinc-500">No request selected</div>
+                      <div className="text-muted-foreground">No request selected</div>
                     )}
                   </div>
 
                   {/* Right: Response */}
-                  <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                    <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
+                  <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3 bg-card">
+                    <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       <span>HTTP Response</span>
                       {selectedDetail && (
-                        <span className="text-emerald-400">
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                           Status {selectedDetail.status ?? 200} ({selectedDetail.duration_ms ?? 0}ms)
                         </span>
                       )}
                     </div>
                     {loadingDetail ? (
-                      <div className="flex h-32 items-center justify-center text-[#8A8D93]">
+                      <div className="flex h-32 items-center justify-center text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
                       </div>
                     ) : selectedDetail ? (
-                      <pre className="whitespace-pre-wrap text-zinc-300">
+                      <pre className="whitespace-pre-wrap text-foreground font-mono leading-relaxed">
                         {selectedDetail.resp ||
                           `HTTP/1.1 ${selectedDetail.status || 200}\n` +
                             Object.entries(selectedDetail.response_headers || {})
@@ -836,7 +1054,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                             (selectedDetail.response_body ? `\n\n${selectedDetail.response_body}` : "")}
                       </pre>
                     ) : (
-                      <div className="text-zinc-500">No response available</div>
+                      <div className="text-muted-foreground">No response available</div>
                     )}
                   </div>
                 </div>
@@ -845,15 +1063,17 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
           </div>
         )}
 
-        {/* TAB 2: REPEATER */}
+        {/* ========================================================= */}
+        {/* TAB 2: REPEATER (Burp Suite-style Raw Stream)             */}
+        {/* ========================================================= */}
         {activeTab === "repeater" && (
-          <div className="flex h-full min-h-0 flex-col">
-            {/* Repeater Target Bar */}
-            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/[0.08] bg-black/60 px-3">
+          <div className="flex h-full min-h-0 flex-col bg-background">
+            {/* Repeater Target Bar (Two-way Synced) */}
+            <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-1.5 shadow-2xs">
               <select
                 value={repMethod}
-                onChange={(e) => setRepMethod(e.target.value)}
-                className="h-6 rounded border border-white/10 bg-black/60 px-2 font-mono text-[11px] font-bold text-white outline-none focus:border-[#C8102E]"
+                onChange={(e) => handleRepMethodChange(e.target.value)}
+                className="h-8 rounded-md border border-border bg-background px-2.5 font-mono text-xs font-bold text-foreground outline-none focus:border-primary shadow-xs"
               >
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
@@ -867,18 +1087,18 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               <input
                 type="text"
                 value={repUrl}
-                onChange={(e) => setRepUrl(e.target.value)}
+                onChange={(e) => handleRepUrlChange(e.target.value)}
                 placeholder="https://target.com/endpoint"
-                className="h-6 flex-1 rounded border border-white/10 bg-black/40 px-2 font-mono text-[11px] text-white outline-none focus:border-[#C8102E]"
+                className="h-8 min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"
               />
 
               <button
                 type="button"
                 onClick={handleExecuteRepeater}
                 disabled={repLoading}
-                className="flex h-6 items-center gap-1.5 rounded bg-[#C8102E] px-3 font-mono text-[11px] font-bold text-white hover:bg-[#a50d26] transition-colors disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-4 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 shadow-xs"
               >
-                {repLoading ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+                {repLoading ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
                 <span>Send</span>
               </button>
 
@@ -886,101 +1106,104 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 <button
                   type="button"
                   onClick={() => {
-                    const prompt = `[REPEATER PAYLOAD AUDIT]\nMethod: ${repMethod}\nURL: ${repUrl}\nStatus: ${repResponse.status}\nResponse Body:\n\`\`\`\n${repResponse.body.slice(0, 1000)}\n\`\`\`\nAnalyze if the target application accepted the payload or exposed any flaw.`;
+                    const prompt = `[REPEATER PAYLOAD AUDIT]\nMethod: ${repMethod}\nURL: ${repUrl}\nStatus: ${repResponse.status}\nRequest:\n\`\`\`http\n${repRaw}\n\`\`\`\nResponse Body:\n\`\`\`\n${repResponse.body.slice(0, 1500)}\n\`\`\`\nAnalyze if the target application accepted the payload or exposed any flaw.`;
                     if (onSendToAgent) onSendToAgent(prompt);
                   }}
-                  className="flex h-6 items-center gap-1 rounded border border-[#C8102E]/50 bg-[#C8102E]/20 px-2 font-mono text-[10px] text-[#ff667a] hover:bg-[#C8102E]/30"
+                  className="flex h-8 items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-3 font-mono text-xs text-primary hover:bg-primary/20 transition-colors"
                 >
-                  <Bot className="size-3" />
+                  <Bot className="size-3.5" />
                   <span>Audit with AI</span>
                 </button>
               )}
             </div>
 
-            {/* Split View: Request Editor (Left) & Response (Right) */}
-            <div className="grid h-full min-h-0 grid-cols-2 divide-x divide-white/[0.08]">
-              {/* Left: Request Inputs */}
-              <div className="flex h-full min-h-0 flex-col p-3 gap-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
-                  Request Headers (One per line)
+            {/* Split View: Raw Request Editor (Left) & Response (Right) */}
+            <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-border">
+              {/* Left: Burp-Style Raw Request Editor */}
+              <div className="flex h-full min-h-0 flex-col bg-card">
+                <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <span>Raw Request (Editable · Headers + Body)</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {repRaw.split("\n").length} lines · {repRaw.length} bytes
+                  </span>
                 </div>
                 <textarea
-                  value={repHeaders}
-                  onChange={(e) => setRepHeaders(e.target.value)}
-                  className="h-32 resize-none rounded border border-white/10 bg-black/40 p-2 font-mono text-[11px] text-zinc-200 outline-none focus:border-[#C8102E]"
+                  value={repRaw}
+                  onChange={(e) => handleRepRawChange(e.target.value)}
+                  placeholder="GET / HTTP/1.1\nHost: target.com\n\n"
+                  spellCheck={false}
+                  className="flex-1 w-full resize-none bg-background p-3 font-mono text-xs leading-relaxed text-foreground outline-none border-0"
                 />
-
-                {["POST", "PUT", "PATCH"].includes(repMethod) && (
-                  <>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">Request Body</div>
-                    <textarea
-                      value={repBody}
-                      onChange={(e) => setRepBody(e.target.value)}
-                      placeholder='{"key": "value"}'
-                      className="flex-1 resize-none rounded border border-white/10 bg-black/40 p-2 font-mono text-[11px] text-zinc-200 outline-none focus:border-[#C8102E]"
-                    />
-                  </>
-                )}
               </div>
 
               {/* Right: Response Viewer */}
-              <div className="flex h-full min-h-0 flex-col overflow-y-auto p-3">
-                <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#8A8D93]">
+              <div className="flex h-full min-h-0 flex-col bg-card overflow-y-auto">
+                <div className="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <span>Response</span>
                   {repResponse && (
-                    <span className={repResponse.status < 400 ? "text-emerald-400" : "text-amber-400"}>
+                    <span
+                      className={`font-semibold ${
+                        repResponse.status < 400
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
                       {repResponse.status} {repResponse.statusText} ({repResponse.durationMs}ms)
                     </span>
                   )}
                 </div>
 
-                {repLoading ? (
-                  <div className="flex h-64 items-center justify-center text-[#8A8D93]">
-                    <Loader2 className="size-6 animate-spin" />
-                  </div>
-                ) : repResponse ? (
-                  <pre className="whitespace-pre-wrap font-mono text-[11px] text-zinc-300">
-                    {`HTTP/1.1 ${repResponse.status} ${repResponse.statusText}\n`}
-                    {Object.entries(repResponse.headers)
-                      .map(([k, v]) => `${k}: ${v}`)
-                      .join("\n")}
-                    {`\n\n${repResponse.body}`}
-                  </pre>
-                ) : (
-                  <div className="flex h-64 items-center justify-center font-mono text-xs text-[#8A8D93]">
-                    Click [Send] to execute request
-                  </div>
-                )}
+                <div className="flex-1 p-3 overflow-y-auto">
+                  {repLoading ? (
+                    <div className="flex h-64 items-center justify-center text-muted-foreground">
+                      <Loader2 className="size-6 animate-spin" />
+                    </div>
+                  ) : repResponse ? (
+                    <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
+                      {`HTTP/1.1 ${repResponse.status} ${repResponse.statusText}\n`}
+                      {Object.entries(repResponse.headers)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join("\n")}
+                      {`\n\n${repResponse.body}`}
+                    </pre>
+                  ) : (
+                    <div className="flex h-64 items-center justify-center font-mono text-xs text-muted-foreground">
+                      Click [Send] to execute request
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 3: SCOPE GATE */}
+        {/* ========================================================= */}
+        {/* TAB 3: SCOPE GATE                                         */}
+        {/* ========================================================= */}
         {activeTab === "scope" && (
-          <div className="flex h-full min-h-0 flex-col p-6 max-w-4xl mx-auto space-y-6 overflow-y-auto">
+          <div className="flex h-full min-h-0 flex-col p-6 max-w-4xl mx-auto space-y-6 overflow-y-auto bg-background text-foreground">
             <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldCheck className="size-4 text-[#C8102E]" />
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <ShieldCheck className="size-4 text-primary" />
                 Hard Scope Gate Boundary
               </h2>
-              <p className="mt-1 text-xs text-[#8A8D93]">
-                VirusAI enforces fail-closed scope rules directly inside the proxy (`traffic/scope_gate.go`). Any
+              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+                VirusAI enforces fail-closed scope rules directly inside the proxy (<code className="text-foreground">traffic/scope_gate.go</code>). Any
                 request to a host outside the authorized boundary is immediately blocked with HTTP 403 before any socket
                 dial or data egress occurs.
               </p>
             </div>
 
             {/* Scope Entry Form */}
-            <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-4">
-              <div className="text-xs font-semibold text-white mb-2">Add Target Root or Allowed Subnet</div>
+            <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
+              <div className="text-xs font-semibold text-foreground mb-2">Add Target Root or Allowed Subnet</div>
               <div className="flex gap-2">
                 <input
                   type="text"
                   placeholder="e.g. *.target.com or 192.168.1.0/24"
                   value={newDomain}
                   onChange={(e) => setNewDomain(e.target.value)}
-                  className="flex-1 rounded border border-white/10 bg-black/60 px-3 py-1 font-mono text-xs text-white outline-none focus:border-[#C8102E]"
+                  className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"
                 />
                 <button
                   type="button"
@@ -990,7 +1213,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                       setNewDomain("");
                     }
                   }}
-                  className="rounded bg-[#C8102E] px-3 py-1 font-mono text-xs font-bold text-white hover:bg-[#a50d26]"
+                  className="rounded-md bg-primary px-4 py-1.5 font-mono text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
                 >
                   Add Scope
                 </button>
@@ -998,22 +1221,23 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
             </div>
 
             {/* Active Allowed Roots List */}
-            <div className="rounded-lg border border-white/10 bg-[#0E0F12] p-4">
-              <div className="text-xs font-semibold text-white mb-3">Enforced Scope Targets ({scopeDomains.length})</div>
+            <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
+              <div className="text-xs font-semibold text-foreground mb-3">Enforced Scope Targets ({scopeDomains.length})</div>
               <div className="space-y-2">
                 {scopeDomains.map((dom) => (
                   <div
                     key={dom}
-                    className="flex items-center justify-between rounded border border-white/[0.06] bg-black/40 px-3 py-2 font-mono text-xs"
+                    className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs"
                   >
-                    <div className="flex items-center gap-2 text-white">
-                      <CheckCircle2 className="size-3.5 text-emerald-400" />
+                    <div className="flex items-center gap-2 text-foreground">
+                      <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>{dom}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setScopeDomains((prev) => prev.filter((d) => d !== dom))}
-                      className="text-[#8A8D93] hover:text-[#C8102E] transition-colors"
+                      className="text-muted-foreground hover:text-destructive transition-colors"
+                      title="Remove domain from scope"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
