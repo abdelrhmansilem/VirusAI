@@ -6,6 +6,9 @@ import {
   ChevronDown,
   ChevronRight,
   Columns,
+  FolderTree,
+  PanelRightClose,
+  PanelRightOpen,
   Eye,
   File,
   FileCode,
@@ -20,6 +23,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { json } from "@codemirror/lang-json";
@@ -66,6 +70,7 @@ export function FilesPane({
   const [showTemplates, setShowTemplates] = React.useState(false);
   const [creatingType, setCreatingType] = React.useState<"file" | "folder" | null>(null);
   const [newItemName, setNewItemName] = React.useState("");
+  const [showTree, setShowTree] = React.useState(true);
   const editorContainerRef = React.useRef<HTMLDivElement>(null);
 
   const handleCreateItem = async (e: React.FormEvent) => {
@@ -194,6 +199,18 @@ export function FilesPane({
       setError(`Failed to create template: ${String(err)}`);
     }
   };
+
+  // Keyboard shortcut Ctrl+Shift+E to toggle Folders & Files
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        setShowTree((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Keyboard shortcut Ctrl+S
   React.useEffect(() => {
@@ -342,10 +359,8 @@ export function FilesPane({
     ));
   };
 
-  return (
-    <div className="flex h-full min-h-0 bg-background text-foreground">
-      {/* Editor & Preview Surface (Left / Center) */}
-      <div className="flex min-w-0 flex-1 flex-col bg-background" ref={editorContainerRef} onPaste={handlePaste}>
+  const editorSurface = (
+    <div className="flex h-full min-w-0 flex-1 flex-col bg-background" ref={editorContainerRef} onPaste={handlePaste}>
         {/* Editor Toolbar Header */}
         <div className="flex items-center justify-between gap-2 border-b border-border bg-card/60 backdrop-blur-xs px-2.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -413,6 +428,22 @@ export function FilesPane({
               </button>
             )}
 
+            {/* Split Folders Button */}
+            {/* Split / Folders Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setShowTree((v) => !v)}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+                showTree
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50 shadow-xs"
+                  : "text-muted-foreground hover:text-foreground border border-border bg-card hover:bg-accent"
+              }`}
+              title={showTree ? "Collapse Folders & Files (Ctrl+Shift+E)" : "Split / Show Folders & Files (Ctrl+Shift+E)"}
+            >
+              <FolderTree className="h-3 w-3 text-amber-400" />
+              <span>Split Folders</span>
+            </button>
+
             {/* Save Button */}
             <button
               type="button"
@@ -478,9 +509,10 @@ export function FilesPane({
           )}
         </div>
       </div>
+    );
 
-      {/* File Tree Explorer (Right Side) */}
-      <div className="flex w-64 min-w-[200px] max-w-[320px] shrink-0 flex-col border-l border-border bg-card/60 backdrop-blur-xs">
+  const treeSurface = (
+    <div className="flex h-full w-full min-w-[200px] flex-col border-l border-border bg-card/60 backdrop-blur-xs">
         <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 bg-card/80">
           <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold" title={root}>
             {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
@@ -544,6 +576,17 @@ export function FilesPane({
               )}
             </div>
 
+
+            {/* Collapse / Split Button */}
+            <button
+              type="button"
+              title="Collapse File Explorer (Ctrl+Shift+E)"
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors ml-0.5"
+              onClick={() => setShowTree(false)}
+            >
+              <PanelRightClose className="h-3.5 w-3.5" />
+            </button>
+
             <button
               type="button"
               title="Refresh Directory"
@@ -596,6 +639,23 @@ export function FilesPane({
 
         <div className="min-h-0 flex-1 overflow-auto py-1">{renderTree("", 0)}</div>
       </div>
+    );
+
+  return (
+    <div className="h-full w-full min-h-0 bg-background text-foreground">
+      {showTree ? (
+        <PanelGroup id="virusai-files-pane-split" orientation="horizontal" className="h-full w-full">
+          <Panel id="files-editor-surface" defaultSize={75} minSize={30} className="min-w-0">
+            {editorSurface}
+          </Panel>
+          <PanelResizeHandle className="w-[3px] bg-border transition-colors hover:bg-primary cursor-col-resize active:bg-primary" />
+          <Panel id="files-tree-surface" defaultSize={25} minSize={15} maxSize={50} className="min-w-0">
+            {treeSurface}
+          </Panel>
+        </PanelGroup>
+      ) : (
+        <div className="h-full w-full min-w-0">{editorSurface}</div>
+      )}
     </div>
   );
 }
