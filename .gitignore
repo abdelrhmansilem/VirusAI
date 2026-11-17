@@ -75,6 +75,8 @@ benchmark-results/
 /.cache/
 /virusai.exe
 *.exe
+*.exe~
+/.gomodcache/
 /desktop/node_modules/
 /desktop/dist/
 /desktop/release/
