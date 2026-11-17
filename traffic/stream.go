@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/virusboda/virusai/db"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
 

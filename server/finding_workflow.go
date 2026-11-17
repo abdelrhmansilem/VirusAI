@@ -8,9 +8,9 @@ import (
 	"log"
 	"strconv"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/traffic"
+	"github.com/virusboda/virusai/agent"
+	"github.com/virusboda/virusai/db"
+	"github.com/virusboda/virusai/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

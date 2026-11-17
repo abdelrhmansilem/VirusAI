@@ -1,0 +1,408 @@
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  net,
+  protocol,
+  session,
+  shell,
+} from "electron";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { Backend } from "./backend";
+import { BrowserTabs, type Bounds } from "./browser";
+import { FsBridge } from "./fsbridge";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+
+const isDev = process.argv.includes("--dev");
+const devUi = process.env.VIRUSAI_DEV_UI ?? "";
+
+let win: BrowserWindow | null = null;
+let backend: Backend | null = null;
+let files: FsBridge | null = null;
+let settings: Settings;
+let quitting = false;
+
+const tabsByWindow = new Map<number, BrowserTabs>();
+
+if (!isDev && !app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+// Must run before app is ready: markdown notes reference images by a relative
+// path, and a plain http page cannot load file:// — a custom scheme is the only
+// way to show them in the preview.
+protocol.registerSchemesAsPrivileged([
+  { scheme: "virusai-file", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+function appUrl(pathname: string): string {
+  const base = devUi || backend?.baseUrl || "http://127.0.0.1:8790";
+  return `${base.replace(/\/$/, "")}${pathname}`;
+}
+
+function splashHtml(message: string): string {
+  const escaped = message.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c] ?? c);
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    :root { color-scheme: dark; }
+    body { margin:0; height:100vh; display:grid; place-items:center;
+      background:#0b0d10; color:#e6edf3;
+      font-family:ui-sans-serif,system-ui,"Segoe UI",sans-serif; }
+    .box { text-align:center; }
+    .mark { font-size:30px; letter-spacing:.14em; font-weight:600; }
+    .mark span { color:#7c9cff; }
+    .msg { margin-top:14px; font-size:13px; color:#8b949e; white-space:pre-wrap; max-width:52ch; }
+    .bar { margin:22px auto 0; width:220px; height:2px; background:#1c2128; overflow:hidden; }
+    .bar i { display:block; height:100%; width:40%; background:#7c9cff;
+      animation:slide 1.1s ease-in-out infinite; }
+    @keyframes slide { 0%{transform:translateX(-100%)} 100%{transform:translateX(350%)} }
+  </style></head><body><div class="box">
+    <div class="mark">VIRUS<span>AI</span></div>
+    <div class="msg">${escaped}</div>
+    <div class="bar"><i></i></div>
+  </div></body></html>`;
+}
+
+const PRELOAD = path.join(__dirname, "..", "preload", "index.js");
+
+function webPreferences(): Electron.WebPreferences {
+  return {
+    preload: PRELOAD,
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    spellcheck: false,
+    webviewTag: false,
+  };
+}
+
+function createWindow(url?: string): BrowserWindow {
+  const window = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1024,
+    minHeight: 640,
+    backgroundColor: "#0b0d10",
+    show: true,
+    title: "VirusAI",
+    autoHideMenuBar: true,
+    webPreferences: webPreferences(),
+  });
+
+  // Detached panes open as real windows with the same bridge.
+  window.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (!/^https?:\/\//i.test(target)) return { action: "deny" };
+    return {
+      action: "allow",
+      overrideBrowserWindowOptions: {
+        width: 1100,
+        height: 820,
+        backgroundColor: "#0b0d10",
+        autoHideMenuBar: true,
+        webPreferences: webPreferences(),
+      },
+    };
+  });
+
+  window.once("ready-to-show", () => {
+    if (url) void window.loadURL(url);
+    window.show();
+  });
+  window.on("closed", () => {
+    const id = window.id;
+    tabsByWindow.get(id)?.destroyAll();
+    tabsByWindow.delete(id);
+    if (win === window) win = null;
+  });
+
+  Menu.setApplicationMenu(null);
+  return window;
+}
+
+function tabsFor(window: BrowserWindow | null): BrowserTabs | null {
+  if (!window) return null;
+  let tabs = tabsByWindow.get(window.id);
+  if (!tabs) {
+    tabs = new BrowserTabs(window);
+    tabsByWindow.set(window.id, tabs);
+  }
+  return tabs;
+}
+
+function tabsForSender(event: Electron.IpcMainInvokeEvent): BrowserTabs {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const tabs = tabsFor(window);
+  if (!tabs) throw new Error("ipc: no window for browser call");
+  return tabs;
+}
+
+async function boot(window: BrowserWindow): Promise<void> {
+  await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("starting the engine…"))}`);
+  await backend?.start();
+
+  const state = backend?.getState();
+  if (!state?.running) {
+    const detail = state?.lastError || "engine failed to start";
+    const logs = (backend?.getLogs() ?? []).slice(-6).join("\n");
+    await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml(`${detail}\n\n${logs}`))}`);
+    return;
+  }
+
+  // The setup token only exists until an admin password is set. Copy it so the
+  // first run does not depend on a terminal the operator no longer has open.
+  if (state.setupToken) clipboard.writeText(state.setupToken);
+
+  try {
+    await window.loadURL(appUrl("/ide"));
+  } catch {
+    await window.loadURL(appUrl("/login"));
+  }
+  window.show(); window.focus(); if (isDev) window.webContents.openDevTools({ mode: "detach" });
+}
+
+function guard(event: Electron.IpcMainInvokeEvent): void {
+  const url = event.senderFrame?.url ?? "";
+  const ok =
+    url.startsWith("http://127.0.0.1") ||
+    url.startsWith("http://localhost") ||
+    url.startsWith("file://") ||
+    url.startsWith("data:");
+  if (!ok) throw new Error("ipc: unexpected sender");
+}
+
+function registerIpc(): void {
+  ipcMain.handle("app:info", (event) => {
+    guard(event);
+    return {
+      version: app.getVersion(),
+      platform: process.platform,
+      baseUrl: backend?.baseUrl ?? "",
+      setupToken: backend?.getState().setupToken ?? "",
+      workspaceRoot: settings.workspaceRoot,
+      proxyPort: settings.proxyPort,
+      backendPort: settings.backendPort,
+      dev: isDev,
+    };
+  });
+
+  ipcMain.handle("app:chooseFolder", async (event) => {
+    guard(event);
+    const result = await dialog.showOpenDialog(win!, { properties: ["openDirectory", "createDirectory"] });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return result.filePaths[0];
+  });
+
+  ipcMain.handle("app:reveal", (event, target: string) => {
+    guard(event);
+    shell.showItemInFolder(target);
+    return true;
+  });
+
+  ipcMain.handle("app:openExternal", async (event, url: string) => {
+    guard(event);
+    if (!/^https?:\/\//i.test(url)) throw new Error("only http(s) urls");
+    await shell.openExternal(url);
+    return true;
+  });
+
+  ipcMain.handle("settings:get", (event) => {
+    guard(event);
+    return settings;
+  });
+
+  ipcMain.handle("settings:set", (event, patch: Partial<Settings>) => {
+    guard(event);
+    settings = saveSettings({ ...settings, ...patch });
+    files?.setRoot(settings.workspaceRoot);
+    return settings;
+  });
+
+  ipcMain.handle("backend:state", (event) => {
+    guard(event);
+    return backend?.getState() ?? null;
+  });
+
+  ipcMain.handle("backend:logs", (event) => {
+    guard(event);
+    return backend?.getLogs() ?? [];
+  });
+
+  ipcMain.handle("backend:restart", async (event) => {
+    guard(event);
+    await backend?.restart();
+    return backend?.getState() ?? null;
+  });
+
+  ipcMain.handle("fs:root", (event) => {
+    guard(event);
+    return files?.getRoot() ?? "";
+  });
+  ipcMain.handle("fs:list", async (event, rel: string, showHidden: boolean) => {
+    guard(event);
+    return files!.list(rel, showHidden);
+  });
+  ipcMain.handle("fs:read", async (event, rel: string) => {
+    guard(event);
+    return files!.read(rel);
+  });
+  ipcMain.handle("fs:write", async (event, rel: string, content: string) => {
+    guard(event);
+    await files!.write(rel, content);
+    return true;
+  });
+  ipcMain.handle("fs:mkdir", async (event, rel: string) => {
+    guard(event);
+    await files!.mkdir(rel);
+    return true;
+  });
+  ipcMain.handle("fs:rename", async (event, from: string, to: string) => {
+    guard(event);
+    await files!.rename(from, to);
+    return true;
+  });
+  ipcMain.handle("fs:remove", async (event, rel: string) => {
+    guard(event);
+    await files!.remove(rel);
+    return true;
+  });
+
+  ipcMain.handle("browser:create", (event, tabId: string, bounds: Bounds, url: string) => {
+    guard(event);
+    tabsForSender(event).create(tabId, bounds, url);
+    return true;
+  });
+  ipcMain.handle("browser:bounds", (event, tabId: string, bounds: Bounds) => {
+    guard(event);
+    tabsForSender(event).setBounds(tabId, bounds);
+    return true;
+  });
+  ipcMain.handle("browser:visible", (event, tabId: string, visible: boolean) => {
+    guard(event);
+    tabsForSender(event).setVisible(tabId, visible);
+    return true;
+  });
+  ipcMain.handle("browser:navigate", (event, tabId: string, url: string) => {
+    guard(event);
+    tabsForSender(event).navigate(tabId, url);
+    return true;
+  });
+  ipcMain.handle("browser:back", (event, tabId: string) => {
+    guard(event);
+    tabsForSender(event).back(tabId);
+    return true;
+  });
+  ipcMain.handle("browser:forward", (event, tabId: string) => {
+    guard(event);
+    tabsForSender(event).forward(tabId);
+    return true;
+  });
+  ipcMain.handle("browser:reload", (event, tabId: string) => {
+    guard(event);
+    tabsForSender(event).reload(tabId);
+    return true;
+  });
+  ipcMain.handle("browser:devtools", (event, tabId: string) => {
+    guard(event);
+    tabsForSender(event).openDevTools(tabId);
+    return true;
+  });
+  ipcMain.handle("browser:screenshot", async (event, tabId: string) => {
+    guard(event);
+    const out = path.join(app.getPath("userData"), "evidence", "screenshots");
+    return tabsForSender(event).screenshot(tabId, out);
+  });
+  ipcMain.handle("browser:destroy", (event, tabId: string) => {
+    guard(event);
+    tabsForSender(event).destroy(tabId);
+    return true;
+  });
+  ipcMain.handle("browser:proxy", async (event, enabled: boolean, port: number) => {
+    guard(event);
+    await tabsForSender(event).setProxy(enabled, port);
+    return true;
+  });
+  ipcMain.handle("browser:proxied", (event) => {
+    guard(event);
+    return tabsForSender(event).isProxied();
+  });
+}
+
+function registerFileProtocol(): void {
+  protocol.handle("virusai-file", async (request) => {
+    try {
+      const url = new URL(request.url);
+      const rel = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+      const root = files?.getRoot();
+      if (!root) return new Response("no workspace", { status: 404 });
+      const target = path.resolve(root, rel);
+      const relative = path.relative(root, target);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) {
+        return new Response("forbidden", { status: 403 });
+      }
+      return await net.fetch(pathToFileURL(target).toString());
+    } catch {
+      return new Response("not found", { status: 404 });
+    }
+  });
+}
+
+app.on("second-instance", () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+app.whenReady().then(async () => {
+  settings = loadSettings();
+  backend = new Backend(settings);
+  files = new FsBridge(settings.workspaceRoot);
+  win = createWindow();
+  tabsFor(win);
+
+  // The browser pane exists to look at targets through the recording proxy,
+  // whose CA is not in the system trust store. Accepting the certificate error
+  // only for this partition keeps the exception inside the app's own browser.
+  session.fromPartition("persist:virusai-browser").setCertificateVerifyProc((_request, callback) => {
+    callback(0);
+  });
+
+  registerFileProtocol();
+
+  backend.on("log", (line: string) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send("backend:log", line);
+    }
+  });
+  backend.on("state", (state: unknown) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send("backend:state", state);
+    }
+  });
+
+  registerIpc();
+  await boot(win);
+
+  if (settings.browserViaProxy) {
+    for (const tabs of tabsByWindow.values()) {
+      await tabs.setProxy(true, settings.proxyPort).catch(() => undefined);
+    }
+  }
+});
+
+app.on("window-all-closed", () => {
+  app.quit();
+});
+
+app.on("before-quit", async (event) => {
+  if (quitting) return;
+  event.preventDefault();
+  quitting = true;
+  for (const tabs of tabsByWindow.values()) tabs.destroyAll();
+  tabsByWindow.clear();
+  await backend?.stop();
+  app.quit();
+});

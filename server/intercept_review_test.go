@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
+	"github.com/virusboda/virusai/db"
+	"github.com/virusboda/virusai/intercept"
 	"github.com/Autumn-27/norma/llm"
 )
 

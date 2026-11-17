@@ -69,3 +69,14 @@ posture-runs/
 
 # benchmark runner output (one dir per run)
 benchmark-results/
+
+# VirusAI: bundled PostgreSQL binaries and build artifacts
+/pgsql/
+/.cache/
+/virusai.exe
+*.exe
+/desktop/node_modules/
+/desktop/dist/
+/desktop/release/
+/desktop/debug.log
+/web/build-static.log

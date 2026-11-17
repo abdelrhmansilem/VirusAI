@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/virusboda/virusai/agent"
+	"github.com/virusboda/virusai/db"
 )
 
 // With no configuration at all, the resolved result must be all zeros — i.e. the

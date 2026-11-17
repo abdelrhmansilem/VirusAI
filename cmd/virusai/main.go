@@ -1,6 +1,6 @@
-// Command artex runs the ARTEX backend: the dual PostgreSQL graph stores,
-// the event-driven exploration engine, and the JSON HTTP API consumed by the
-// shadcn/ui frontend.
+// Command virusai runs the VirusAI engine: the dual PostgreSQL graph stores,
+// the event-driven exploration engine, the traffic recorder and the JSON HTTP
+// API consumed by the web UI and the desktop shell.
 package main
 
 import (
@@ -13,30 +13,23 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/server"
+	"github.com/virusboda/virusai/agent"
+	"github.com/virusboda/virusai/config"
+	"github.com/virusboda/virusai/pgkit"
+	"github.com/virusboda/virusai/server"
 )
 
 // version is the build version, injected at release time via
 // -ldflags "-X main.version=<tag>". Defaults to "dev" for local builds.
 var version = "dev"
 
-const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
-`
-
 // printBanner writes the startup banner + version/runtime info to stdout.
 func printBanner(addr string) {
-	fmt.Print(banner)
-	fmt.Println("  AI autonomous penetration testing system")
+	fmt.Print("  VirusAI  ·  offensive security workspace\n\n")
 	fmt.Printf("  version %s  ·  %s/%s  ·  %s  ·  listening on %s\n\n",
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(), addr)
 }
@@ -49,9 +42,12 @@ func main() {
 
 func run() int {
 	var (
-		addr    = flag.String("addr", "127.0.0.1:8787", "HTTP listen address")
-		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "runtime data directory: traffic index, task files, transcripts (default: data/ next to the executable)")
-		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
+		addr    = flag.String("addr", "127.0.0.1:8790", "HTTP listen address")
+		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "runtime data directory: traffic index, task files, transcripts, embedded PostgreSQL cluster (default: data/ next to the executable)")
+		proxy   = flag.String("proxy", "127.0.0.1:8791", "traffic recording proxy address (empty to disable)")
+		pgMode  = flag.String("pg", "auto", "database source: auto (start the bundled PostgreSQL cluster when no DSN is configured) | external (use VIRUSAI_PG_DSN or config.json)")
+		pgPort  = flag.Int("pg-port", 8792, "loopback port for the embedded PostgreSQL cluster")
+		pgHome  = flag.String("pg-home", "", "PostgreSQL installation directory (default: pgsql/ next to the executable, then VIRUSAI_PG_HOME, then PATH)")
 	)
 	flag.Parse()
 
@@ -74,7 +70,49 @@ func run() int {
 	if _, e := os.Stat(cfgPath); e == nil {
 		log.Printf("[config] config file: %s", cfgPath)
 	} else {
-		log.Printf("[config] config file: %s (not found — will only try the environment variable ARTEX_PG_DSN)", cfgPath)
+		log.Printf("[config] config file: %s (not found — falling back to VIRUSAI_PG_DSN or the embedded cluster)", cfgPath)
+	}
+
+	// Database: an explicit DSN always wins. Otherwise the engine brings its own
+	// PostgreSQL, so a fresh machine needs no server, no Docker and no WSL.
+	var cluster *pgkit.Cluster
+	switch strings.ToLower(strings.TrimSpace(*pgMode)) {
+	case "external", "off":
+		if _, src, err := config.PostgresDSN(); err != nil {
+			log.Printf("[db] external database required but not configured: %v", err)
+			return 1
+		} else {
+			log.Printf("[db] external database from %s", src)
+		}
+	case "auto":
+		if _, src, err := config.PostgresDSN(); err == nil {
+			log.Printf("[db] external database from %s", src)
+			break
+		}
+		c, err := pgkit.Start(context.Background(), pgkit.Config{
+			Home:    *pgHome,
+			DataDir: filepath.Join(*dataDir, "pg"),
+			Port:    *pgPort,
+		})
+		if err != nil {
+			log.Printf("[db] embedded PostgreSQL: %v", err)
+			return 1
+		}
+		cluster = c
+		defer func() {
+			if err := cluster.Stop(); err != nil {
+				log.Printf("[db] stop embedded cluster: %v", err)
+			}
+		}()
+		os.Setenv("VIRUSAI_PG_DSN", cluster.DSN())
+		how := "started"
+		if cluster.Adopted() {
+			how = "adopted (already running)"
+		}
+		log.Printf("[db] embedded PostgreSQL %s on 127.0.0.1:%d (data=%s)", how, cluster.Port(), filepath.Join(*dataDir, "pg"))
+	default:
+		log.Printf("[db] unknown -pg value %q (want auto or external)", *pgMode)
+		return 1
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -101,9 +139,9 @@ func run() int {
 	keyDir := config.KeyDir()
 	log.Printf("[config] JWT key directory: %s", keyDir)
 	// Proxies whose X-Forwarded-For the login rate limit reads; empty trusts none.
-	trusted, err := server.ParseTrustedProxies(os.Getenv("ARTEX_TRUSTED_PROXIES"))
+	trusted, err := server.ParseTrustedProxies(os.Getenv("VIRUSAI_TRUSTED_PROXIES"))
 	if err != nil {
-		log.Printf("[config] ARTEX_TRUSTED_PROXIES: %v", err)
+		log.Printf("[config] VIRUSAI_TRUSTED_PROXIES: %v", err)
 		return 1
 	}
 	if len(trusted) > 0 {
@@ -117,7 +155,7 @@ func run() int {
 	}
 
 	go func() {
-		log.Printf("ARTEX %s backend listening on %s (data=%s, workers=%d)", version, *addr, *dataDir, mgr.Workers())
+		log.Printf("VirusAI %s engine listening on %s (data=%s, workers=%d)", version, *addr, *dataDir, mgr.Workers())
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("serve: %v", err)
 		}

@@ -1,0 +1,417 @@
+// Package pgkit runs a private PostgreSQL cluster for VirusAI.
+//
+// The engine is Postgres-only: it speaks pgx, applies schema.sql and the
+// versioned migrations on connect, and has no SQLite path. A desktop product
+// cannot ask the operator to install a database server, so the engine ships a
+// relocatable PostgreSQL tree and supervises it itself:
+//
+//	<exeDir>\pgsql\bin\postgres.exe        (fetched by scripts\fetch-postgres.ps1)
+//	<dataDir>\pg\                          (cluster created on first run)
+//
+// Lifecycle is delegated to pg_ctl rather than to a raw postgres.exe child: it
+// detaches, so a crash of the engine leaves the cluster up and the next launch
+// adopts it instead of failing on a locked data directory. Everything binds to
+// loopback and uses a generated password stored beside the cluster.
+package pgkit
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Config describes the cluster to start or adopt.
+type Config struct {
+	// Home is the directory that contains bin/, lib/ and share/ of a
+	// PostgreSQL installation. Empty means: search next to the running
+	// executable, then VIRUSAI_PG_HOME, then PATH.
+	Home string
+	// DataDir is the cluster directory. Created and initialised on first run.
+	DataDir string
+	// Port is the loopback TCP port. 0 means 8792.
+	Port int
+	// User and Database default to "virusai".
+	User     string
+	Database string
+	// LogPath receives the server log. Empty means <DataDir>/server.log.
+	LogPath string
+}
+
+// Cluster is a running PostgreSQL cluster owned by the engine.
+type Cluster struct {
+	cfg      Config
+	bin      string // directory holding initdb / pg_ctl / postgres
+	dsn      string
+	adopted  bool // the cluster was already running when Start was called
+	password string
+}
+
+const (
+	defaultUser     = "virusai"
+	defaultDatabase = "virusai"
+	defaultPort     = 8792
+	passwordFile    = "pg-password"
+)
+
+// Start initialises the cluster if needed, starts it, ensures the database
+// exists, and returns a handle. The caller must Stop it on shutdown; Stop is a
+// no-op when the cluster was adopted and started by an earlier process.
+func Start(ctx context.Context, cfg Config) (*Cluster, error) {
+	if cfg.DataDir == "" {
+		return nil, errors.New("pgkit: DataDir is required")
+	}
+	if cfg.Port == 0 {
+		cfg.Port = defaultPort
+	}
+	if cfg.User == "" {
+		cfg.User = defaultUser
+	}
+	if cfg.Database == "" {
+		cfg.Database = defaultDatabase
+	}
+	if cfg.LogPath == "" {
+		cfg.LogPath = filepath.Join(cfg.DataDir, "server.log")
+	}
+
+	bin, err := locateBin(cfg.Home)
+	if err != nil {
+		return nil, err
+	}
+	c := &Cluster{cfg: cfg, bin: bin}
+
+	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+		return nil, fmt.Errorf("pgkit: create data dir: %w", err)
+	}
+
+	if c.running() {
+		c.adopted = true
+	} else {
+		if err := c.init(ctx); err != nil {
+			return nil, err
+		}
+		if err := c.start(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	c.password, err = c.loadOrCreatePassword()
+	if err != nil {
+		return nil, err
+	}
+
+	c.dsn = fmt.Sprintf("postgres://%s:%s@127.0.0.1:%d/%s?sslmode=disable",
+		cfg.User, urlEscape(c.password), c.port(), cfg.Database)
+
+	if err := c.ensureDatabase(ctx); err != nil {
+		if !c.adopted {
+			_ = c.Stop()
+		}
+		return nil, err
+	}
+	return c, nil
+}
+
+// DSN is the connection string for the engine's database.
+func (c *Cluster) DSN() string { return c.dsn }
+
+// Adopted reports whether this process found the cluster already running.
+func (c *Cluster) Adopted() bool { return c.adopted }
+
+// Port is the TCP port the cluster listens on.
+func (c *Cluster) Port() int { return c.port() }
+
+// Stop shuts the cluster down when this process started it. An adopted cluster
+// is left running: some other process (an earlier engine, or the operator's own
+// psql) owns it, and killing it would be a surprise.
+func (c *Cluster) Stop() error {
+	if c == nil || c.adopted {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	out, err := c.run(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-m", "fast", "-w", "stop")
+	if err != nil {
+		return fmt.Errorf("pgkit: stop: %w (%s)", err, strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// init creates the cluster directory when it is missing.
+func (c *Cluster) init(ctx context.Context) error {
+	if _, err := os.Stat(filepath.Join(c.cfg.DataDir, "PG_VERSION")); err == nil {
+		return nil // already initialised, just stopped
+	}
+	if err := os.MkdirAll(c.cfg.DataDir, 0o755); err != nil {
+		return fmt.Errorf("pgkit: create cluster dir: %w", err)
+	}
+
+	password, err := randomPassword()
+	if err != nil {
+		return err
+	}
+	// The password file must live outside the cluster directory: initdb refuses
+	// to initialise a directory that is not empty, and it would see this file.
+	pwHandle, err := os.CreateTemp("", "virusai-initdb-*.pw")
+	if err != nil {
+		return fmt.Errorf("pgkit: create password file: %w", err)
+	}
+	pwFile := pwHandle.Name()
+	defer os.Remove(pwFile)
+	if _, err := pwHandle.WriteString(password); err != nil {
+		_ = pwHandle.Close()
+		return fmt.Errorf("pgkit: write password file: %w", err)
+	}
+	if err := pwHandle.Close(); err != nil {
+		return fmt.Errorf("pgkit: close password file: %w", err)
+	}
+
+	// --locale=C keeps the cluster independent of the machine's regional
+	// settings (a Turkish or Arabic Windows locale changes collation and sort
+	// order, which would make a migrated database behave differently here).
+	out, err := c.run(ctx, "initdb",
+		"-D", c.cfg.DataDir,
+		"-U", c.cfg.User,
+		"-A", "scram-sha-256",
+		"--pwfile", pwFile,
+		"-E", "UTF8",
+		"--locale=C",
+	)
+	if err != nil {
+		return fmt.Errorf("pgkit: initdb: %w (%s)", err, tail(out, 800))
+	}
+	if err := os.WriteFile(filepath.Join(c.cfg.DataDir, passwordFile), []byte(password), 0o600); err != nil {
+		return fmt.Errorf("pgkit: store password: %w", err)
+	}
+
+	// Pin the port and the interface in the cluster config instead of passing
+	// them through pg_ctl -o, whose quoting differs between cmd.exe and POSIX.
+	conf := filepath.Join(c.cfg.DataDir, "postgresql.conf")
+	f, err := os.OpenFile(conf, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("pgkit: open postgresql.conf: %w", err)
+	}
+	_, werr := fmt.Fprintf(f, "\n# VirusAI\nport = %d\nlisten_addresses = '127.0.0.1'\nmax_connections = 100\n", c.cfg.Port)
+	cerr := f.Close()
+	if werr != nil {
+		return fmt.Errorf("pgkit: write postgresql.conf: %w", werr)
+	}
+	if cerr != nil {
+		return fmt.Errorf("pgkit: close postgresql.conf: %w", cerr)
+	}
+	return nil
+}
+
+// start launches the cluster and waits for it to accept connections.
+func (c *Cluster) start(ctx context.Context) error {
+	out, err := c.run(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", c.cfg.LogPath, "-w", "-t", "90", "start")
+	if err != nil {
+		return fmt.Errorf("pgkit: start: %w (%s). Server log: %s\n%s", err, tail(out, 800), c.cfg.LogPath, c.logTail())
+	}
+	return nil
+}
+
+// running reports whether a live postmaster is serving this data directory.
+func (c *Cluster) running() bool {
+	pidFile := filepath.Join(c.cfg.DataDir, "postmaster.pid")
+	b, err := os.ReadFile(pidFile)
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(string(b), "\n")
+	if len(lines) < 6 {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(lines[0]))
+	if err != nil || pid <= 0 {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := c.run(ctx, "pg_ctl", "-D", c.cfg.DataDir, "status")
+	if err != nil || !strings.Contains(strings.ToLower(out), "running") {
+		return false
+	}
+	// A stale pid file after a power loss passes `pg_ctl status` only when the
+	// pid was recycled by an unrelated process, so confirm the TCP listener.
+	return dialable(c.port(), 2*time.Second)
+}
+
+// port returns the effective port: the configured one when the cluster was
+// created by us, otherwise the port recorded in postmaster.pid (an adopted
+// cluster may have been started with different settings).
+func (c *Cluster) port() int {
+	pidFile := filepath.Join(c.cfg.DataDir, "postmaster.pid")
+	if b, err := os.ReadFile(pidFile); err == nil {
+		lines := strings.Split(string(b), "\n")
+		if len(lines) >= 4 {
+			if p, err := strconv.Atoi(strings.TrimSpace(lines[3])); err == nil && p > 0 {
+				return p
+			}
+		}
+	}
+	return c.cfg.Port
+}
+
+func (c *Cluster) ensureDatabase(ctx context.Context) error {
+	adminDSN := fmt.Sprintf("postgres://%s:%s@127.0.0.1:%d/postgres?sslmode=disable",
+		c.cfg.User, urlEscape(c.password), c.port())
+	conn, err := pgx.Connect(ctx, adminDSN)
+	if err != nil {
+		return fmt.Errorf("pgkit: connect to postgres: %w", err)
+	}
+	defer conn.Close(context.Background())
+
+	var exists bool
+	err = conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname=$1)`, c.cfg.Database).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("pgkit: lookup database: %w", err)
+	}
+	if exists {
+		return nil
+	}
+	// Identifiers cannot be parameterised; quote the name the way Postgres does.
+	quoted := `"` + strings.ReplaceAll(c.cfg.Database, `"`, `""`) + `"`
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
+		return fmt.Errorf("pgkit: create database %s: %w", c.cfg.Database, err)
+	}
+	return nil
+}
+
+func (c *Cluster) loadOrCreatePassword() (string, error) {
+	path := filepath.Join(c.cfg.DataDir, passwordFile)
+	if b, err := os.ReadFile(path); err == nil {
+		if pw := strings.TrimSpace(string(b)); pw != "" {
+			return pw, nil
+		}
+	}
+	// An adopted cluster whose password file was lost cannot be used: the
+	// superuser password is not recoverable. Fail with an actionable message
+	// instead of retrying the connection with a fresh random string.
+	if c.adopted {
+		return "", fmt.Errorf("pgkit: cluster at %s is running but %s is missing; stop it and delete the directory to reinitialise", c.cfg.DataDir, passwordFile)
+	}
+	pw, err := randomPassword()
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, []byte(pw), 0o600); err != nil {
+		return "", fmt.Errorf("pgkit: store password: %w", err)
+	}
+	return pw, nil
+}
+
+// run executes a PostgreSQL client program from the resolved bin directory.
+func (c *Cluster) run(ctx context.Context, name string, args ...string) (string, error) {
+	exe := filepath.Join(c.bin, exeName(name))
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = append(os.Environ(), "PGCONNECT_TIMEOUT=10")
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (c *Cluster) logTail() string {
+	b, err := os.ReadFile(c.cfg.LogPath)
+	if err != nil {
+		return ""
+	}
+	return tail(string(b), 1200)
+}
+
+// locateBin resolves the directory holding the PostgreSQL programs.
+func locateBin(home string) (string, error) {
+	var candidates []string
+	if home != "" {
+		candidates = append(candidates, filepath.Join(home, "bin"), home)
+	}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(dir, "pgsql", "bin"),
+			filepath.Join(dir, "..", "pgsql", "bin"),
+			filepath.Join(dir, "resources", "pgsql", "bin"),
+		)
+	}
+	if env := strings.TrimSpace(os.Getenv("VIRUSAI_PG_HOME")); env != "" {
+		candidates = append(candidates, filepath.Join(env, "bin"), env)
+	}
+	for _, dir := range candidates {
+		if fileExists(filepath.Join(dir, exeName("postgres"))) && fileExists(filepath.Join(dir, exeName("initdb"))) {
+			abs, err := filepath.Abs(dir)
+			if err == nil {
+				return abs, nil
+			}
+			return dir, nil
+		}
+	}
+	if p, err := exec.LookPath(exeName("postgres")); err == nil {
+		return filepath.Dir(p), nil
+	}
+	return "", fmt.Errorf("pgkit: PostgreSQL binaries not found. Run scripts\\fetch-postgres.ps1 (or set VIRUSAI_PG_HOME) so that %s exists",
+		filepath.Join("pgsql", "bin", exeName("postgres")))
+}
+
+func exeName(name string) string {
+	if runtime.GOOS == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+
+func fileExists(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
+}
+
+func dialable(port int, timeout time.Duration) bool {
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), timeout)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+func randomPassword() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("pgkit: random password: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// urlEscape percent-encodes the characters that would break a DSN. Hex output
+// of randomPassword never needs it, but a password supplied by hand might.
+func urlEscape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+			r == '-', r == '_', r == '.', r == '~':
+			b.WriteRune(r)
+		default:
+			b.WriteString(fmt.Sprintf("%%%02X", r))
+		}
+	}
+	return b.String()
+}
+
+func tail(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	return "…" + s[len(s)-n:]
+}

@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
+	"github.com/virusboda/virusai/db"
+	"github.com/virusboda/virusai/guard"
+	"github.com/virusboda/virusai/intercept"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

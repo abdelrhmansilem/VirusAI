@@ -1,9 +1,10 @@
-module github.com/Autumn-27/artex
+module github.com/virusboda/virusai
 
 go 1.26.10
 
 require (
 	github.com/Autumn-27/norma v0.4.10
+	github.com/UserExistsError/conpty v0.1.4
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3

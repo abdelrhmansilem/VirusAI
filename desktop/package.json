@@ -1,0 +1,23 @@
+{
+  "name": "virusai-desktop",
+  "productName": "VirusAI",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VirusAI desktop shell — terminal, proxied browser and files around the VirusAI engine",
+  "main": "dist/main/index.js",
+  "author": "Abdelrhman Silem",
+  "license": "AGPL-3.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron . --dev",
+    "dist": "npm run build && electron-builder --win portable",
+    "dist:nsis": "npm run build && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "electron": "^45.3.3",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3"
+  }
+}

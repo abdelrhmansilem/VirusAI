@@ -1,0 +1,244 @@
+import { app } from "electron";
+import { ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { EventEmitter } from "node:events";
+import type { Settings } from "./settings";
+
+export type BackendState = {
+  running: boolean;
+  starting: boolean;
+  baseUrl: string;
+  version: string;
+  setupToken: string;
+  lastError: string;
+  restarts: number;
+};
+
+/**
+ * Supervises the VirusAI engine process.
+ *
+ * The engine is the Go binary that serves both the JSON API and the embedded
+ * UI. The desktop shell owns its lifetime: it starts it on launch, restarts it
+ * after a crash, and kills it on quit.
+ */
+export class Backend extends EventEmitter {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private stopping = false;
+  private restarts = 0;
+  private restartTimer: NodeJS.Timeout | null = null;
+  private readonly logRing: string[] = [];
+  private state: BackendState = {
+    running: false,
+    starting: false,
+    baseUrl: "",
+    version: "",
+    setupToken: "",
+    lastError: "",
+    restarts: 0,
+  };
+
+  constructor(private readonly settings: Settings) {
+    super();
+    this.state.baseUrl = `http://127.0.0.1:${settings.backendPort}`;
+  }
+
+  get baseUrl(): string {
+    return this.state.baseUrl;
+  }
+
+  getState(): BackendState {
+    return { ...this.state, setupToken: this.state.setupToken };
+  }
+
+  getLogs(): string[] {
+    return [...this.logRing];
+  }
+
+  /**
+   * Resolve the engine binary.
+   *
+   * Dev: repo-relative `virusai.exe` next to the desktop folder, or the path in
+   * VIRUSAI_BACKEND. Packaged: an extraResource under resources/backend.
+   */
+  private binaryPath(): string {
+    const env = process.env.VIRUSAI_BACKEND;
+    if (env && fs.existsSync(env)) return env;
+
+    const candidates = [
+      path.join(process.resourcesPath ?? "", "backend", "virusai.exe"),
+      path.join(app.getAppPath(), "..", "..", "virusai.exe"),
+      path.join(app.getAppPath(), "..", "virusai.exe"),
+      path.join(app.getAppPath(), "virusai.exe"),
+    ];
+    for (const candidate of candidates) {
+      if (candidate && fs.existsSync(candidate)) return candidate;
+    }
+    return "";
+  }
+
+  async start(): Promise<void> {
+    if (this.child || this.state.starting) return;
+    try {
+      const res = await fetch(this.state.baseUrl + "/api/health", { signal: AbortSignal.timeout(1000) });
+      if (res.ok) {
+        this.state.running = true;
+        this.pushLog("[desktop] engine already running on " + this.state.baseUrl);
+        this.emit("state", this.getState());
+        return;
+      }
+    } catch {}
+    const bin = this.binaryPath();
+    if (!bin) {
+      this.fail("VirusAI engine binary not found (set VIRUSAI_BACKEND or build virusai.exe)");
+      return;
+    }
+
+    const dataDir = path.join(app.getPath("userData"), "data");
+    fs.mkdirSync(dataDir, { recursive: true });
+
+    const args = [
+      "-addr",
+      `127.0.0.1:${this.settings.backendPort}`,
+      "-proxy",
+      `127.0.0.1:${this.settings.proxyPort}`,
+      "-data",
+      dataDir,
+    ];
+
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    if (this.settings.pgDsn) env.VIRUSAI_PG_DSN = this.settings.pgDsn;
+
+    this.state.starting = true;
+    this.state.lastError = "";
+    this.pushLog(`[desktop] starting engine: ${bin} ${args.join(" ")}`);
+
+    const child = spawn(bin, args, {
+      cwd: path.dirname(bin),
+      env,
+      windowsHide: true,
+    });
+    this.child = child;
+
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => this.ingest(chunk));
+    child.stderr.on("data", (chunk: string) => this.ingest(chunk));
+
+    child.on("error", (err) => this.fail(err.message));
+    child.on("exit", (code, signal) => {
+      this.child = null;
+      this.state.running = false;
+      if (this.stopping) return;
+      this.pushLog(`[desktop] engine exited (code=${code} signal=${signal ?? "-"})`);
+      this.scheduleRestart();
+    });
+
+    const ok = await this.waitHealthy(60_000);
+    this.state.starting = false;
+    if (!ok) {
+      this.fail("engine did not become healthy in 60s");
+      return;
+    }
+    this.state.running = true;
+    this.restarts = 0;
+    this.state.restarts = 0;
+    this.pushLog("[desktop] engine healthy");
+    this.emit("state", this.getState());
+  }
+
+  private scheduleRestart(): void {
+    if (this.restartTimer) return;
+    if (this.restarts >= 5) {
+      this.fail("engine crashed 5 times; giving up");
+      return;
+    }
+    const delay = Math.min(30_000, 1000 * 2 ** this.restarts);
+    this.restarts += 1;
+    this.state.restarts = this.restarts;
+    this.pushLog(`[desktop] restarting engine in ${delay}ms (attempt ${this.restarts})`);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      void this.start();
+    }, delay);
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+    const child = this.child;
+    if (!child) return;
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      child.once("exit", done);
+      try {
+        child.kill();
+      } catch {
+        resolve();
+      }
+      setTimeout(done, 4000);
+    });
+    this.child = null;
+    this.state.running = false;
+  }
+
+  async restart(): Promise<void> {
+    this.stopping = true;
+    await this.stop();
+    this.stopping = false;
+    this.restarts = 0;
+    await this.start();
+  }
+
+  private ingest(chunk: string): void {
+    for (const line of chunk.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      this.pushLog(line);
+      // The setup token is printed once per launch until an admin password is
+      // set. Surfacing it here is what makes a first run possible without
+      // reading the engine's stdout by hand.
+      const m = /Setup token for the \/setup page:\s*([A-Za-z0-9]+)/.exec(line);
+      if (m) {
+        this.state.setupToken = m[1];
+        this.emit("state", this.getState());
+      }
+    }
+  }
+
+  private pushLog(line: string): void {
+    this.logRing.push(line);
+    if (this.logRing.length > 2000) this.logRing.shift();
+    this.emit("log", line);
+  }
+
+  private fail(message: string): void {
+    this.state.starting = false;
+    this.state.running = false;
+    this.state.lastError = message;
+    this.pushLog(`[desktop] ERROR ${message}`);
+    this.emit("state", this.getState());
+  }
+
+  private async waitHealthy(timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const res = await fetch(`${this.state.baseUrl}/api/health`, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (res.ok) {
+          const body = (await res.json()) as { version?: string };
+          this.state.version = body.version ?? "";
+          return true;
+        }
+      } catch {
+        // not up yet
+      }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    return false;
+  }
+}
