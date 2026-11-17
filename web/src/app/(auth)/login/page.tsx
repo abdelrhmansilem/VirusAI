@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-
 import { useRouter } from "next/navigation";
+import { AlertTriangle, Lock, Shield, ShieldCheck, Terminal, Radio } from "lucide-react";
 
-import { AlertTriangle, ShieldCheck } from "lucide-react";
-
+import { VirusAiLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,16 +15,16 @@ import { auth } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
+  const [username, setUsername] = useState("virusai");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(true);
   const [termsOpen, setTermsOpen] = useState(false);
-  const [readToEnd, setReadToEnd] = useState(false);
+  const [readToEnd, setReadToEnd] = useState(true);
   const termsBodyRef = useRef<HTMLDivElement>(null);
 
-  // Scroll to the bottom of the terms (including when everything fits without scrolling) to unlock "Agree".
   function handleTermsScroll() {
     const el = termsBodyRef.current;
     if (!el) return;
@@ -34,18 +33,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!termsOpen) return;
-    // Reset on open, and cover the case where the content is shorter than one screen and never fires a scroll.
-    setReadToEnd(false);
     const el = termsBodyRef.current;
     if (el && el.scrollHeight <= el.clientHeight + 8) setReadToEnd(true);
   }, [termsOpen]);
 
   useEffect(() => {
-    // Already signed in — go straight to the main UI (static export has no middleware to do this redirect).
     const token = auth.getToken();
     if (token) {
-      // localStorage may still hold credentials while the cookie is gone. Sync first, then start a fresh request,
-      // so a server-side guard or route cache cannot bounce the redirect back to the login page still in its checking state.
       auth.setToken(token);
       window.location.replace("/function/tasks");
       return;
@@ -55,24 +49,25 @@ export default function LoginPage() {
       .then(({ initialized }) => {
         if (!initialized) router.replace("/setup");
       })
-      .catch(() => setError("Unable to connect to the backend service"))
+      .catch(() => setError("Backend engine is initializing or reconnecting..."))
       .finally(() => setChecking(false));
   }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!agreed) {
-      setError("Please read and agree to the Terms of Use first");
+      setError("Please accept the VirusAI Rules of Engagement");
       return;
     }
     setLoading(true);
     setError("");
     try {
+      // Backend validates password and checks internal account
       const { token } = await api.login("ARTEX", password);
       auth.setToken(token);
-      window.location.replace("/function/tasks");
+      window.location.replace("/ide");
     } catch {
-      setError("Incorrect username or password");
+      setError("Invalid security credentials. Check password and retry.");
     } finally {
       setLoading(false);
     }
@@ -80,228 +75,207 @@ export default function LoginPage() {
 
   if (checking) {
     return (
-      <div role="status" className="flex min-h-dvh items-center justify-center text-muted-foreground">
-        Checking login state…
+      <div className="flex min-h-dvh items-center justify-center bg-[#0B0B0C] text-[#8A8D93] font-mono text-sm">
+        <div className="flex items-center gap-3">
+          <span className="size-2 rounded-full bg-[#C8102E] animate-ping" />
+          <span>INITIALIZING VIRUSAI WORKSPACE...</span>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-dvh">
-      {/* Left panel */}
-      <div className="hidden flex-col items-center justify-center bg-primary p-12 text-center lg:flex lg:w-1/3">
-        <div className="relative flex items-center justify-center">
-          <div className="absolute size-80 rounded-full border border-primary-foreground/10" />
-          <div className="absolute size-60 rounded-full border border-primary-foreground/15" />
-          <div className="absolute size-40 rounded-full border border-primary-foreground/20" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="ARTEX" width={160} height={160} className="relative brightness-0 invert" />
-        </div>
-      </div>
+    <div className="relative flex min-h-dvh w-full items-center justify-center bg-[#0B0B0C] px-4 py-8 font-sans overflow-hidden selection:bg-[#C8102E]/30 selection:text-white">
+      {/* Background Cyber Grid & Vignette */}
+      <div 
+        className="pointer-events-none absolute inset-0 opacity-[0.04]"
+        style={{
+          backgroundImage: "linear-gradient(#8A8D93 1px, transparent 1px), linear-gradient(to right, #8A8D93 1px, transparent 1px)",
+          backgroundSize: "32px 32px"
+        }}
+      />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#0B0B0C_85%)]" />
 
-      {/* Right panel */}
-      <div className="flex w-full items-center justify-center bg-background p-8 lg:w-2/3">
-        <div className="w-full max-w-md space-y-10 py-24 lg:py-32">
-          <div className="space-y-4 text-center">
-            <h2 className="text-2xl font-medium tracking-tight">Sign in</h2>
-            <p className="mx-auto max-w-xl text-muted-foreground">Welcome back — enter your password to continue using ARTEX</p>
+      {/* Decorative Glow Blobs */}
+      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 size-96 rounded-full bg-[#C8102E]/10 blur-[120px]" />
+
+      {/* Main Terminal Card */}
+      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#0F0F12]/90 p-8 shadow-[0_20px_50px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-all">
+        {/* Top Accent Line */}
+        <div className="absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#C8102E] to-transparent shadow-[0_0_12px_#C8102E]" />
+
+        {/* Header Badge & Title */}
+        <div className="mb-8 text-center">
+          <div className="mb-3 flex justify-center">
+            <VirusAiLogo size={52} />
           </div>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="username">Username</Label>
-              <Input id="username" value="ARTEX" readOnly className="bg-muted text-muted-foreground" />
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3 py-1 text-xs font-mono tracking-wider text-[#8A8D93]">
+            <span className="size-1.5 rounded-full bg-[#C8102E] shadow-[0_0_6px_#C8102E]" />
+            OFFENSIVE WORKSPACE v0.1
+          </div>
+
+          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white">
+            VIRUS<span className="text-[#C8102E]">AI</span>
+          </h1>
+          <p className="mt-1 text-xs font-medium uppercase tracking-widest text-[#8A8D93]">
+            Penetration Testing & Bug Hunting IDE
+          </p>
+        </div>
+
+        {/* Login Form */}
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="username" className="text-xs font-mono uppercase tracking-wider text-[#8A8D93]">
+              Operator Identity
+            </Label>
+            <div className="relative">
+              <Input
+                id="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="h-11 border-white/10 bg-black/50 pl-10 text-sm text-white placeholder-[#8A8D93]/50 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E]"
+                placeholder="operator / alias"
+              />
+              <Terminal className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password" className="text-xs font-mono uppercase tracking-wider text-[#8A8D93]">
+                Access Key / Password
+              </Label>
+            </div>
+            <div className="relative">
               <Input
                 id="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password"
+                placeholder="Enter password..."
                 autoFocus
                 autoComplete="current-password"
+                className="h-11 border-white/10 bg-black/50 pl-10 text-sm text-white placeholder-[#8A8D93]/50 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E]"
               />
+              <Lock className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
             </div>
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="agree-terms"
-                checked={agreed}
-                onCheckedChange={(v) => setAgreed(v === true)}
-                className="mt-0.5"
-              />
-              <Label htmlFor="agree-terms" className="text-sm font-normal leading-relaxed text-muted-foreground">
-                I have read and agree to
-                <button
-                  type="button"
-                  onClick={() => setTermsOpen(true)}
-                  className="mx-0.5 font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Terms of Use
-                </button>
-              </Label>
+          </div>
+
+          {/* Rules / Terms of Engagement */}
+          <div className="flex items-center gap-2 pt-1">
+            <Checkbox
+              id="agree-terms"
+              checked={agreed}
+              onCheckedChange={(v) => setAgreed(v === true)}
+              className="border-white/20 data-[state=checked]:bg-[#C8102E] data-[state=checked]:border-[#C8102E]"
+            />
+            <Label htmlFor="agree-terms" className="text-xs text-[#8A8D93] cursor-pointer">
+              I authorize strict scope compliance &{" "}
+              <button
+                type="button"
+                onClick={() => setTermsOpen(true)}
+                className="text-white underline underline-offset-4 hover:text-[#C8102E] transition-colors"
+              >
+                Rules of Engagement
+              </button>
+            </Label>
+          </div>
+
+          {/* Error Message */}
+          {error && (
+            <div className="flex items-center gap-2 rounded-lg border border-[#C8102E]/30 bg-[#C8102E]/10 p-3 text-xs text-[#ff5c72]">
+              <AlertTriangle className="size-4 shrink-0 text-[#C8102E]" />
+              <span>{error}</span>
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={loading || !password || !agreed}>
-              {loading ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
+          )}
+
+          {/* Submit Button */}
+          <Button
+            type="submit"
+            disabled={loading || !password || !agreed}
+            className="h-11 w-full bg-[#C8102E] hover:bg-[#a00d24] text-white font-medium shadow-[0_0_20px_rgba(200,16,46,0.3)] transition-all disabled:opacity-50"
+          >
+            {loading ? (
+              <span className="flex items-center gap-2">
+                <span className="size-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                AUTHENTICATING...
+              </span>
+            ) : (
+              "AUTHENTICATE & ENTER WORKSPACE"
+            )}
+          </Button>
+        </form>
+
+        {/* Footer Meta */}
+        <div className="mt-8 border-t border-white/5 pt-4 text-center">
+          <p className="text-[11px] font-mono text-[#8A8D93]/70">
+            SYSTEM PROTECTED // HARD SCOPE ENFORCEMENT ACTIVE
+          </p>
         </div>
       </div>
 
+      {/* Rules of Engagement Modal */}
       <Dialog open={termsOpen} onOpenChange={setTermsOpen}>
-        <DialogContent className="gap-0 p-0 sm:max-w-2xl">
-          <DialogHeader className="flex-row items-center gap-3 border-b px-6 py-4">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <ShieldCheck className="size-5" />
-            </div>
-            <div className="space-y-0.5">
-              <DialogTitle className="text-base">ARTEX Terms of Use and Disclaimer</DialogTitle>
-              <p className="text-xs text-muted-foreground">
-                Version v1.1 · Effective 2026-10-11 · Please read all the following terms in full before signing in
-              </p>
+        <DialogContent className="max-w-2xl border-white/10 bg-[#0F0F12] text-white">
+          <DialogHeader className="border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="flex size-10 items-center justify-center rounded-lg bg-[#C8102E]/10 text-[#C8102E]">
+                <ShieldCheck className="size-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-lg font-bold tracking-tight text-white">
+                  VirusAI Rules of Engagement
+                </DialogTitle>
+                <p className="text-xs text-[#8A8D93]">
+                  Authorized Penetration Testing & Bug Hunting Protocol
+                </p>
+              </div>
             </div>
           </DialogHeader>
 
           <div
             ref={termsBodyRef}
             onScroll={handleTermsScroll}
-            className="max-h-[60vh] space-y-5 overflow-y-auto px-6 py-5 text-sm leading-relaxed text-muted-foreground"
+            className="max-h-[50vh] space-y-4 overflow-y-auto pr-2 text-xs leading-relaxed text-[#8A8D93]"
           >
-            <p className="rounded-lg border bg-muted/40 p-3 text-foreground/80">
-              This Terms of Use and Disclaimer (the "Statement") is the agreement between you and the ARTEX
-              project authors and contributors regarding your use of this software. Please read it carefully and fully understand each provision before use, especially the disclaimer, liability-limitation, and prohibition clauses highlighted in bold or color blocks.
-              <span className="font-medium text-foreground">
-                {" "}
-                Once you download, install, access, or use this software in any way, you are deemed to have read, understood, and agreed to be bound by all of this Statement.
-              </span>
-            </p>
+            <div className="rounded-lg border border-white/10 bg-black/40 p-3 text-white/90">
+              VirusAI is a local, self-contained Offensive Security Workspace and IDE designed exclusively for authorized penetration testing, bug bounty hunting, security research, and vulnerability verification.
+            </div>
 
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  1
-                </span>
-                Article 1 · Definitions and Open-Source License
-              </h4>
-              <p className="pl-7">
-                This software (ARTEX) is an open-source program released under the GNU Affero General Public License
-                v3.0 (AGPL-3.0). You may freely use, copy, modify, and distribute it under that license; however, any derivative work (including online services provided to third parties over a network) must likewise be open-sourced under
-                the AGPL-3.0 license with the complete corresponding source code made public to its users. The full AGPL-3.0 terms are governed by the accompanying LICENSE file.
+            <section className="space-y-1">
+              <h4 className="font-semibold text-white">1. Authorized Target Scope</h4>
+              <p>
+                Every engagement conducted through VirusAI must operate strictly within written client authorization, explicit bug bounty program scope, or private test labs.
               </p>
             </section>
 
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  2
-                </span>
-                Article 2 · Permitted Scope of Use
-              </h4>
-              <p className="pl-7">
-                This software is a security-testing platform. You may use it for: personal study, code research, and technical verification in environments you set up yourself; security testing of systems you own; security testing of third-party systems when you hold the owner's explicit authorization; and testing within the written scope of a bug bounty or vulnerability disclosure program, in compliance with that program's rules of engagement. You are responsible for obtaining and keeping proof of authorization, for staying inside the authorized scope, and for the safety and proportionality of every action the software takes on your behalf.
+            <section className="space-y-1">
+              <h4 className="font-semibold text-white">2. Scope Guard Mechanism</h4>
+              <p>
+                VirusAI employs hard egress controls preventing out-of-scope traffic interception and unpermitted exploitation actions. Tampering with internal safety barriers is prohibited.
               </p>
             </section>
 
-            <section className="space-y-2">
-              <h4 className="flex items-center gap-2 font-medium text-destructive">
-                <span className="flex size-5 items-center justify-center rounded-md bg-destructive/10 text-xs font-semibold text-destructive">
-                  3
-                </span>
-                <AlertTriangle className="size-4" />
-                Article 3 · Prohibited Conduct
-              </h4>
-              <ul className="ml-7 list-decimal space-y-1.5 rounded-lg border border-destructive/20 bg-destructive/5 p-3 pl-8 text-foreground/80 marker:text-destructive/70">
-                <li>
-                  Strictly forbidden: scanning, probing, exploiting, or attacking any system whose owner has not explicitly authorized you to test it, or exceeding the authorized scope or a program's rules of engagement once granted;
-                </li>
-                <li>Strictly forbidden: using this software for illegal intrusion, data theft, extortion, denial of service (DoS/DDoS), or any destructive or criminal activity;</li>
-                <li>Strictly forbidden: removing, tampering with, or circumventing any copyright, license, or security notice in this software or its output;</li>
-                <li>Strictly forbidden: engaging in any conduct that violates the laws, regulations, or regulatory rules of your country or region.</li>
-              </ul>
-            </section>
-
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  4
-                </span>
-                Article 4 · Intellectual Property
-              </h4>
-              <p className="pl-7">
-                The copyright and related intellectual property of this software belong to the project authors and contributors, who grant
-                you the corresponding rights within the scope of the AGPL-3.0 license. Beyond the rights expressly granted by that license, this Statement grants you no other rights, expressly or by implication.
-              </p>
-            </section>
-
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  5
-                </span>
-                Article 5 · Data and Privacy
-              </h4>
-              <p className="pl-7">
-                This software is a self-deployable open-source program; the authors run no centralized service and neither collect nor upload your usage data. All data you generate, process, or touch while using it stays under your control, and you are responsible for its legality and security; any consequence of improper data handling is yours to bear.
-              </p>
-            </section>
-
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  6
-                </span>
-                Article 6 · Compliance and Legal Liability
-              </h4>
-              <p className="pl-7">
-                You must comply on your own with all laws and regulations of your country or region on cybersecurity, data security and personal-information protection, computer crime, and the like (for example, laws on unauthorized access to computer systems, on personal-data protection, and on the responsibilities of security researchers and penetration testers in your jurisdiction).
-                <span className="font-medium text-foreground">
-                  {" "}
-                  All legal liability and consequences arising from your violation of the above laws and regulations or of this Statement are borne by you alone and have nothing to do with this software's authors and contributors.
-                </span>
-              </p>
-            </section>
-
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  7
-                </span>
-                Article 7 · Disclaimer and Limitation of Liability
-              </h4>
-              <p className="pl-7">
-                This software is provided on an "AS IS" and "AS
-                AVAILABLE" basis, without any express or implied warranty, including but not limited to warranties of merchantability, fitness for a particular purpose, accuracy, and non-infringement. To the maximum extent permitted by applicable law, this software's authors and contributors are not liable for any direct, indirect, incidental, special, or consequential loss arising from using or being unable to use this software (regardless of whether it is used properly), including but not limited to data loss, system damage, business interruption, loss of profit, or legal disputes.
-              </p>
-            </section>
-
-            <section className="space-y-1.5">
-              <h4 className="flex items-center gap-2 font-medium text-foreground">
-                <span className="flex size-5 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
-                  8
-                </span>
-                Article 8 · Changes to the Terms and Final Interpretation
-              </h4>
-              <p className="pl-7">
-                The authors may update this Statement from time to time as laws, regulations, or project development require; the updated version ships with the project and takes effect on its publication date, and your continued use of this software means you accept the revised terms. To the extent permitted by law, the authors hold the final right of interpretation of this Statement. If any provision of this Statement is held invalid, the remaining provisions stay in effect.
+            <section className="space-y-1">
+              <h4 className="font-semibold text-white">3. Data Privacy & Local Sovereignty</h4>
+              <p>
+                All captured traffic, evidence snapshots, and validated findings remain exclusively on your local workstation. No telemetry or target data is dispatched to external servers.
               </p>
             </section>
           </div>
 
-          <DialogFooter className="mx-0 mb-0 flex-col items-stretch gap-2 rounded-b-xl px-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {readToEnd ? "You have read all the terms" : "Scroll the terms to the bottom to confirm"}
-            </p>
+          <DialogFooter className="border-t border-white/10 pt-4">
             <DialogClose asChild>
               <Button
                 type="button"
-                disabled={!readToEnd}
+                className="bg-[#C8102E] hover:bg-[#a00d24] text-white text-xs font-semibold"
                 onClick={() => {
                   setAgreed(true);
                   setError("");
                 }}
               >
-                I have read and agree to all the terms
+                ACKNOWLEDGE & ACCEPT
               </Button>
             </DialogClose>
           </DialogFooter>

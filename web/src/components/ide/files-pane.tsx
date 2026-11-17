@@ -1,0 +1,492 @@
+"use client";
+
+import * as React from "react";
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Columns,
+  Eye,
+  File,
+  FileCode,
+  FilePlus,
+  Folder,
+  FolderOpen,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Sparkles,
+} from "lucide-react";
+import CodeMirror from "@uiw/react-codemirror";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { json } from "@codemirror/lang-json";
+import { javascript } from "@codemirror/lang-javascript";
+
+import { bridge, type DirEntry } from "@/lib/virusai";
+import { MarkdownPreview } from "@/components/ide/markdown-preview";
+import { NOTE_TEMPLATES, type NoteTemplate } from "@/components/ide/notes-templates";
+
+interface NodeState {
+  entries: DirEntry[] | null;
+  open: boolean;
+  loading: boolean;
+}
+
+type EditorMode = "edit" | "preview" | "split";
+
+function languageFor(name: string) {
+  if (name.endsWith(".md") || name.endsWith(".markdown")) return [markdown({ base: markdownLanguage })];
+  if (name.endsWith(".json")) return [json()];
+  if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(name))
+    return [javascript({ jsx: true, typescript: name.endsWith("x") || name.endsWith(".ts") })];
+  return [];
+}
+
+export function FilesPane({
+  onRunInTerminal,
+  onActiveFileChange,
+}: {
+  onRunInTerminal?: (cmd: string) => void;
+  onActiveFileChange?: (path: string, content: string) => void;
+}) {
+  const api = bridge();
+  const [root, setRoot] = React.useState("");
+  const [nodes, setNodes] = React.useState<Record<string, NodeState>>({});
+  const [selected, setSelected] = React.useState<string>("");
+  const [content, setContent] = React.useState<string>("");
+  const [original, setOriginal] = React.useState<string>("");
+  const [mode, setMode] = React.useState<EditorMode>("edit");
+  const [error, setError] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const [showTemplates, setShowTemplates] = React.useState(false);
+  const editorContainerRef = React.useRef<HTMLDivElement>(null);
+
+  const loadDir = React.useCallback(
+    async (path: string) => {
+      if (!api) return;
+      setNodes((prev) => ({
+        ...prev,
+        [path]: { ...(prev[path] ?? { open: true, entries: null }), loading: true },
+      }));
+      try {
+        const entries = await api.fs.list(path, false);
+        setNodes((prev) => ({ ...prev, [path]: { entries, open: true, loading: false } }));
+      } catch (err) {
+        setError(String(err));
+        setNodes((prev) => ({ ...prev, [path]: { entries: [], open: true, loading: false } }));
+      }
+    },
+    [api],
+  );
+
+  React.useEffect(() => {
+    if (!api) return;
+    void api.fs.root().then((value) => {
+      setRoot(value);
+      void loadDir("");
+    });
+  }, [api, loadDir]);
+
+  const openFile = async (path: string) => {
+    if (!api) return;
+    try {
+      const text = await api.fs.read(path);
+      setSelected(path);
+      setContent(text);
+      setOriginal(text);
+      setError("");
+      onActiveFileChange?.(path, text);
+      if (path.endsWith(".md")) {
+        // If it's a markdown note, start in split mode for best workflow
+        setMode("split");
+      } else {
+        setMode("edit");
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleContentChange = (val: string) => {
+    setContent(val);
+    if (selected) {
+      onActiveFileChange?.(selected, val);
+    }
+  };
+
+  const save = async () => {
+    if (!api || !selected) return;
+    setSaving(true);
+    try {
+      await api.fs.write(selected, content);
+      setOriginal(content);
+      setError("");
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createNoteFromTemplate = async (template: NoteTemplate) => {
+    if (!api) return;
+    setShowTemplates(false);
+    try {
+      let targetPath = template.filename;
+      // If file already exists, create with timestamp
+      const stamp = Date.now().toString().slice(-4);
+      targetPath = targetPath.replace(/\.md$/, `-${stamp}.md`);
+
+      await api.fs.write(targetPath, template.content);
+      void loadDir("");
+      void loadDir("notes");
+      void openFile(targetPath);
+    } catch (err) {
+      setError(`Failed to create template: ${String(err)}`);
+    }
+  };
+
+  // Keyboard shortcut Ctrl+S
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Image Paste Handler (Ctrl+V)
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    if (!api || !selected) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (!file) continue;
+
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const base64 = (reader.result as string).split(",")[1];
+          if (!base64) return;
+
+          const stamp = Date.now();
+          const imgRelPath = `notes/img/shot-${stamp}.png`;
+          try {
+            // Write base64 image via fs bridge
+            await api.fs.write(imgRelPath, Buffer.from(base64, "base64").toString("binary"));
+            // Insert markdown link
+            const mdTag = `\n![Screenshot](./${imgRelPath})\n`;
+            setContent((prev) => prev + mdTag);
+            void loadDir("notes");
+            void loadDir("notes/img");
+          } catch (err) {
+            setError(`Image paste failed: ${String(err)}`);
+          }
+        };
+        reader.readAsDataURL(file);
+        break;
+      }
+    }
+  };
+
+  // Test / Run file in terminal
+  const handleRun = () => {
+    if (!selected) return;
+    let cmd = "";
+    if (selected.endsWith(".ps1")) {
+      cmd = `powershell -ExecutionPolicy Bypass -File .\\${selected.replace(/\//g, "\\")}`;
+    } else if (selected.endsWith(".sh")) {
+      cmd = `bash ./${selected}`;
+    } else if (selected.endsWith(".py")) {
+      cmd = `python ./${selected}`;
+    } else if (selected.endsWith(".js") || selected.endsWith(".mjs")) {
+      cmd = `node ./${selected}`;
+    } else {
+      cmd = `cat ./${selected}`;
+    }
+
+    if (onRunInTerminal) {
+      onRunInTerminal(cmd);
+    } else {
+      // Fallback: copy command to clipboard
+      navigator.clipboard.writeText(cmd);
+      setError(`Copied run command to clipboard: ${cmd}`);
+      setTimeout(() => setError(""), 3000);
+    }
+  };
+
+  if (!api) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-center text-xs text-[#8A8D93]">
+        The Files pane needs the desktop app. In browser mode use your local editor.
+      </div>
+    );
+  }
+
+  const dirty = content !== original;
+  const isMarkdown = selected.endsWith(".md") || selected.endsWith(".markdown");
+
+  const renderTree = (path: string, depth: number): React.ReactNode => {
+    const node = nodes[path];
+    if (!node?.entries) {
+      return node?.loading ? (
+        <div className="px-3 py-1 text-[11px] text-[#8A8D93]" style={{ paddingLeft: 12 + depth * 12 }}>
+          loading…
+        </div>
+      ) : null;
+    }
+    return node.entries.map((entry) => (
+      <div key={entry.path}>
+        <button
+          type="button"
+          onClick={() => {
+            if (entry.dir) {
+              setNodes((prev) => ({
+                ...prev,
+                [entry.path]: {
+                  entries: prev[entry.path]?.entries ?? null,
+                  open: !(prev[entry.path]?.open ?? false),
+                  loading: false,
+                },
+              }));
+              if (!nodes[entry.path]?.entries) void loadDir(entry.path);
+            } else {
+              void openFile(entry.path);
+            }
+          }}
+          className={`flex w-full items-center gap-1.5 px-2 py-[3px] text-left text-[12px] font-mono transition-colors ${
+            selected === entry.path
+              ? "border-l-2 border-[#C8102E] bg-white/[0.08] text-white font-medium"
+              : "text-[#8A8D93] hover:text-white hover:bg-white/[0.03]"
+          }`}
+          style={{ paddingLeft: 8 + depth * 12 }}
+        >
+          {entry.dir ? (
+            nodes[entry.path]?.open ? (
+              <ChevronDown className="h-3 w-3 shrink-0 text-[#8A8D93]" />
+            ) : (
+              <ChevronRight className="h-3 w-3 shrink-0 text-[#8A8D93]" />
+            )
+          ) : (
+            <span className="w-3" />
+          )}
+          {entry.dir ? (
+            nodes[entry.path]?.open ? (
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400/80" />
+            ) : (
+              <Folder className="h-3.5 w-3.5 shrink-0 text-amber-400/80" />
+            )
+          ) : (
+            <File className="h-3.5 w-3.5 shrink-0 text-[#8A8D93]" />
+          )}
+          <span className="truncate">{entry.name}</span>
+        </button>
+        {entry.dir && nodes[entry.path]?.open ? renderTree(entry.path, depth + 1) : null}
+      </div>
+    ));
+  };
+
+  return (
+    <div className="flex h-full min-h-0 bg-[#0B0B0C]">
+      {/* File Tree Explorer (Left) */}
+      <div className="flex w-[35%] min-w-[170px] max-w-[280px] flex-col border-r border-white/[0.08] bg-[#0E0F12]">
+        <div className="flex items-center justify-between gap-1 border-b border-white/[0.08] px-2 py-1">
+          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-[#8A8D93]" title={root}>
+            {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
+          </span>
+          <div className="flex items-center gap-1">
+            {/* New Note from Template */}
+            <div className="relative">
+              <button
+                type="button"
+                title="Create Note from Security Template"
+                className="flex items-center gap-1 rounded bg-[#C8102E]/10 border border-[#C8102E]/30 px-1.5 py-0.5 text-[10px] font-mono text-[#ff667a] hover:bg-[#C8102E]/25 transition-colors"
+                onClick={() => setShowTemplates((v) => !v)}
+              >
+                <Plus className="h-3 w-3" />
+                <span>Note</span>
+              </button>
+
+              {showTemplates && (
+                <div className="absolute left-0 top-full z-50 mt-1 w-56 rounded-lg border border-white/10 bg-[#141519] p-1.5 shadow-2xl backdrop-blur-md">
+                  <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-[#8A8D93]">
+                    Security Note Templates
+                  </div>
+                  {NOTE_TEMPLATES.map((tmpl) => (
+                    <button
+                      key={tmpl.id}
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-zinc-200 hover:bg-[#C8102E]/20 hover:text-white transition-colors"
+                      onClick={() => createNoteFromTemplate(tmpl)}
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#C8102E] shrink-0" />
+                      <span className="truncate">{tmpl.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              title="Refresh Directory"
+              className="rounded p-1 text-[#8A8D93] hover:bg-white/10 hover:text-white"
+              onClick={() => {
+                setNodes({});
+                void loadDir("");
+              }}
+            >
+              <RefreshCw className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-auto py-1">{renderTree("", 0)}</div>
+      </div>
+
+      {/* Editor & Preview Surface (Right) */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#0B0B0C]" ref={editorContainerRef} onPaste={handlePaste}>
+        {/* Editor Toolbar Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0E0F12] px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-mono text-[11px] text-zinc-300">
+              {selected || "Select or create a file"}
+              {dirty ? <span className="ml-1.5 text-[#C8102E] font-bold">●</span> : null}
+            </span>
+            {error && (
+              <span className="truncate text-[10px] text-red-400 font-mono" title={error}>
+                {error}
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Markdown View Modes (Only visible for .md files) */}
+            {isMarkdown && (
+              <div className="flex items-center rounded border border-white/10 bg-black/40 p-0.5">
+                <button
+                  type="button"
+                  title="Raw Editor"
+                  onClick={() => setMode("edit")}
+                  className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                    mode === "edit" ? "bg-white/15 text-white font-medium" : "text-[#8A8D93] hover:text-white"
+                  }`}
+                >
+                  <FileCode className="h-3 w-3" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  title="Markdown Review (Preview)"
+                  onClick={() => setMode("preview")}
+                  className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                    mode === "preview" ? "bg-[#C8102E]/25 text-[#ff667a] font-medium" : "text-[#8A8D93] hover:text-white"
+                  }`}
+                >
+                  <Eye className="h-3 w-3" />
+                  <span>Review</span>
+                </button>
+                <button
+                  type="button"
+                  title="Split View (Live Edit + Review)"
+                  onClick={() => setMode("split")}
+                  className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                    mode === "split" ? "bg-white/15 text-white font-medium" : "text-[#8A8D93] hover:text-white"
+                  }`}
+                >
+                  <Columns className="h-3 w-3" />
+                  <span>Split</span>
+                </button>
+              </div>
+            )}
+
+            {/* Test / Run Action */}
+            {selected && (
+              <button
+                type="button"
+                onClick={handleRun}
+                title="Execute or test in active terminal"
+                className="flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>Test / Run</span>
+              </button>
+            )}
+
+            {/* Save Button */}
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving || !selected || !dirty}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-colors ${
+                dirty
+                  ? "bg-[#C8102E] text-white hover:bg-[#a00d24] shadow-[0_0_8px_rgba(200,16,46,0.3)]"
+                  : "bg-white/5 text-[#8A8D93] opacity-60"
+              }`}
+              title="Save changes (Ctrl+S)"
+            >
+              <Save className="h-3 w-3" />
+              <span>{saving ? "Saving…" : "Save"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Content Body */}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {!selected ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-[#8A8D93]">
+              <div className="rounded-full border border-white/10 bg-white/[0.03] p-4">
+                <FileCode className="h-8 w-8 text-[#8A8D93]/60" />
+              </div>
+              <p className="max-w-xs text-xs">
+                Select a file from the tree to edit or click <strong className="text-white">+ Note</strong> to start an
+                exploit PoC or target recon note.
+              </p>
+            </div>
+          ) : mode === "preview" && isMarkdown ? (
+            <div className="h-full overflow-y-auto p-4 bg-[#0B0B0C]">
+              <MarkdownPreview content={content} currentFilePath={selected} />
+            </div>
+          ) : mode === "split" && isMarkdown ? (
+            <div className="flex h-full w-full">
+              {/* Left: CodeMirror */}
+              <div className="h-full w-1/2 border-r border-white/10 overflow-auto">
+                <CodeMirror
+                  value={content}
+                  height="100%"
+                  theme="dark"
+                  extensions={languageFor(selected)}
+                  onChange={handleContentChange}
+                  className="h-full text-xs font-mono"
+                />
+              </div>
+              {/* Right: Rendered Markdown */}
+              <div className="h-full w-1/2 overflow-y-auto p-4 bg-[#07080A]">
+                <MarkdownPreview content={content} currentFilePath={selected} />
+              </div>
+            </div>
+          ) : (
+            <div className="h-full overflow-auto">
+              <CodeMirror
+                value={content}
+                height="100%"
+                theme="dark"
+                extensions={languageFor(selected)}
+                onChange={handleContentChange}
+                className="h-full text-xs font-mono"
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

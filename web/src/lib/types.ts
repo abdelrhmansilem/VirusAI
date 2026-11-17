@@ -1681,3 +1681,38 @@ export interface InterceptExecution {
   seq: number;
   items: Activity[];
 }
+
+// ---- Phase 004: Projects, Sessions, and Durable Memory ----
+export interface Project {
+  id: number;
+  name: string;
+  description: string;
+  workspace_root: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  session_count?: number;
+  fact_count?: number;
+}
+
+export interface ProjectSession {
+  id: number;
+  project_id: number;
+  title: string;
+  started_at: string;
+  closed_at?: string | null;
+  summary: string;
+  scope_snapshot: Record<string, unknown>;
+}
+
+export interface MemoryFact {
+  id: number;
+  project_id?: number | null;
+  layer: "identity" | "engagement" | "lesson";
+  state: "hypothesis" | "confirmed";
+  text: string;
+  source_kind: string;
+  source_id?: number | null;
+  created_at: string;
+  last_used_at?: string | null;
+}

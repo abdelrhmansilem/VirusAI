@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   Sparkles,
   Target,
+  SquareTerminal,
   Terminal,
   Wrench,
 } from "lucide-react";
@@ -66,6 +67,7 @@ export const sidebarItems: NavGroup[] = [
     id: 1,
     label: "Functions",
     items: [
+      { id: "ide", title: "IDE", url: "/ide", icon: SquareTerminal },
       { id: "dashboard", title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
       { id: "chat", title: "Chat", url: "/chat", icon: MessageSquare },
       { id: "tasks", title: "Tasks", url: "/function/tasks", icon: Target },

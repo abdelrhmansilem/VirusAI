@@ -3,11 +3,11 @@ import packageJson from "../../package.json";
 const currentYear = new Date().getFullYear();
 
 export const APP_CONFIG = {
-  name: "ARTEX",
+  name: "VirusAI",
   version: packageJson.version,
-  copyright: `© ${currentYear}, ARTEX.`,
+  copyright: `© ${currentYear}, VirusAI.`,
   meta: {
-    title: "ARTEX — Autonomous Penetration Testing Console",
-    description: "Console for the LLM-driven autonomous penetration testing system",
+    title: "VirusAI — Offensive Security Workspace",
+    description: "Desktop workspace for autonomous and manual offensive security work",
   },
 };
