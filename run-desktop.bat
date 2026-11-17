@@ -1,18 +1,46 @@
 @echo off
 title VirusAI Desktop
-cd /d "D:\Security\VirusHunt\VirusAI\desktop"
+setlocal
+cd /d "%~dp0desktop"
+
+rem The engine brings its own PostgreSQL cluster (pgkit, port 8792) and serves
+rem the UI from its embedded bundle. Nothing here sets VIRUSAI_PG_DSN: doing so
+rem forces an external server and defeats the zero-config start.
+rem Pass --dev-ui when a Next dev server is actually running on :3000.
 
 set NODE_OPTIONS=--max-old-space-size=1024
-set VIRUSAI_DEV_UI=http://127.0.0.1:3000
-set VIRUSAI_BACKEND=D:\Security\VirusHunt\VirusAI\virusai.exe
-set ARTEX_PG_DSN=postgres://artex:cNeZoDOfYMl3TpUWwSunrkFP80j7Ey69@127.0.0.1:5433/virusai?sslmode=disable
+set VIRUSAI_BACKEND=%~dp0virusai.exe
+
+if /i "%~1"=="--dev-ui" (
+    set VIRUSAI_DEV_UI=http://127.0.0.1:3000
+    echo [dev] window will load the Next dev server on :3000
+)
+
+if not exist "%VIRUSAI_BACKEND%" (
+    echo Engine not found: %VIRUSAI_BACKEND%
+    echo Build it first:  go build -tags embedui -o virusai.exe .\cmd\virusai
+    pause
+    exit /b 1
+)
+
+echo [build] compiling the desktop shell...
+call ".\node_modules\.bin\tsc.cmd" -p tsconfig.json
+if errorlevel 1 goto :buildfail
 
 echo ==========================================
 echo       Starting VirusAI Desktop App...
 echo ==========================================
-call .\node_modules\.bin\electron.cmd . --dev --js-flags="--max-old-space-size=512"
-if %errorlevel% neq 0 (
+call ".\node_modules\.bin\electron.cmd" . --dev --js-flags="--max-old-space-size=512"
+if errorlevel 1 (
     echo.
     echo Electron exited with code %errorlevel%
     pause
 )
+endlocal
+exit /b 0
+
+:buildfail
+echo.
+echo TypeScript build failed - the window would run stale code, so it was not started.
+pause
+exit /b 1

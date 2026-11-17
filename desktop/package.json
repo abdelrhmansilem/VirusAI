@@ -30,7 +30,8 @@
     ],
     "extraResources": [
       { "from": "../virusai.exe", "to": "backend/virusai.exe" },
-      { "from": "../pgsql", "to": "backend/pgsql", "filter": ["**/*"] }
+      { "from": "../pgsql", "to": "backend/pgsql", "filter": ["**/*"] },
+      { "from": "../skills", "to": "backend/skills", "filter": ["**/*"] }
     ],
     "win": {
       "target": ["portable", "nsis"]
