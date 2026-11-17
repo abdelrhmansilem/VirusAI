@@ -428,10 +428,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		return
 	}
 	// Transitional: the Next bundle this engine still embeds was built when the
-	// project was called ARTEX and posts username "ARTEX". Accept it until the
-	// Vite rebuild ships, then delete this alias (same reason as the cookie alias
-	// in extractToken).
-	validUser := req.Username == "VirusAI" || req.Username == "ARTEX"
+	// project was called ARTEX and posts username "ARTEX". The rebuilt UI posts
+	// lowercase "virusai". All three spellings are accepted until the Vite rebuild ships,
+	// then delete this alias (same reason as the cookie alias in extractToken).
+	validUser := strings.EqualFold(req.Username, "VirusAI") || strings.EqualFold(req.Username, "ARTEX")
 	if !validUser {
 		writeErr(w, 401, "Incorrect username or password")
 		return

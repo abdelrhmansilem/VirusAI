@@ -167,6 +167,10 @@ type Traffic struct {
 	wmu   sync.Mutex // serializes record() vs DeleteHost (incl. blob GC)
 	seq   atomic.Int64
 	proxy *mproxy.Proxy
+	// scopeGate is the fail-closed addon that refuses proxied requests outside the
+	// active task's declared scope. Kept on Traffic so the server can inject its
+	// loader/exemptions after Open and before Start.
+	scopeGate *scopeGate
 	// fts reports whether the full-text index is available. False on a driver
 	// build without FTS5: recording and metadata search still work, body search
 	// degrades to unsupported rather than erroring.
@@ -252,9 +256,34 @@ func Open(dir, addr string) (*Traffic, error) {
 		_, tunnel := t.pass.Load(hostOnly(req.Host))
 		return !tunnel
 	})
+	// sink stays at Addons[0]: pace_test (and any operator tooling) type-asserts
+	// that index to *sink. The scope gate is appended after it; the sink's
+	// Requestheaders is a no-op, so an out-of-scope request is still short-circuited
+	// with a 403 before the upstream dial and before the sink's Response hook.
+	// Until the server injects a loader the gate denies all traffic — the intended
+	// fail-closed startup state.
 	p.AddAddon(&sink{t: t})
+	gate := &scopeGate{}
+	p.AddAddon(gate)
+	t.scopeGate = gate
 	t.proxy = p
 	return t, nil
+}
+
+// SetScopeLoader injects the loader the gate consults for every request. Passed
+// a plain func literal by the server; must be set before Start (it is).
+func (t *Traffic) SetScopeLoader(l ScopeLoader) {
+	if t.scopeGate != nil {
+		t.scopeGate.SetLoader(l)
+	}
+}
+
+// SetScopeExempt sets the exact host:port endpoints that bypass scope (the
+// engine's own loopback address and configured LLM hosts). Nil clears them.
+func (t *Traffic) SetScopeExempt(e ScopeExempt) {
+	if t.scopeGate != nil {
+		t.scopeGate.SetExempt(e)
+	}
 }
 
 // initIndex applies the schema on a single pinned connection. Pinning is what

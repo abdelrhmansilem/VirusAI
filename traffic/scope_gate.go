@@ -1,0 +1,127 @@
+package traffic
+
+import (
+	"log"
+	"net"
+	"net/http"
+	"strings"
+
+	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
+)
+
+// ScopeLoader answers whether a host may be proxied for the current task.
+// allowed=false with a non-empty reason is an explicit refusal (no active task,
+// empty scope, host out of scope); err != nil means the check itself failed.
+// Both are fail closed — the gate denies either way. reason and err must be
+// short and must never contain request URLs, query strings or credentials.
+type ScopeLoader func(host string) (allowed bool, reason string, err error)
+
+// ScopeExempt reports whether an exact host:port authority is an engine-owned
+// endpoint (the proxy's own loopback address) or a configured LLM host. It must
+// match exactly — never by suffix, wildcard or subnet — so it cannot open a hole
+// in the scope boundary. Nil means no exemptions.
+type ScopeExempt func(authority string) bool
+
+// scopeGate is a go-mitmproxy addon that short-circuits any request the current
+// task's declared scope does not admit. It runs in Requestheaders, before the
+// request body is read and before the upstream is dialed, so an out-of-scope
+// request never reaches its target (attacker.go replies directly on a non-nil
+// f.Response and returns).
+//
+// There is deliberately no shared state with the AI-side target gate: this is a
+// proxy-level boundary with its own injected loader. The loader and exemption
+// closure are set by the server after Open but before Start, so once the proxy is
+// listening every request is decided by the loader — which denies when there is
+// no active task, an empty scope, or a load error. With no loader the gate is
+// inert (only reachable from recorder unit tests that never start the app).
+type scopeGate struct {
+	mproxy.BaseAddon
+	loader ScopeLoader
+	exempt ScopeExempt
+}
+
+func (g *scopeGate) SetLoader(l ScopeLoader) { g.loader = l }
+func (g *scopeGate) SetExempt(e ScopeExempt) { g.exempt = e }
+
+// ClientConnected forces lazy upstream dialing. With the library default
+// (UpstreamCert=true) go-mitmproxy opens a TLS connection to the target to fetch
+// its certificate before Requestheaders runs — that would contact an out-of-scope
+// host even though the request is about to be denied. Lazy dialing defers the
+// upstream connection until after the scope decision (see entry.go:
+// httpsDialLazyAttack). This is the pattern the library documents for addons that
+// generate a response directly instead of forwarding (examples/close-conn).
+func (g *scopeGate) ClientConnected(c *mproxy.ClientConn) {
+	c.UpstreamCert = false
+}
+
+// Requestheaders is the enforcement point. On a denial it installs a 403
+// response, which makes go-mitmproxy reply to the client immediately and skip the
+// upstream dial and the recording sink's Response hook.
+func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
+	host, authority, ok := flowAuthority(f)
+	if !ok {
+		g.deny(f, "missing request host")
+		log.Printf("[scope] denied <unknown>: missing request host")
+		return
+	}
+	if g.exempt != nil && g.exempt(authority) {
+		return
+	}
+	if g.loader == nil {
+		// Gate not configured yet. The server always injects the loader before
+		// Start(), so no proxied request in the running app reaches this branch;
+		// it exists only so recorder unit tests that call Open() directly (with no
+		// server/manager) still exercise the recording path unbothered.
+		return
+	}
+	allowed, reason, err := g.loader(host)
+	if err != nil {
+		g.deny(f, "scope check failed")
+		log.Printf("[scope] denied %s: scope check failed: %v", host, err)
+		return
+	}
+	if !allowed {
+		if reason == "" {
+			reason = "host not in task scope"
+		}
+		g.deny(f, reason)
+		log.Printf("[scope] denied %s: %s", host, reason)
+		return
+	}
+}
+
+// deny installs a short, reason-bearing 403. Only the reason and (in the log
+// line, emitted by Requestheaders) the bare host are used — never the full URL,
+// headers or body, which may carry tokens or credentials.
+func (g *scopeGate) deny(f *mproxy.Flow, reason string) {
+	h := make(http.Header)
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	f.Response = &mproxy.Response{
+		StatusCode: http.StatusForbidden,
+		Header:     h,
+		Body:       []byte("Blocked by VirusAI scope gate: " + reason + "\n"),
+	}
+}
+
+// flowAuthority returns the lowercase bare host and its exact host:port
+// authority. A missing port is resolved from the scheme so an exemption always
+// compares complete host:port pairs (https/wss → 443, everything else → 80).
+func flowAuthority(f *mproxy.Flow) (host, authority string, ok bool) {
+	if f == nil || f.Request == nil || f.Request.URL == nil {
+		return "", "", false
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(f.Request.URL.Hostname()), "."))
+	if host == "" {
+		return "", "", false
+	}
+	port := f.Request.URL.Port()
+	if port == "" {
+		switch strings.ToLower(f.Request.URL.Scheme) {
+		case "https", "wss":
+			port = "443"
+		default:
+			port = "80"
+		}
+	}
+	return host, net.JoinHostPort(host, port), true
+}

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -372,6 +374,53 @@ func (m *Manager) SetWorkers(n int) error {
 // Enrich returns the asset auto-completion engine (may be nil if init failed).
 func (m *Manager) Enrich() *enrich.Engine { return m.enrich }
 
+// proxyAuthority normalizes a proxy/engine loopback bind address to an exact
+// host:port authority matching what the scope gate computes from a request URL.
+// A bare ":port" bind means all interfaces but is reached over loopback (the
+// same mapping ProxyAddr uses). "" for an unparseable address.
+func proxyAuthority(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
+		return ""
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	return net.JoinHostPort(strings.ToLower(host), port)
+}
+
+// hostPortFromURL extracts the exact host:port authority of a configured LLM
+// base URL (missing port resolved from scheme). "" when raw is empty/invalid, so
+// a provider left on its library default contributes no exemption.
+func hostPortFromURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "https":
+			port = "443"
+		default:
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(host, port)
+}
+
 // NewManager connects to PostgreSQL and, if proxyAddr is non-empty, starts the
 // traffic-recording proxy. PostgreSQL is required (it is the single data source).
 func NewManager(dir, proxyAddr string) (*Manager, error) {
@@ -442,6 +491,54 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		}
 		if tr != nil {
 			m.traffic = tr
+			// Fail-closed proxy scope gate. The loader resolves the active task and
+			// its declared scope on every request; with no task, a bad id, no asset
+			// store, an empty scope or a load error it denies. The gate is installed
+			// with no loader at Open, so traffic between Open and here is already
+			// refused.
+			tr.SetScopeLoader(func(host string) (bool, string, error) {
+				task := m.ActiveTask()
+				if task == nil {
+					return false, "no active task", nil
+				}
+				taskID, err := strconv.ParseInt(task.ID, 10, 64)
+				if err != nil || taskID <= 0 {
+					return false, "invalid active task", nil
+				}
+				as := m.Assets()
+				if as == nil {
+					return false, "asset store unavailable", nil
+				}
+				allowed, err := as.ScopeAllowsHost(taskID, host)
+				if err != nil {
+					return false, "", err
+				}
+				if !allowed {
+					return false, "host not in task scope", nil
+				}
+				return true, "", nil
+			})
+			// Narrow exemptions only: the proxy's own loopback endpoint and the
+			// configured LLM hosts, each an exact host:port. Nothing is matched by
+			// suffix or wildcard. Snapshotted at wiring time; profiles added or
+			// changed later need a restart to update the exemption set.
+			exempt := map[string]struct{}{}
+			if auth := proxyAuthority(proxyAddr); auth != "" {
+				exempt[auth] = struct{}{}
+			}
+			if profiles, err := m.pg.ListProfiles(); err == nil {
+				for _, p := range profiles {
+					if auth := hostPortFromURL(p.BaseURL); auth != "" {
+						exempt[auth] = struct{}{}
+					}
+				}
+			}
+			if len(exempt) > 0 {
+				tr.SetScopeExempt(func(authority string) bool {
+					_, ok := exempt[strings.ToLower(authority)]
+					return ok
+				})
+			}
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {

@@ -9,14 +9,16 @@ import (
 	"strings"
 )
 
-// TaskScope is one row of a task's test scope — coverage scope, not enforced: it is
-// the coverage denominator and the filter for asset queries, and nothing blocks a
-// tool call outside it. Rows come from insertAssets / intent asset_ids (source='auto',
-// conservative, one per explicitly-inserted asset), from the add_task_scope tool
-// (source='agent': the goal targets the decomposer registers, or planner widening),
-// or from the operator (source='manual'). An auto row counts toward coverage only
-// under a declared domain or IP root (a non-auto root_domain/subdomain/ip/cidr row),
-// see declaredScopeFilter.
+// TaskScope is one row of a task's test scope. It is the coverage denominator and
+// the filter for asset queries AND — since the fail-closed proxy scope gate — the
+// boundary for what the embedded recording proxy will carry to a host. Rows come
+// from insertAssets / intent asset_ids (source='auto', conservative, one per
+// explicitly-inserted asset), from the add_task_scope tool (source='agent': the
+// goal targets the decomposer registers, or planner widening), or from the
+// operator (source='manual'). An auto row counts toward coverage only under a
+// declared domain or IP root (a non-auto root_domain/subdomain/ip/cidr row), see
+// declaredScopeFilter. Only host-bearing rows (root_domain/subdomain/ip/cidr)
+// admit a host at the proxy gate; company/icp/keyword rows never do.
 type TaskScope struct {
 	ID        int64  `json:"id"`
 	TaskID    int64  `json:"task_id"`
@@ -264,6 +266,68 @@ WHERE ts.task_id=$1 ORDER BY ts.id`, taskID)
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// ScopeRowsAllowHost reports whether host is admitted by any host-bearing row in
+// rows. Only root_domain/subdomain/ip/cidr can allow a host: company/icp/keyword
+// rows are asset selectors, not host rules, and are deliberately ignored so they
+// cannot accidentally widen the proxy boundary. Fail closed — an empty scope, or
+// one made only of non-host rows, admits nothing.
+//
+// host may be a bare host or host:port (stripHostPort); domain suffix matches are
+// boundary-checked, so a declared example.com admits app.example.com but never
+// evil-example.com or app.example.com.evil.test.
+func ScopeRowsAllowHost(rows []TaskScope, host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(stripHostPort(strings.TrimSpace(host)), "."))
+	if host == "" {
+		return false
+	}
+	ip := net.ParseIP(host) // shared by the ip/cidr branches; nil for a DNS name
+	for _, row := range rows {
+		switch strings.ToLower(strings.TrimSpace(row.Kind)) {
+		case "root_domain", "subdomain":
+			domain := strings.ToLower(strings.TrimSuffix(stripHostPort(strings.TrimSpace(row.Domain)), "."))
+			if domain != "" && (host == domain || strings.HasSuffix(host, "."+domain)) {
+				return true
+			}
+		case "ip", "cidr":
+			netStr := strings.TrimSpace(row.Net)
+			if netStr == "" {
+				continue
+			}
+			if _, cidr, err := net.ParseCIDR(netStr); err == nil {
+				if ip != nil && cidr.Contains(ip) {
+					return true
+				}
+				continue
+			}
+			// Defensive: stored ip/cidr rows are always CIDRs, but tolerate a bare IP.
+			if raw := net.ParseIP(netStr); raw != nil && ip != nil && raw.Equal(ip) {
+				return true
+			}
+		}
+		// company / icp / keyword: not host rules — never allow a host.
+	}
+	return false
+}
+
+// ScopeAllowsHost is the fail-closed host check used by the proxy scope gate. It
+// loads the task's declared scope (including direct source tasks) and reports
+// whether host is admitted by a host-bearing row. A load error is returned to the
+// caller, which must deny; zero rows admit nothing (the operator must declare
+// scope before browsing is allowed).
+func (s *AssetStore) ScopeAllowsHost(taskID int64, host string) (bool, error) {
+	if taskID <= 0 {
+		return false, nil
+	}
+	rows, err := s.ListTaskScopeWithSources(taskID)
+	if err != nil {
+		return false, err
+	}
+	if len(rows) == 0 {
+		return false, nil
+	}
+	return ScopeRowsAllowHost(rows, host), nil
 }
 
 // CoverageAsset is one in-scope asset (used for the untested backlog sample).
