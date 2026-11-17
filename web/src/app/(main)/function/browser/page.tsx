@@ -37,7 +37,7 @@ export default function BrowserPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-var(--dashboard-header-height))] w-full flex-col bg-background text-foreground">
+    <div data-content-padding="false" className="flex h-full w-full flex-col bg-background text-foreground">
       {/* Top Browser Tabs Header */}
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-card/60 backdrop-blur-xs px-3">
         <div className="flex items-center gap-2">

@@ -67,6 +67,7 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
   return (
     <SidebarProvider
       defaultOpen={defaultOpen}
+      className="h-svh max-h-svh overflow-hidden"
       style={
         {
           "--sidebar-width": "calc(var(--spacing) * 68)",
@@ -81,7 +82,8 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
           "[html[data-content-layout=centered]_&>*]:max-w-screen-2xl",
           "peer-data-[variant=inset]:border",
           "[--dashboard-header-height:--spacing(12)]",
-          "min-w-0 overflow-x-hidden transition-[margin] duration-300",
+          "h-svh max-h-svh overflow-hidden flex flex-col min-w-0 transition-[margin] duration-300",
+          "md:peer-data-[variant=inset]:h-[calc(100svh-1rem)] md:peer-data-[variant=inset]:max-h-[calc(100svh-1rem)]",
           isAgentOpen && (isAgentExpanded ? "mr-0 md:mr-[75vw] lg:mr-[60vw]" : "mr-0 sm:mr-[480px] md:mr-[540px]"),
         )}
       >

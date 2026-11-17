@@ -13,7 +13,7 @@ export default function ProxyPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-var(--dashboard-header-height))] w-full flex-col bg-background text-foreground">
+    <div data-content-padding="false" className="flex h-full w-full flex-col bg-background text-foreground">
       <ProxyWorkbench onSendToAgent={handleSendToAgent} />
     </div>
   );

@@ -30,7 +30,10 @@ function isFullBleed(pathname: string) {
   // Static export enables trailingSlash, so the list page's own pathname is "/function/tasks/",
   // strip the trailing slash before the prefix test, or the list page would be mistaken for a detail page and lose the global header.
   const normalized = p.replace(/\/+$/, "");
-  return normalized.startsWith("/function/tasks/");
+  return (
+    normalized.startsWith("/function/tasks/") ||
+    normalized.startsWith("/function/findings/detail")
+  );
 }
 
 const RELEASES_URL = "https://github.com/virusboda/virusai/releases";
@@ -75,15 +78,17 @@ export function MainContent({ children }: { children: ReactNode }) {
 
   if (isFullBleed(pathname)) {
     return (
-      <>
+      <div className="flex h-full w-full flex-col overflow-hidden">
         {updateBanner}
-        {children}
-      </>
+        <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+          {children}
+        </div>
+      </div>
     );
   }
 
   return (
-    <>
+    <div className="flex h-full w-full flex-col overflow-hidden">
       {updateBanner}
       <header
         className={cn(
@@ -109,9 +114,9 @@ export function MainContent({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-4 has-data-[content-padding=false]:p-0 md:p-6 md:has-data-[content-padding=false]:p-0">
         {children}
       </div>
-    </>
+    </div>
   );
 }
