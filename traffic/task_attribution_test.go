@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/virusboda/virusai/egress"
@@ -127,4 +128,91 @@ func TestSinkToScopeGateTaskAttribution(t *testing.T) {
 		t.Fatalf("un-attributed request produced hint %q, want empty", seenHint)
 	}
 	assertDenied(t, fe, "host not in task scope")
+}
+
+// TestForgedTaskHeaderCannotInjectAttribution is the negative trust test the
+// FR-A proof lacked. A non-cooperative client (or a task's Bash tool overriding
+// the proxy URL) sends a forged task-header naming a VALID task but NO pace
+// marker. The sink must delete the client value before it can reach the gate;
+// with no marker it sets none, so the gate sees an empty hint and the
+// fail-closed loader denies "no task attribution". The loader would ALLOW the
+// forged value if it leaked through, so this test fails without the sink delete.
+func TestForgedTaskHeaderCannotInjectAttribution(t *testing.T) {
+	for _, header := range []string{"X-VirusAI-Task", "X-Task-ID"} {
+		t.Run(header, func(t *testing.T) {
+			s := &sink{}
+			var seenHint string
+			g := &scopeGate{}
+			g.SetLoaderWithTask(func(host, hint string) (bool, string, error) {
+				seenHint = hint
+				if hint == "" {
+					return false, "no task attribution", nil
+				}
+				// If the forged header leaked through, it would be admitted
+				// against task-A's scope (a.example) — proving the trust break.
+				if hint == "task-A" && host == "a.example" {
+					return true, "", nil
+				}
+				return false, "host not in task scope", nil
+			})
+
+			conn := &mproxy.ClientConn{}
+			conn.Id[0] = 9
+			f := attributionFlow(http.MethodGet, "http://a.example/", "", conn)
+			f.Request.Header.Set(header, "task-A") // forged, no pace marker
+
+			s.Requestheaders(f)
+			if got := f.Request.Header.Get("X-VirusAI-Task"); got != "" {
+				t.Fatalf("sink let forged task header survive as X-VirusAI-Task: %q", got)
+			}
+			if got := f.Request.Header.Get("X-Task-ID"); got != "" {
+				t.Fatalf("sink let forged task header survive as X-Task-ID: %q", got)
+			}
+			g.Requestheaders(f)
+			if seenHint != "" {
+				t.Fatalf("gate saw hint %q from forged %s, want empty", seenHint, header)
+			}
+			assertDenied(t, f, "no task attribution")
+		})
+	}
+}
+
+// TestScopeGateExemptPathStripsTaskHeaders is the negative leak test the FR-A
+// proof lacked. A marked request to an exempt authority (a configured LLM host)
+// gets X-VirusAI-Task from the sink. Although the gate admits it via the exempt
+// early-return, the strip must still run first so the header reaches neither
+// the exempt target nor the recording sink (traffic.go Response hook).
+func TestScopeGateExemptPathStripsTaskHeaders(t *testing.T) {
+	s := &sink{}
+	g := &scopeGate{}
+	// Deny-everything loader: only the exact exemption can admit the request.
+	g.SetLoaderWithTask(func(host, hint string) (bool, string, error) {
+		return false, "host not in task scope", nil
+	})
+	g.SetExempt(func(authority string) bool {
+		return strings.EqualFold(authority, "api.llm.test:443")
+	})
+
+	conn := &mproxy.ClientConn{}
+	conn.Id[0] = 11
+	// Marked CONNECT stamps the connection with the producing task ID.
+	cf := attributionFlow(http.MethodConnect, "//api.llm.test:443", markerAuth("task-A"), conn)
+	s.Requestheaders(cf)
+
+	// Marked request to the exempt LLM host: the sink sets the task header.
+	f := attributionFlow(http.MethodGet, "https://api.llm.test:443/v1/chat", "", conn)
+	s.Requestheaders(f)
+	if got := f.Request.Header.Get("X-VirusAI-Task"); got != "task-A" {
+		t.Fatalf("sink set X-VirusAI-Task = %q, want task-A", got)
+	}
+
+	g.Requestheaders(f)
+	assertPassed(t, f) // exempt target is admitted
+	// But the task headers must be absent from the forwarded request.
+	if got := f.Request.Header.Get("X-VirusAI-Task"); got != "" {
+		t.Fatalf("X-VirusAI-Task reached the exempt target: %q", got)
+	}
+	if got := f.Request.Header.Get("X-Task-ID"); got != "" {
+		t.Fatalf("X-Task-ID reached the exempt target: %q", got)
+	}
 }

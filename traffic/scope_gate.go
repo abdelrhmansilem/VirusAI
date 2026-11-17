@@ -64,6 +64,21 @@ func (g *scopeGate) ClientConnected(c *mproxy.ClientConn) {
 // response, which makes go-mitmproxy reply to the client immediately and skip the
 // upstream dial and the recording sink's Response hook.
 func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
+	// Strip internal task routing headers at the very top, before ANY early
+	// return (denial, exempt, unconfigured gate). In particular the exempt path
+	// is a real target — a configured LLM host or the proxy loopback — and must
+	// never receive a sink-set task header or have it captured by the recording
+	// sink. Read the hint first: the loader still needs it to key the decision.
+	taskHint := ""
+	if f != nil && f.Request != nil && f.Request.Header != nil {
+		taskHint = f.Request.Header.Get("X-VirusAI-Task")
+		if taskHint == "" {
+			taskHint = f.Request.Header.Get("X-Task-ID")
+		}
+		f.Request.Header.Del("X-VirusAI-Task")
+		f.Request.Header.Del("X-Task-ID")
+	}
+
 	host, authority, ok := flowAuthority(f)
 	if !ok {
 		g.deny(f, "missing request host")
@@ -79,17 +94,6 @@ func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
 		// it exists only so recorder unit tests that call Open() directly (with no
 		// server/manager) still exercise the recording path unbothered.
 		return
-	}
-
-	taskHint := ""
-	if f.Request != nil && f.Request.Header != nil {
-		taskHint = f.Request.Header.Get("X-VirusAI-Task")
-		if taskHint == "" {
-			taskHint = f.Request.Header.Get("X-Task-ID")
-		}
-		// Strip internal task routing headers so they never leak upstream
-		f.Request.Header.Del("X-VirusAI-Task")
-		f.Request.Header.Del("X-Task-ID")
 	}
 
 	var allowed bool

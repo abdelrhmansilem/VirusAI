@@ -12,7 +12,7 @@ before it is built and is only closed when its gate evidence is written down.
 | 005 | `005-providers-skills` | AI providers, the important skills from `D:\skills`, MCP servers | Not started |
 | 006 | `006-distribution` | Signed installer, auto-update, first-run experience, licence compliance | Portable built + clean-install health 200 (G-ship GREEN). NOT a completed "Signed installer": code signing, auto-update and app icon are open follow-ups |
 | 007 | `007-disposable-identities` | Disposable email identities, OTP/verification-link extraction, evidence linkage — native Go, direct egress | Implemented — engine COMPLETE at `6af8c52` (REST APIs, 7 agent tools, guards; 7 slices gated PASS); UI panel integrated |
-| 008 | `008-backend-hardening` | Close the backend-review items still open at HEAD, plus retained hardening notes (no confirmed findings) | In progress — FR-C transport guard & SSRF target validation implemented |
+| 008 | `008-backend-hardening` | Close the backend-review items still open at HEAD, plus retained hardening notes (no confirmed findings) | Implemented - 4 FR closures (FR-A/B/C/D), 10/10 tasks, adversarial SURVIVED, QA ship, 0 confirmed findings |
 | 009 | `009-unified-ide-omni-ui` | Unified IDE inside persistent AppSidebar, standalone function routes (Terminal/Browser/Proxy), Project Switcher, right-side explorer, squeezable Omni Agent HUD (Ctrl+Space), and ergonomic Light/Dark themes | Implemented & verified |
 | 010 | `010-workspace-proxy-omni-polish` | Local project folder selection, review-first IDE default, sticky header, split collapse fix, background omni-context, Burp-style raw request editor, and full Light/Dark proxy theme audit | In progress |
 

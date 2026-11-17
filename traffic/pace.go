@@ -34,6 +34,13 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 	if f.Request == nil || f.ConnContext == nil || f.ConnContext.ClientConn == nil {
 		return
 	}
+	// FR-A hardening: a task header supplied by the client is never trusted.
+	// Delete any client-supplied value before reading the marker or setting our
+	// own, so the only X-VirusAI-Task that can reach the scope gate is the one
+	// derived from this connection's pace marker. X-Task-ID is an accepted alias
+	// at the gate, so it is scrubbed here too.
+	f.Request.Header.Del("X-VirusAI-Task")
+	f.Request.Header.Del("X-Task-ID")
 	id := f.ConnContext.ClientConn.Id
 	proxyAuthorization := f.Request.Header.Get("Proxy-Authorization")
 	if egress.IsPaceMarker(proxyAuthorization) {
