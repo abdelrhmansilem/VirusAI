@@ -230,13 +230,29 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 }
 
 // DeleteTaskScope removes a single scope row by id, scoped to the given task.
+// Any active target_pins associated with the deleted scope target are revoked
+// synchronously so the AI layer cannot retain access to removed hosts.
 // Returns whether a row was actually deleted.
 func (s *AssetStore) DeleteTaskScope(taskID, scopeID int64) (bool, error) {
+	var domain, val string
+	_ = s.db.QueryRow(`SELECT COALESCE(domain,''), COALESCE(value,'') FROM task_scope WHERE id=$1 AND task_id=$2`, scopeID, taskID).Scan(&domain, &val)
+
 	res, err := s.db.Exec(`DELETE FROM task_scope WHERE id=$1 AND task_id=$2`, scopeID, taskID)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		targetHost := strings.TrimSpace(domain)
+		if targetHost == "" {
+			targetHost = strings.TrimSpace(val)
+		}
+		if targetHost != "" {
+			_, _ = s.db.Exec(`UPDATE target_pins SET status='revoked', revoked_at=now(), revoked_reason='scope_deleted'
+WHERE task_id=$1 AND status='active' AND (host=$2 OR host LIKE $3)`,
+				taskID, targetHost, "%."+targetHost)
+		}
+	}
 	return n > 0, nil
 }
 
@@ -312,13 +328,21 @@ func ScopeRowsAllowHost(rows []TaskScope, host string) bool {
 }
 
 // ScopeAllowsHost is the fail-closed host check used by the proxy scope gate. It
-// loads the task's declared scope (including direct source tasks) and reports
-// whether host is admitted by a host-bearing row. A load error is returned to the
-// caller, which must deny; zero rows admit nothing (the operator must declare
-// scope before browsing is allowed).
+// first checks whether the task has its own direct declared scope rows; if so,
+// those rows are enforced directly to prevent leaking hosts from wider source tasks.
+// Only if the task has no direct declared scope rows does it fall back to
+// inherited source tasks. A load error is returned to the caller, which must deny;
+// zero rows admit nothing (fail closed).
 func (s *AssetStore) ScopeAllowsHost(taskID int64, host string) (bool, error) {
 	if taskID <= 0 {
 		return false, nil
+	}
+	directRows, err := s.ListTaskScope(taskID)
+	if err != nil {
+		return false, err
+	}
+	if len(directRows) > 0 {
+		return ScopeRowsAllowHost(directRows, host), nil
 	}
 	rows, err := s.ListTaskScopeWithSources(taskID)
 	if err != nil {

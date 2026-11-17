@@ -35,6 +35,7 @@ import { FindingsHub } from "@/components/ide/findings-hub";
 import { TerminalView } from "@/components/ide/terminal-pane";
 import { VirusAiLogo } from "@/components/brand/logo";
 import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
+import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { api as backendApi } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { bridge, type AppInfo } from "@/lib/virusai";
@@ -120,6 +121,19 @@ export function IdeShell() {
   const [terminalBuffer, setTerminalBuffer] = React.useState("");
   const [pendingCmd, setPendingCmd] = React.useState("");
   const [agentInjectedPrompt, setAgentInjectedPrompt] = React.useState("");
+
+  // One-way push to Omni Agent store (no subscriber loop)
+  React.useEffect(() => {
+    useOmniAgentStore.getState().setTerminalBuffer(terminalBuffer);
+  }, [terminalBuffer]);
+
+  React.useEffect(() => {
+    useOmniAgentStore.getState().setBrowserContext(activeBrowserUrl);
+  }, [activeBrowserUrl]);
+
+  React.useEffect(() => {
+    useOmniAgentStore.getState().setFileContext(activeFilePath, activeFileContent);
+  }, [activeFilePath, activeFileContent]);
 
   // Durable Project / Task Management (Phase 004)
   const [tasks, setTasks] = React.useState<Task[]>([]);
@@ -252,13 +266,13 @@ export function IdeShell() {
     }
   };
 
-  const handleRunInTerminal = (cmd: string) => {
+  const handleRunInTerminal = React.useCallback((cmd: string) => {
     setActivePlatformView("ide");
     setShowTerminal(true);
     setPendingCmd(cmd);
-  };
+  }, []);
 
-  const handleNavigateBrowser = (targetUrl: string) => {
+  const handleNavigateBrowser = React.useCallback((targetUrl: string) => {
     setActivePlatformView("ide");
     setShowBrowser(true);
     setActiveBrowserUrl(targetUrl);
@@ -272,7 +286,7 @@ export function IdeShell() {
       setBrowsers([tab]);
       setActiveBrowser(tab.id);
     }
-  };
+  }, [activeBrowser]);
 
   const handleSendToAgent = (promptText: string) => {
     setActivePlatformView("ide");

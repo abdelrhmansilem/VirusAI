@@ -278,6 +278,14 @@ func (t *Traffic) SetScopeLoader(l ScopeLoader) {
 	}
 }
 
+// SetScopeLoaderWithTask injects a task-aware loader that can discriminate
+// concurrent requests based on internal task routing headers.
+func (t *Traffic) SetScopeLoaderWithTask(l ScopeLoaderWithTask) {
+	if t.scopeGate != nil {
+		t.scopeGate.SetLoaderWithTask(l)
+	}
+}
+
 // SetScopeExempt sets the exact host:port endpoints that bypass scope (the
 // engine's own loopback address and configured LLM hosts). Nil clears them.
 func (t *Traffic) SetScopeExempt(e ScopeExempt) {

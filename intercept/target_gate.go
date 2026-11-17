@@ -60,6 +60,15 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 }
 
 func (s dbTargetStore) ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error) {
+	if scope.TaskID > 0 && s.d != nil && s.d.Assets() != nil {
+		direct, err := s.d.Assets().ListTaskScope(scope.TaskID)
+		if err == nil && len(direct) > 0 {
+			allowed, err := s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
+			if err == nil && !allowed {
+				return nil, nil
+			}
+		}
+	}
 	return s.d.ActiveTargetPins(scope, host, port)
 }
 

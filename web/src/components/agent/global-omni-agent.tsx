@@ -26,7 +26,10 @@ import { AgentPane } from "@/components/ide/agent-pane";
 import { api } from "@/lib/api";
 
 export function GlobalOmniAgent() {
-  const store = useOmniAgentStore();
+  const isOpen = useOmniAgentStore((s) => s.isOpen);
+  const setOpen = useOmniAgentStore((s) => s.setOpen);
+  const toggleOpen = useOmniAgentStore((s) => s.toggleOpen);
+
   const [stats, setStats] = React.useState<{
     activeTask?: string;
     tasksCount: number;
@@ -84,25 +87,25 @@ export function GlobalOmniAgent() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.code === "Space") {
         e.preventDefault();
-        store.toggleOpen();
+        toggleOpen();
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "A" || e.key === "a")) {
         e.preventDefault();
-        store.toggleOpen();
+        toggleOpen();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [store]);
+  }, [toggleOpen]);
 
   return (
     <>
       {/* Floating Cyber Launcher Badge (Visible when drawer is closed) */}
-      {!store.isOpen && (
+      {!isOpen && (
         <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => store.setOpen(true)}
+            onClick={() => setOpen(true)}
             className="group flex items-center gap-2.5 rounded-full border border-[#C8102E]/60 bg-[#0E0F12]/95 px-3.5 py-2 text-white shadow-2xl backdrop-blur-md transition-all hover:scale-105 hover:border-[#C8102E] hover:bg-[#181A20] hover:shadow-[0_0_20px_rgba(200,16,46,0.35)]"
             title="Open VirusAI Main Agent Copilot (Ctrl+Space)"
           >
@@ -132,7 +135,7 @@ export function GlobalOmniAgent() {
       )}
 
       {/* Global Slide-Out HUD Drawer */}
-      {store.isOpen && (
+      {isOpen && (
         <div className="fixed inset-y-0 right-0 z-50 flex shadow-2xl animate-in slide-in-from-right duration-200">
           <div
             className={`flex flex-col border-l border-white/10 bg-[#0B0B0C] text-zinc-200 backdrop-blur-xl transition-all duration-300 ${
@@ -172,7 +175,7 @@ export function GlobalOmniAgent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => store.setOpen(false)}
+                  onClick={() => setOpen(false)}
                   className="rounded p-1 text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
                   title="Close Agent Drawer (Esc or Ctrl+Space)"
                 >
@@ -210,16 +213,7 @@ export function GlobalOmniAgent() {
 
             {/* Embedded Agent Workspace */}
             <div className="min-h-0 flex-1">
-              <AgentPane
-                terminalBuffer={store.terminalBuffer}
-                activeBrowserUrl={store.activeBrowserUrl}
-                activeBrowserTitle={store.activeBrowserTitle}
-                activeFilePath={store.activeFilePath}
-                activeFileContent={store.activeFileContent}
-                injectedPrompt={store.injectedPrompt}
-                onRunTerminalCommand={store.runTerminalHandler || undefined}
-                onNavigateBrowser={store.navigateBrowserHandler || undefined}
-              />
+              <AgentPane />
             </div>
           </div>
         </div>

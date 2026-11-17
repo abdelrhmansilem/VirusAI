@@ -93,17 +93,37 @@ export const useOmniAgentStore = create<OmniAgentState>()(
           },
         }),
 
-      setTerminalBuffer: (terminalBuffer) => set({ terminalBuffer }),
+      setTerminalBuffer: (terminalBuffer) =>
+        set((state) => (state.terminalBuffer === terminalBuffer ? state : { terminalBuffer })),
+
       setBrowserContext: (activeBrowserUrl, activeBrowserTitle = "Active Browser") =>
-        set({ activeBrowserUrl, activeBrowserTitle }),
+        set((state) =>
+          state.activeBrowserUrl === activeBrowserUrl && state.activeBrowserTitle === activeBrowserTitle
+            ? state
+            : { activeBrowserUrl, activeBrowserTitle },
+        ),
+
       setFileContext: (activeFilePath, activeFileContent) =>
-        set({ activeFilePath, activeFileContent }),
-      setInjectedPrompt: (injectedPrompt) => set({ injectedPrompt }),
+        set((state) =>
+          state.activeFilePath === activeFilePath && state.activeFileContent === activeFileContent
+            ? state
+            : { activeFilePath, activeFileContent },
+        ),
+
+      setInjectedPrompt: (injectedPrompt) =>
+        set((state) => (state.injectedPrompt === injectedPrompt ? state : { injectedPrompt })),
 
       registerHandlers: ({ runTerminal, navigateBrowser }) =>
-        set({
-          runTerminalHandler: runTerminal ?? null,
-          navigateBrowserHandler: navigateBrowser ?? null,
+        set((state) => {
+          const run = runTerminal ?? null;
+          const nav = navigateBrowser ?? null;
+          if (state.runTerminalHandler === run && state.navigateBrowserHandler === nav) {
+            return state;
+          }
+          return {
+            runTerminalHandler: run,
+            navigateBrowserHandler: nav,
+          };
         }),
     }),
     {

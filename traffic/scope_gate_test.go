@@ -231,3 +231,31 @@ func TestScopeGateLazyUpstreamDial(t *testing.T) {
 		t.Fatal("gate must force UpstreamCert=false so out-of-scope hosts are never dialed for their cert")
 	}
 }
+
+func TestScopeGateWithTaskHint(t *testing.T) {
+	g := &scopeGate{}
+	g.SetLoaderWithTask(func(host, taskHint string) (bool, string, error) {
+		if taskHint == "task-2" && host == "target2.test" {
+			return true, "", nil
+		}
+		if taskHint == "task-1" && host == "target1.test" {
+			return true, "", nil
+		}
+		return false, "host not in scope for " + taskHint, nil
+	})
+
+	// Request with task-2 targeting target2.test should pass
+	f2 := gateFlow("https://target2.test/api")
+	f2.Request.Header.Set("X-VirusAI-Task", "task-2")
+	g.Requestheaders(f2)
+	assertPassed(t, f2)
+	if f2.Request.Header.Get("X-VirusAI-Task") != "" {
+		t.Fatal("X-VirusAI-Task header must be stripped to prevent leaking upstream")
+	}
+
+	// Request with task-2 targeting target1.test should be denied
+	fDeny := gateFlow("https://target1.test/api")
+	fDeny.Request.Header.Set("X-VirusAI-Task", "task-2")
+	g.Requestheaders(fDeny)
+	assertDenied(t, fDeny, "host not in scope for task-2")
+}

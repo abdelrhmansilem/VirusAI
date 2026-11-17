@@ -16,6 +16,10 @@ import (
 // short and must never contain request URLs, query strings or credentials.
 type ScopeLoader func(host string) (allowed bool, reason string, err error)
 
+// ScopeLoaderWithTask answers whether a host may be proxied for a given task hint
+// (or the active task if taskHint is empty).
+type ScopeLoaderWithTask func(host string, taskHint string) (allowed bool, reason string, err error)
+
 // ScopeExempt reports whether an exact host:port authority is an engine-owned
 // endpoint (the proxy's own loopback address) or a configured LLM host. It must
 // match exactly — never by suffix, wildcard or subnet — so it cannot open a hole
@@ -36,11 +40,13 @@ type ScopeExempt func(authority string) bool
 // inert (only reachable from recorder unit tests that never start the app).
 type scopeGate struct {
 	mproxy.BaseAddon
-	loader ScopeLoader
-	exempt ScopeExempt
+	loader         ScopeLoader
+	loaderWithTask ScopeLoaderWithTask
+	exempt         ScopeExempt
 }
 
 func (g *scopeGate) SetLoader(l ScopeLoader) { g.loader = l }
+func (g *scopeGate) SetLoaderWithTask(l ScopeLoaderWithTask) { g.loaderWithTask = l }
 func (g *scopeGate) SetExempt(e ScopeExempt) { g.exempt = e }
 
 // ClientConnected forces lazy upstream dialing. With the library default
@@ -67,14 +73,34 @@ func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
 	if g.exempt != nil && g.exempt(authority) {
 		return
 	}
-	if g.loader == nil {
+	if g.loader == nil && g.loaderWithTask == nil {
 		// Gate not configured yet. The server always injects the loader before
 		// Start(), so no proxied request in the running app reaches this branch;
 		// it exists only so recorder unit tests that call Open() directly (with no
 		// server/manager) still exercise the recording path unbothered.
 		return
 	}
-	allowed, reason, err := g.loader(host)
+
+	taskHint := ""
+	if f.Request != nil && f.Request.Header != nil {
+		taskHint = f.Request.Header.Get("X-VirusAI-Task")
+		if taskHint == "" {
+			taskHint = f.Request.Header.Get("X-Task-ID")
+		}
+		// Strip internal task routing headers so they never leak upstream
+		f.Request.Header.Del("X-VirusAI-Task")
+		f.Request.Header.Del("X-Task-ID")
+	}
+
+	var allowed bool
+	var reason string
+	var err error
+
+	if g.loaderWithTask != nil {
+		allowed, reason, err = g.loaderWithTask(host, taskHint)
+	} else {
+		allowed, reason, err = g.loader(host)
+	}
 	if err != nil {
 		g.deny(f, "scope check failed")
 		log.Printf("[scope] denied %s: scope check failed: %v", host, err)

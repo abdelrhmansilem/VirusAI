@@ -248,8 +248,16 @@ export const api = {
   login: (username: string, password: string) => post<{ token: string }>("/auth/login", { username, password }),
   initPassword: (password: string, setupToken: string) =>
     post<{ token: string }>("/auth/init", { password, setup_token: setupToken }),
-  changePassword: (oldPassword: string, newPassword: string) =>
-    post<{ ok: boolean }>("/auth/change-password", { old_password: oldPassword, new_password: newPassword }),
+  changePassword: async (oldPassword: string, newPassword: string) => {
+    const res = await post<{ ok: boolean; token?: string }>("/auth/change-password", {
+      old_password: oldPassword,
+      new_password: newPassword,
+    });
+    if (res?.token) {
+      auth.saveToken(res.token);
+    }
+    return res;
+  },
 
   // ---- tasks ----
   tasks: () =>

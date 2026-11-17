@@ -72,3 +72,47 @@ ownership map. If you need a change outside your area, write it here instead of 
   - Built `web/src/components/agent/global-omni-agent.tsx`: universal slide-out Cyber-HUD Copilot accessible anywhere in the application (IDE + all Console pages: Dashboard, Tasks, Traffic, Findings, Assets) via `Ctrl+Space` or floating cyber badge.
   - Successfully compiled `virusai.exe` (55.1 MB) with all Phase 004A Go backend files (`0005_projects_memory.sql`, `db/projects.go`, `db/memory.go`, `server/projects.go`, `server/memory.go`).
   - Next.js dev server running on port 3000 verified with HTTP 200 across `/ide` and `/dashboard`.
+
+## Update - 2026-11-17 19:18
+
+- **HOTFIX — Maximum update depth exceeded in `omni-agent-store` & `agent-pane`:**
+  - **Root Cause:** Bidirectional circular state updates between `GlobalOmniAgent` passing `store.*` props to `AgentPane`, which in turn invoked `store.setBrowserContext(...)` in a `useEffect` whose dependency was `store`. Since Zustand updates created a new store instance on every dispatch, an infinite re-render loop was triggered.
+  - **Resolution Applied:**
+    1. `web/src/stores/omni-agent-store.ts`: Added state value-equality guards to `setBrowserContext`, `setFileContext`, `setTerminalBuffer`, `setInjectedPrompt`, and `registerHandlers` to return early if incoming values match current state.
+    2. `web/src/components/ide/agent-pane.tsx`: Removed circular prop-sync `useEffect` loops, switched to `useOmniAgentStore.getState()` for reading fallback buffers, and guarded initial conversation/profile loading to mount `[]`.
+    3. `web/src/components/ide/ide-shell.tsx`: Wrapped action callbacks in `React.useCallback` and used one-way non-subscribing push to store.
+    4. `web/src/components/agent/global-omni-agent.tsx`: Deconstructed specific store selectors (`isOpen`, `setOpen`, `toggleOpen`) instead of full `store` subscription. All re-render cascades resolved.
+
+## Delegation for Chief / OpenCode — Phase 007 Implementation (2026-11-17 19:35)
+
+- **Ready for Execution**: `specs/007-disposable-identities/tasks.md` has been structured into 7 atomic, bite-sized slices tailored for high-speed / flash models.
+- **Workflow / Task Order**:
+  1. **Slice 1 (DB Layer)**: Migration `db/migrations/0006_identities.sql` + `db/identities.go` + secrets registration in `db/secrets.go`. Verify: `go test -v ./db -run TestIdentities`.
+  2. **Slice 2 (Direct Transport)**: `identities/provider.go` + `identities/client.go` with `Proxy: nil` and strict allowlist (`api.guerrillamail.com`, `api.maildrop.cc`). Verify: `go test -v ./identities -run TestDirectTransport`.
+  3. **Slice 3 (Adapters)**: `identities/guerrilla.go` + `identities/maildrop.go` + `identities/html.go`.
+  4. **Slice 4 (Extraction & Scoring)**: `identities/extract.go` with candidate scoring heuristics & link ranking. Verify: `go test -v ./identities -run TestExtraction`.
+  5. **Slice 5 (Poller)**: `identities/poller.go` with atomic delivery cursor. Verify: `go test -v ./identities -run TestPoller`.
+  6. **Slice 6 (REST API)**: `server/identities.go` + routes in `server/server.go`. Verify: `go test -v ./server -run TestIdentitiesAPI`.
+  7. **Slice 7 (Agent Tools)**: `agent/tools_identity.go` (7 Core Tools) + register in `intercept/target_extract.go` (`noTargetTools`). Verify: `go test -v ./agent -run TestIdentityTools`.
+- **UI Contract**: Gemini/UI will build the IDE panel later against the REST contract. The engine slice is 100% independent and verifiable via `go test`.
+
+## Update - 2026-11-17 20:00 (Backend & Architecture Audit Fixes Completed)
+
+- **Resolved 4 Critical Static-Analysis & Concurrency Defects:**
+  1. **`VAI-SRV-02` (JWT Invalidation on Password Change):**
+     - Updated `server/auth.go` (`rotateJWTKey()` & `authChangePassword`): rotating the signing key invalidates all previously issued JWT tokens instantly. Returned new session token so the changing client remains authenticated.
+     - Updated `server/server.go` (`health`) and `web/src/lib/api.ts` to seamlessly update client authentication token.
+  2. **`VAI-DB-01` (Scope Leakage from Inherited Source Tasks):**
+     - Updated `db/task_scope.go` (`ScopeAllowsHost`): direct declared scope rows for a task now take absolute precedence. If a task specifies a direct scope, it is enforced directly without unioning broader source tasks.
+  3. **`R4-01` (AI Target Pins & Proxy Scope Sync):**
+     - Updated `db/task_scope.go` (`DeleteTaskScope`): deleting a scope row now synchronously revokes matching active approval pins in `target_pins` with reason `scope_deleted`.
+     - Updated `intercept/target_gate.go` (`dbTargetStore.ActivePins`): checks `ScopeAllowsHost`; stale pins for hosts outside declared scope are never honored.
+  4. **`VAI-SRV-01` (Scope Gate Concurrency & Task Routing):**
+     - Updated `traffic/scope_gate.go` & `traffic/traffic.go`: added `ScopeLoaderWithTask` and header routing support for `X-VirusAI-Task` / `X-Task-ID`.
+     - Internal task headers are cleanly stripped before requests are forwarded upstream.
+     - Updated `server/manager.go`: scope loader resolves `taskHint` to task when present, falling back to `m.ActiveTask()`.
+     - Added comprehensive unit test `TestScopeGateWithTaskHint` in `traffic/scope_gate_test.go` (100% PASS).
+- **Compilation & Health Status:**
+  - `virusai.exe` compiled cleanly with `-tags embedui` (55.2 MB).
+  - Next.js dev server running on port 3000 verified with HTTP 200 OK.
+  - All test suites (`./traffic`, `./db`, `./server`, `./intercept`) passing.

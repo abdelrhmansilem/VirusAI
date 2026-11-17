@@ -194,10 +194,33 @@ func jwtSubject(tokenStr string, key []byte) string {
 	return claims.Subject
 }
 
+func (s *Server) getJWTKey() []byte {
+	s.jwtMu.RLock()
+	defer s.jwtMu.RUnlock()
+	return s.jwtKey
+}
+
+func (s *Server) rotateJWTKey() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	s.jwtMu.Lock()
+	s.jwtKey = buf
+	keyDir := s.keyDir
+	s.jwtMu.Unlock()
+
+	if keyDir != "" {
+		p := filepath.Join(keyDir, jwtKeyFilename)
+		_ = os.WriteFile(p, buf, 0o600)
+	}
+	return signJWT(buf)
+}
+
 // approver is who a human decision is recorded for: the subject of the
 // request's session token.
 func (s *Server) approver(r *http.Request) string {
-	return jwtSubject(extractToken(r), s.jwtKey)
+	return jwtSubject(extractToken(r), s.getJWTKey())
 }
 
 // extractToken reads the JWT from Authorization: Bearer header,
@@ -233,7 +256,7 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 			writeErr(w, 401, "Unauthorized")
 			return
 		}
-		if !verifyJWT(tok, s.jwtKey) {
+		if !verifyJWT(tok, s.getJWTKey()) {
 			writeErr(w, 401, "token is invalid or expired")
 			return
 		}
@@ -337,7 +360,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	s.setupMu.Lock()
 	s.setupToken = ""
 	s.setupMu.Unlock()
-	tok, err := signJWT(s.jwtKey)
+	tok, err := signJWT(s.getJWTKey())
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
 		return
@@ -353,7 +376,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	if !verifyJWT(extractToken(r), s.jwtKey) {
+	if !verifyJWT(extractToken(r), s.getJWTKey()) {
 		writeErr(w, 401, "Unauthorized")
 		return
 	}
@@ -395,7 +418,12 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	newTok, err := s.rotateJWTKey()
+	if err != nil {
+		writeErr(w, 500, "Token rotation failed: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "token": newTok})
 }
 
 // POST /api/auth/login — validates username/password and returns a JWT.
@@ -450,7 +478,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		return
 	}
 	s.loginLimit.reset(ip)
-	tok, err := signJWT(s.jwtKey)
+	tok, err := signJWT(s.getJWTKey())
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
 		return

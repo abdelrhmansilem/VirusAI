@@ -68,7 +68,8 @@ export function AgentPane({
   onNavigateBrowser,
   onSaveFinding,
 }: AgentPaneProps) {
-  const store = useOmniAgentStore();
+  const autoSync = useOmniAgentStore((s) => s.autoSync);
+  const setAutoSync = useOmniAgentStore((s) => s.setAutoSync);
 
   const [conversations, setConversations] = React.useState<Conversation[]>([]);
   const [currentId, setCurrentId] = React.useState<number | null>(null);
@@ -89,25 +90,13 @@ export function AgentPane({
 
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
-  // Sync props to store so global copilot sees them
+  // Keep action handlers registered in store without re-rendering loops
   React.useEffect(() => {
-    if (terminalBuffer) store.setTerminalBuffer(terminalBuffer);
-  }, [terminalBuffer, store]);
-
-  React.useEffect(() => {
-    if (activeBrowserUrl) store.setBrowserContext(activeBrowserUrl, activeBrowserTitle);
-  }, [activeBrowserUrl, activeBrowserTitle, store]);
-
-  React.useEffect(() => {
-    if (activeFilePath) store.setFileContext(activeFilePath, activeFileContent);
-  }, [activeFilePath, activeFileContent, store]);
-
-  React.useEffect(() => {
-    store.registerHandlers({
+    useOmniAgentStore.getState().registerHandlers({
       runTerminal: onRunTerminalCommand,
       navigateBrowser: onNavigateBrowser,
     });
-  }, [onRunTerminalCommand, onNavigateBrowser, store]);
+  }, [onRunTerminalCommand, onNavigateBrowser]);
 
   // Handle injected prompt
   React.useEffect(() => {
@@ -116,15 +105,15 @@ export function AgentPane({
     }
   }, [injectedPrompt]);
 
-  // Load conversations and profiles
+  // Load conversations and profiles on mount
   React.useEffect(() => {
     void api
       .conversations(0)
       .then((res) => {
         if (res && res.items) {
           setConversations(res.items);
-          if (res.items.length > 0 && !currentId) {
-            setCurrentId(res.items[0].id);
+          if (res.items.length > 0) {
+            setCurrentId((prev) => prev ?? res.items[0].id);
           }
         }
       })
@@ -142,11 +131,13 @@ export function AgentPane({
       .then((res) => {
         if (Array.isArray(res)) {
           setProfiles(res);
-          if (res.length > 0 && selectedProfile === null) setSelectedProfile(res[0].id);
+          if (res.length > 0) {
+            setSelectedProfile((prev) => prev ?? res[0].id);
+          }
         }
       })
       .catch(() => undefined);
-  }, [currentId, selectedProfile]);
+  }, []);
 
   // Poll messages for active conversation
   React.useEffect(() => {
@@ -205,7 +196,7 @@ export function AgentPane({
         delete next.terminal;
         return next;
       }
-      const snippet = terminalBuffer.trim() || store.terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
+      const snippet = terminalBuffer.trim() || useOmniAgentStore.getState().terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
       return {
         ...prev,
         terminal: snippet.slice(-1200),
@@ -220,8 +211,8 @@ export function AgentPane({
         delete next.browser;
         return next;
       }
-      const url = activeBrowserUrl || store.activeBrowserUrl || "https://target.example.com";
-      const title = activeBrowserTitle || store.activeBrowserTitle || "Active Browser Tab";
+      const url = activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl || "https://target.example.com";
+      const title = activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle || "Active Browser Tab";
       return {
         ...prev,
         browser: { url, title },
@@ -236,8 +227,8 @@ export function AgentPane({
         delete next.file;
         return next;
       }
-      const path = activeFilePath || store.activeFilePath || "notes/scratchpad.md";
-      const content = activeFileContent || store.activeFileContent || "# VirusAI Scratchpad\nTarget recon ready.";
+      const path = activeFilePath || useOmniAgentStore.getState().activeFilePath || "notes/scratchpad.md";
+      const content = activeFileContent || useOmniAgentStore.getState().activeFileContent || "# VirusAI Scratchpad\nTarget recon ready.";
       return {
         ...prev,
         file: { path, content: content.slice(0, 2000) },
@@ -326,17 +317,17 @@ export function AgentPane({
     const newContexts: ActiveContextMap = {};
 
     // 1. Terminal
-    const termSnippet = terminalBuffer.trim() || store.terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
+    const termSnippet = terminalBuffer.trim() || useOmniAgentStore.getState().terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
     newContexts.terminal = termSnippet.slice(-1200);
 
     // 2. Browser
-    const bUrl = activeBrowserUrl || store.activeBrowserUrl || "https://target.example.com";
-    const bTitle = activeBrowserTitle || store.activeBrowserTitle || "Active Browser Tab";
+    const bUrl = activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl || "https://target.example.com";
+    const bTitle = activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle || "Active Browser Tab";
     newContexts.browser = { url: bUrl, title: bTitle };
 
     // 3. File
-    const fPath = activeFilePath || store.activeFilePath;
-    const fContent = activeFileContent || store.activeFileContent;
+    const fPath = activeFilePath || useOmniAgentStore.getState().activeFilePath;
+    const fContent = activeFileContent || useOmniAgentStore.getState().activeFileContent;
     if (fPath && fContent) {
       newContexts.file = { path: fPath, content: fContent.slice(0, 2000) };
     }
@@ -434,12 +425,12 @@ export function AgentPane({
 
     // If autoSync is enabled, capture all automatically
     let contextsToSend = activeContexts;
-    if (store.autoSync && activeCount === 0) {
+    if (autoSync && activeCount === 0) {
       contextsToSend = {
-        terminal: (terminalBuffer || store.terminalBuffer).slice(-800),
+        terminal: (terminalBuffer || useOmniAgentStore.getState().terminalBuffer).slice(-800),
         browser: {
-          url: activeBrowserUrl || store.activeBrowserUrl,
-          title: activeBrowserTitle || store.activeBrowserTitle,
+          url: activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl,
+          title: activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle,
         },
       };
     }
@@ -447,7 +438,7 @@ export function AgentPane({
     const fullMessage = buildPromptWithContext(trimmed, contextsToSend);
 
     setInput("");
-    if (!store.autoSync) {
+    if (!autoSync) {
       setActiveContexts({});
     }
     setSending(true);
@@ -623,7 +614,7 @@ export function AgentPane({
                         type="button"
                         onClick={() => {
                           if (onRunTerminalCommand) onRunTerminalCommand(cmd);
-                          else if (store.runTerminalHandler) store.runTerminalHandler(cmd);
+                          else if (useOmniAgentStore.getState().runTerminalHandler) useOmniAgentStore.getState().runTerminalHandler(cmd);
                         }}
                         className="flex items-center gap-1.5 rounded border border-[#C8102E]/50 bg-[#C8102E]/20 px-2 py-1 font-mono text-[10px] text-white hover:bg-[#C8102E]/40 transition-colors shadow-sm"
                         title={`Run in terminal:\n${cmd}`}
@@ -657,8 +648,8 @@ export function AgentPane({
             <label className="flex items-center gap-1 cursor-pointer text-zinc-400 hover:text-white transition-colors">
               <input
                 type="checkbox"
-                checked={store.autoSync}
-                onChange={(e) => store.setAutoSync(e.target.checked)}
+                checked={autoSync}
+                onChange={(e) => setAutoSync(e.target.checked)}
                 className="size-3 rounded accent-[#C8102E]"
               />
               <span className="text-[9px]">Auto-Sync Omni</span>

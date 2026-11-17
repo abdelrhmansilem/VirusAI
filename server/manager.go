@@ -496,8 +496,14 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			// store, an empty scope or a load error it denies. The gate is installed
 			// with no loader at Open, so traffic between Open and here is already
 			// refused.
-			tr.SetScopeLoader(func(host string) (bool, string, error) {
-				task := m.ActiveTask()
+			tr.SetScopeLoaderWithTask(func(host, taskHint string) (bool, string, error) {
+				var task *Task
+				if taskHint != "" {
+					task = m.ResolveTask(taskHint)
+				}
+				if task == nil {
+					task = m.ActiveTask()
+				}
 				if task == nil {
 					return false, "no active task", nil
 				}
