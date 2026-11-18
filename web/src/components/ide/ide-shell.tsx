@@ -6,13 +6,18 @@ import {
   Bot,
   ExternalLink,
   FolderOpen,
+  Globe,
+  Plus,
+  SquareTerminal,
   X,
 } from "lucide-react";
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
 
 import { AgentPane } from "@/components/ide/agent-pane";
+import { BrowserPane } from "@/components/ide/browser-pane";
 import { FilesPane } from "@/components/ide/files-pane";
 import { FindingsHub } from "@/components/ide/findings-hub";
+import { TerminalView } from "@/components/ide/terminal-pane";
 import { ProjectSwitcher } from "@/components/project/project-switcher";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { api as backendApi } from "@/lib/api";
@@ -34,9 +39,23 @@ export function IdeShell() {
   // Platform View (Unifying IDE & Console in one shell)
   const [activePlatformView, setActivePlatformView] = React.useState<PlatformView>("ide");
 
-  // Workspace Pane Visibility Toggles (Focused IDE: Files & Editor + AI Agent)
+  // Workspace Pane Visibility Toggles (Files, Terminal, Browser, AI Agent)
   const [showFiles, setShowFiles] = React.useState(true);
+  const [showTerminal, setShowTerminal] = React.useState(false);
+  const [showBrowser, setShowBrowser] = React.useState(false);
   const [showAgent, setShowAgent] = React.useState(false);
+
+  // Terminal & Browser Tabs State
+  const [terminalTabs, setTerminalTabs] = React.useState<{ id: string; profile: string; label: string }[]>([
+    { id: "term-1", profile: "powershell", label: "PowerShell" },
+  ]);
+  const [activeTerminalTab, setActiveTerminalTab] = React.useState("term-1");
+  const [pendingTerminalCmd, setPendingTerminalCmd] = React.useState("");
+
+  const [browserTabs, setBrowserTabs] = React.useState<{ id: string; url: string; label: string }[]>([
+    { id: "browser-1", url: "http://127.0.0.1:8791", label: "Proxy Gateway" },
+  ]);
+  const [activeBrowserTab, setActiveBrowserTab] = React.useState("browser-1");
 
   // Quick Console Bottom Drawer inside IDE
   const [showConsoleDrawer, setShowConsoleDrawer] = React.useState(false);
@@ -70,7 +89,7 @@ export function IdeShell() {
   // Cross-pane & Inter-component Context
   const [activeFilePath, setActiveFilePath] = React.useState("");
   const [activeFileContent, setActiveFileContent] = React.useState("");
-  const [activeBrowserUrl, setActiveBrowserUrl] = React.useState("https://www.google.com/");
+  const [activeBrowserUrl, setActiveBrowserUrl] = React.useState("http://127.0.0.1:8791");
   const [terminalBuffer, setTerminalBuffer] = React.useState("");
   const [agentInjectedPrompt, setAgentInjectedPrompt] = React.useState("");
 
@@ -144,6 +163,12 @@ export function IdeShell() {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !e.shiftKey) {
         e.preventDefault();
         togglePane("files");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        togglePane("terminal");
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        togglePane("browser");
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
         togglePane("agent");
@@ -156,12 +181,30 @@ export function IdeShell() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const togglePane = (pane: "files" | "agent") => {
-    const activeCount = (showFiles ? 1 : 0) + (showAgent ? 1 : 0);
+  const togglePane = (pane: "files" | "terminal" | "browser" | "agent") => {
+    const activeCount =
+      (showFiles ? 1 : 0) +
+      (showTerminal ? 1 : 0) +
+      (showBrowser ? 1 : 0) +
+      (showAgent ? 1 : 0);
 
     if (pane === "files") {
       if (showFiles && activeCount <= 1) return;
       setShowFiles((v) => !v);
+    } else if (pane === "terminal") {
+      if (showTerminal && activeCount <= 1) return;
+      setShowTerminal((v) => !v);
+      if (!showTerminal && terminalTabs.length === 0) {
+        setTerminalTabs([{ id: "term-1", profile: "powershell", label: "PowerShell" }]);
+        setActiveTerminalTab("term-1");
+      }
+    } else if (pane === "browser") {
+      if (showBrowser && activeCount <= 1) return;
+      setShowBrowser((v) => !v);
+      if (!showBrowser && browserTabs.length === 0) {
+        setBrowserTabs([{ id: "browser-1", url: "http://127.0.0.1:8791", label: "Proxy Gateway" }]);
+        setActiveBrowserTab("browser-1");
+      }
     } else if (pane === "agent") {
       if (showAgent && activeCount <= 1) return;
       setShowAgent((v) => !v);
@@ -169,21 +212,45 @@ export function IdeShell() {
   };
 
   const handleRunInTerminal = React.useCallback((cmd: string) => {
+    setActivePlatformView("ide");
+    setShowTerminal(true);
+    setPendingTerminalCmd(cmd);
     const handler = useOmniAgentStore.getState().runTerminalHandler;
     if (handler) {
       handler(cmd);
     }
   }, []);
 
-  const handleNavigateBrowser = React.useCallback((targetUrl: string) => {
-    setActiveBrowserUrl(targetUrl);
-    const handler = useOmniAgentStore.getState().navigateBrowserHandler;
-    if (handler) {
-      handler(targetUrl);
-    } else if (typeof window !== "undefined") {
-      window.open(targetUrl, "_blank");
-    }
-  }, []);
+  const handleNavigateBrowser = React.useCallback(
+    (targetUrl: string) => {
+      setActivePlatformView("ide");
+      setShowBrowser(true);
+      setActiveBrowserUrl(targetUrl);
+      setBrowserTabs((prev) => {
+        const exists = prev.find((t) => t.id === activeBrowserTab);
+        if (exists) {
+          return prev.map((t) =>
+            t.id === activeBrowserTab
+              ? { ...t, url: targetUrl, label: targetUrl.replace(/^https?:\/\//i, "").slice(0, 16) || "Browser" }
+              : t,
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: `browser-${Date.now()}`,
+            url: targetUrl,
+            label: targetUrl.replace(/^https?:\/\//i, "").slice(0, 16) || "Browser",
+          },
+        ];
+      });
+      const handler = useOmniAgentStore.getState().navigateBrowserHandler;
+      if (handler) {
+        handler(targetUrl);
+      }
+    },
+    [activeBrowserTab],
+  );
 
   const handleSendToAgent = (promptText: string) => {
     setActivePlatformView("ide");
@@ -239,7 +306,137 @@ export function IdeShell() {
     </Pane>
   );
 
-  // 2. AI Attack Agent Pane
+  // 2. Terminal Pane
+  const addTerminalTab = (profile = "powershell") => {
+    const id = `term-${Date.now()}`;
+    setTerminalTabs((prev) => [...prev, { id, profile, label: profile === "powershell" ? "PowerShell" : profile }]);
+    setActiveTerminalTab(id);
+  };
+
+  const closeTerminalTab = (id: string) => {
+    if (terminalTabs.length <= 1) {
+      setShowTerminal(false);
+      return;
+    }
+    const next = terminalTabs.filter((t) => t.id !== id);
+    setTerminalTabs(next);
+    if (activeTerminalTab === id) {
+      setActiveTerminalTab(next[next.length - 1].id);
+    }
+  };
+
+  const terminalPane = (
+    <Pane
+      title="Terminal"
+      actions={
+        <>
+          <IconButton title="New Terminal Tab" onClick={() => addTerminalTab()}>
+            <Plus className="h-3 w-3" />
+          </IconButton>
+          <IconButton title="Open in its own window" onClick={() => detach("terminal", "")}>
+            <ExternalLink className="h-3 w-3" />
+          </IconButton>
+        </>
+      }
+      tabs={terminalTabs.map((t) => ({
+        id: t.id,
+        label: t.label,
+        onClose: () => closeTerminalTab(t.id),
+      }))}
+      activeTab={activeTerminalTab}
+      onSelect={setActiveTerminalTab}
+    >
+      <div className="relative h-full w-full">
+        {terminalTabs.map((tab) => (
+          <div key={tab.id} className={activeTerminalTab === tab.id ? "h-full w-full" : "hidden"}>
+            <TerminalView
+              profile={tab.profile}
+              pendingCommand={pendingTerminalCmd}
+              onCommandExecuted={() => setPendingTerminalCmd("")}
+            />
+          </div>
+        ))}
+        {terminalTabs.length === 0 && (
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+            No terminal session open
+          </div>
+        )}
+      </div>
+    </Pane>
+  );
+
+  // 3. Security Browser Pane (Proxied on :8791)
+  const addBrowserTab = () => {
+    const id = `browser-${Date.now()}`;
+    const newTab = { id, url: "http://127.0.0.1:8791", label: "Proxy Gateway" };
+    setBrowserTabs((prev) => [...prev, newTab]);
+    setActiveBrowserTab(id);
+  };
+
+  const closeBrowserTab = (id: string) => {
+    if (browserTabs.length <= 1) {
+      setShowBrowser(false);
+      return;
+    }
+    const next = browserTabs.filter((t) => t.id !== id);
+    setBrowserTabs(next);
+    if (activeBrowserTab === id) {
+      setActiveBrowserTab(next[next.length - 1].id);
+    }
+  };
+
+  const browserPane = (
+    <Pane
+      title="Browser (:8791)"
+      actions={
+        <>
+          <IconButton title="New Browser Tab" onClick={addBrowserTab}>
+            <Plus className="h-3 w-3" />
+          </IconButton>
+          <IconButton title="Open in its own window" onClick={() => detach("browser", "")}>
+            <ExternalLink className="h-3 w-3" />
+          </IconButton>
+        </>
+      }
+      tabs={browserTabs.map((t) => ({
+        id: t.id,
+        label: t.label,
+        onClose: () => closeBrowserTab(t.id),
+      }))}
+      activeTab={activeBrowserTab}
+      onSelect={setActiveBrowserTab}
+    >
+      <div className="relative h-full w-full">
+        {browserTabs.map((tab) => (
+          <div key={tab.id} className={activeBrowserTab === tab.id ? "h-full w-full" : "hidden"}>
+            <BrowserPane
+              tabId={tab.id}
+              active={activeBrowserTab === tab.id}
+              initialUrl={tab.url}
+              visible={showBrowser && activePlatformView === "ide"}
+              onUrlChange={(url) => {
+                setActiveBrowserUrl(url);
+                setBrowserTabs((prev) =>
+                  prev.map((t) =>
+                    t.id === tab.id
+                      ? { ...t, url, label: url.replace(/^https?:\/\//i, "").slice(0, 16) || "Browser" }
+                      : t,
+                  ),
+                );
+              }}
+            />
+          </div>
+        ))}
+        {browserTabs.length === 0 && (
+          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+            No browser tab open
+          </div>
+        )}
+      </div>
+    </Pane>
+  );
+
+  // 4. AI Attack Agent Pane
   const agentPane = (
     <Pane
       title="AI Attack Agent"
@@ -265,11 +462,17 @@ export function IdeShell() {
     </Pane>
   );
 
-  // Active Panes Count (Files & AI Agent)
+  // Active Panes (Files, Terminal, Browser, AI Agent)
   const activePanes = [
-    showFiles && { id: "files", pane: filesPane, min: "25%", def: showAgent ? "65%" : "100%" },
-    showAgent && { id: "agent", pane: agentPane, min: "20%", def: showFiles ? "35%" : "100%" },
-  ].filter(Boolean) as { id: string; pane: React.ReactNode; min: string; def: string }[];
+    showFiles && { id: "files", pane: filesPane },
+    showTerminal && { id: "terminal", pane: terminalPane },
+    showBrowser && { id: "browser", pane: browserPane },
+    showAgent && { id: "agent", pane: agentPane },
+  ].filter(Boolean) as { id: string; pane: React.ReactNode }[];
+
+  const paneCount = activePanes.length;
+  const defaultSize = Math.floor(100 / Math.max(1, paneCount));
+  const minSize = Math.max(15, Math.floor(80 / Math.max(1, paneCount)));
 
   return (
     <div className="flex h-full w-full flex-col bg-background text-foreground transition-colors duration-150">
@@ -300,7 +503,37 @@ export function IdeShell() {
               <span>Files</span>
             </button>
 
-            {/* Pane 2: AI Agent */}
+            {/* Pane 2: Terminal */}
+            <button
+              type="button"
+              onClick={() => togglePane("terminal")}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+                showTerminal
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Toggle Terminal (Ctrl+J)"
+            >
+              <SquareTerminal className="h-3 w-3" />
+              <span>Terminal</span>
+            </button>
+
+            {/* Pane 3: Browser */}
+            <button
+              type="button"
+              onClick={() => togglePane("browser")}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
+                showBrowser
+                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Toggle Security Browser (Ctrl+Shift+B)"
+            >
+              <Globe className="h-3 w-3 text-blue-400" />
+              <span>Browser</span>
+            </button>
+
+            {/* Pane 4: AI Agent */}
             <button
               type="button"
               onClick={() => togglePane("agent")}
@@ -341,6 +574,8 @@ export function IdeShell() {
         {standalone ? (
           <div className="h-full">
             {standalone === "files" ? filesPane : null}
+            {standalone === "terminal" ? terminalPane : null}
+            {standalone === "browser" ? browserPane : null}
             {standalone === "agent" ? agentPane : null}
           </div>
         ) : activePlatformView === "findings" ? (
@@ -432,14 +667,14 @@ export function IdeShell() {
           <div className="h-full w-full">{activePanes[0].pane}</div>
         ) : (
           /* Dynamic Multi-Pane Layout (Side-by-Side!) */
-          <PanelGroup id="virusai-ide-dynamic-panes" orientation="horizontal" className="h-full">
+          <PanelGroup orientation="horizontal" className="h-full">
             {activePanes.map((p, idx) => (
               <React.Fragment key={p.id}>
-                <Panel defaultSize={p.def} minSize={p.min} className="min-w-0">
+                <Panel defaultSize={defaultSize} minSize={minSize} className="min-w-0">
                   {p.pane}
                 </Panel>
                 {idx < activePanes.length - 1 && (
-                  <PanelResizeHandle className="w-[3px] bg-border transition-colors hover:bg-primary" />
+                  <PanelResizeHandle className="relative w-[4px] bg-border transition-colors hover:bg-primary cursor-col-resize active:bg-primary before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:z-20" />
                 )}
               </React.Fragment>
             ))}

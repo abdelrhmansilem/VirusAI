@@ -12,7 +12,7 @@ interface Tab {
 
 export default function BrowserPage() {
   const [tabs, setTabs] = React.useState<Tab[]>([
-    { id: "tab-1", url: "https://www.google.com/", label: "Google" },
+    { id: "tab-1", url: "http://127.0.0.1:8791", label: "Proxy Gateway" },
   ]);
   const [activeTab, setActiveTab] = React.useState("tab-1");
 

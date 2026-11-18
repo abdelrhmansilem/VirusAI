@@ -10,7 +10,6 @@ import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.
 export type ChatSendMode = "enter" | "ctrl-enter";
 
 export const CHAT_SEND_MODE_KEY = "virusai_chat_send_mode";
-export const LEGACY_CHAT_SEND_MODE_KEY = "artex_chat_send_mode";
 export const DEFAULT_CHAT_SEND_MODE: ChatSendMode = "enter";
 
 export const CHAT_SEND_MODE_OPTIONS: { value: ChatSendMode; label: string }[] = [
@@ -37,7 +36,7 @@ function subscribe(listener: () => void) {
 
 // Returns a string literal; Object.is compares by value, so useSyncExternalStore cannot loop.
 function getSnapshot(): ChatSendMode {
-  return parseMode(getLocalStorageValue(CHAT_SEND_MODE_KEY) || getLocalStorageValue(LEGACY_CHAT_SEND_MODE_KEY));
+  return parseMode(getLocalStorageValue(CHAT_SEND_MODE_KEY) || getLocalStorageValue("artex_chat_send_mode"));
 }
 
 // No localStorage on the server: render the default first, then getSnapshot corrects after hydration.

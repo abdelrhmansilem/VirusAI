@@ -8,6 +8,6 @@ export const APP_CONFIG = {
   copyright: `© ${currentYear}, VirusAI.`,
   meta: {
     title: "VirusAI — Offensive Security Workspace",
-    description: "Desktop workspace for autonomous and manual offensive security work",
+    description: "Private offensive-security workspace for autonomous and manual security assessments",
   },
 };

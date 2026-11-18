@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
-import { bridge } from "@/lib/virusai";
+import { bridge, isDesktop } from "@/lib/virusai";
+import { FolderPickerModal } from "./folder-picker-modal";
 
 interface ProjectSwitcherProps {
   className?: string;
@@ -27,6 +28,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   const [loading, setLoading] = React.useState(false);
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [createModalOpen, setCreateModalOpen] = React.useState(false);
+  const [folderPickerOpen, setFolderPickerOpen] = React.useState(false);
 
   // Create form state
   const [newName, setNewName] = React.useState("");
@@ -39,13 +41,21 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
   const handleBrowseFolder = async () => {
     try {
-      const b = bridge();
-      if (b?.app?.chooseFolder) {
-        const folder = await b.app.chooseFolder();
-        if (folder) setNewFolder(folder);
+      if (isDesktop()) {
+        const b = bridge();
+        if (b?.app?.chooseFolder) {
+          const folder = await b.app.chooseFolder();
+          if (folder) {
+            setNewFolder(folder);
+            return;
+          }
+        }
       }
+      // In web mode, open the interactive in-app folder picker modal
+      setFolderPickerOpen(true);
     } catch (e) {
       console.warn("Folder picker error", e);
+      setFolderPickerOpen(true);
     }
   };
 
@@ -126,8 +136,9 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       });
       if (created) {
         await api.activateProject(created.id);
-        if (newFolder.trim() && window.virusai?.fs?.setRoot) {
-          await window.virusai.fs.setRoot(newFolder.trim());
+        const b = bridge();
+        if (newFolder.trim() && b?.fs?.setRoot) {
+          await b.fs.setRoot(newFolder.trim());
         }
         setNewName("");
         setNewDesc("");
@@ -329,6 +340,14 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
           </div>
         </div>
       )}
+
+      {/* In-App Folder Picker Modal for Web Mode */}
+      <FolderPickerModal
+        open={folderPickerOpen}
+        initialPath={newFolder}
+        onClose={() => setFolderPickerOpen(false)}
+        onSelect={(folderPath) => setNewFolder(folderPath)}
+      />
     </div>
   );
 }

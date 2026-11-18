@@ -7,6 +7,8 @@ import {
   ChevronRight,
   Columns,
   FolderTree,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   Eye,
@@ -308,6 +310,13 @@ export function FilesPane({
         </div>
       ) : null;
     }
+    if (node.entries.length === 0) {
+      return (
+        <div className="px-3 py-3 text-center text-[11px] text-[#8A8D93]">
+          {depth === 0 ? "Empty workspace" : "Empty folder"}
+        </div>
+      );
+    }
     return node.entries.map((entry) => (
       <div key={entry.path}>
         <button
@@ -364,6 +373,16 @@ export function FilesPane({
         {/* Editor Toolbar Header */}
         <div className="flex items-center justify-between gap-2 border-b border-border bg-card/60 backdrop-blur-xs px-2.5 py-1">
           <div className="flex min-w-0 items-center gap-2">
+            {!showTree && (
+              <button
+                type="button"
+                title="Open File Explorer (Ctrl+Shift+E)"
+                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors mr-0.5"
+                onClick={() => setShowTree(true)}
+              >
+                <PanelLeftOpen className="h-3.5 w-3.5 text-primary" />
+              </button>
+            )}
             <span className="truncate font-mono text-[11px] text-foreground font-medium">
               {selected || "Select or create a file"}
               {dirty ? <span className="ml-1.5 text-[#C8102E] font-bold">●</span> : null}
@@ -512,7 +531,7 @@ export function FilesPane({
     );
 
   const treeSurface = (
-    <div className="flex h-full w-full min-w-[200px] flex-col border-l border-border bg-card/60 backdrop-blur-xs">
+    <div className="flex h-full w-full min-w-0 flex-col border-r border-border bg-card/60 backdrop-blur-xs overflow-hidden">
         <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 bg-card/80">
           <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold" title={root}>
             {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
@@ -584,7 +603,7 @@ export function FilesPane({
               className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors ml-0.5"
               onClick={() => setShowTree(false)}
             >
-              <PanelRightClose className="h-3.5 w-3.5" />
+              <PanelLeftClose className="h-3.5 w-3.5" />
             </button>
 
             <button
@@ -644,13 +663,13 @@ export function FilesPane({
   return (
     <div className="h-full w-full min-h-0 bg-background text-foreground">
       {showTree ? (
-        <PanelGroup id="virusai-files-pane-split" orientation="horizontal" className="h-full w-full">
-          <Panel id="files-editor-surface" defaultSize={75} minSize={30} className="min-w-0">
-            {editorSurface}
-          </Panel>
-          <PanelResizeHandle className="w-[3px] bg-border transition-colors hover:bg-primary cursor-col-resize active:bg-primary" />
-          <Panel id="files-tree-surface" defaultSize={25} minSize={15} maxSize={50} className="min-w-0">
+        <PanelGroup orientation="horizontal" className="h-full w-full">
+          <Panel defaultSize={22} minSize={12} maxSize={60} className="min-w-0">
             {treeSurface}
+          </Panel>
+          <PanelResizeHandle className="relative w-[4px] bg-border transition-colors hover:bg-primary cursor-col-resize active:bg-primary before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:z-20" />
+          <Panel defaultSize={78} minSize={30} className="min-w-0">
+            {editorSurface}
           </Panel>
         </PanelGroup>
       ) : (
