@@ -273,7 +273,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 				return actool.Errorf("goal is required"), nil
 			}
 			if err := goalGateCheck(a.Goal); err != nil {
-				return actool.Errorf("goal validation failed: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("goal validation failed: %v", err)), nil
 			}
 			if a.TimeoutSeconds < 0 {
 				a.TimeoutSeconds = 0

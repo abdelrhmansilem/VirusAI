@@ -40,7 +40,7 @@ func (s *Server) toolReadWorkspaceFile() actool.CoreTool {
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			var a readWorkspaceFileInput
 			if err := json.Unmarshal(in, &a); err != nil {
-				return actool.Errorf("invalid arguments: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("invalid arguments: %v", err)), nil
 			}
 			a.Path = strings.TrimSpace(a.Path)
 			if a.Path == "" {
@@ -55,9 +55,9 @@ func (s *Server) toolReadWorkspaceFile() actool.CoreTool {
 			info, err := os.Stat(abs)
 			if err != nil {
 				if os.IsNotExist(err) {
-					return actool.Errorf("file not found: %s", a.Path), nil
+					return actool.Errorf(fmt.Sprintf("file not found: %s", a.Path)), nil
 				}
-				return actool.Errorf("failed to access file: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("failed to access file: %v", err)), nil
 			}
 			if info.IsDir() {
 				return actool.Errorf("path is a directory, not a file. Use list_workspace_files to view directories."), nil
@@ -74,13 +74,13 @@ func (s *Server) toolReadWorkspaceFile() actool.CoreTool {
 
 			f, err := os.Open(abs)
 			if err != nil {
-				return actool.Errorf("failed to open file: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("failed to open file: %v", err)), nil
 			}
 			defer f.Close()
 
 			data, err := io.ReadAll(io.LimitReader(f, int64(limit)))
 			if err != nil {
-				return actool.Errorf("failed to read file: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("failed to read file: %v", err)), nil
 			}
 
 			truncated := info.Size() > int64(limit)
@@ -119,7 +119,7 @@ func (s *Server) toolListWorkspaceFiles() actool.CoreTool {
 
 			entries, err := os.ReadDir(abs)
 			if err != nil {
-				return actool.Errorf("failed to read directory: %v", err), nil
+				return actool.Errorf(fmt.Sprintf("failed to read directory: %v", err)), nil
 			}
 
 			var sb strings.Builder
