@@ -10,7 +10,7 @@ const isMock = process.env.NEXT_PUBLIC_MOCK === "1";
 const nextConfig = {
   // Prevent a parent directory's lockfile from affecting root inference and asset path generation.
   turbopack: { root: fileURLToPath(new URL(".", import.meta.url)) },
-  reactCompiler: true,
+  reactCompiler: false,
   // Allow accessing dev resources (HMR) from LAN IPs; add or remove as needed.
   // In dev, allow any IPv4 origin to access /_next/* and HMR (unaffected by LAN IP changes).
   // Note: Next forbids a bare "*" for security; use segmented wildcards — "*.*.*.*" matches any IPv4.
@@ -19,7 +19,7 @@ const nextConfig = {
     removeConsole: process.env.NODE_ENV === "production",
   },
   experimental: {
-    cpus: 2,
+    cpus: 1,
   },
   ...(isExport
     ? {

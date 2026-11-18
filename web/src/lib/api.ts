@@ -1371,6 +1371,7 @@ export const api = {
   updateSession: (id: number | string, input: { title?: string; summary?: string; close?: boolean }) =>
     patch<{ session: ProjectSession }>(`/sessions/${id}`, input).then((r) => r.session),
   deleteSession: (id: number | string) => del<{ deleted: boolean }>(`/sessions/${id}`),
+  pickLocalFolder: () => get<{ path?: string; canceled?: boolean }>("/workspace/pick-local-folder"),
   identityMemory: () => get<{ facts: MemoryFact[] }>("/memory").then((r) => arr(r.facts)),
   createIdentityMemory: (text: string) => post<{ fact: MemoryFact }>("/memory", { text }).then((r) => r.fact),
   projectMemory: (id: number | string, layer = "", state = "") => {

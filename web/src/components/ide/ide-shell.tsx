@@ -22,7 +22,7 @@ import { ProjectSwitcher } from "@/components/project/project-switcher";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { api as backendApi } from "@/lib/api";
 import { bridge, type AppInfo } from "@/lib/virusai";
-import type { Finding, Task } from "@/lib/types";
+import type { Finding, Project, Task } from "@/lib/types";
 
 type PlatformView = "ide" | "findings" | "tasks" | "dashboard";
 
@@ -130,6 +130,10 @@ export function IdeShell() {
       // silent
     }
   };
+
+  const handleProjectChange = React.useCallback((p: Project) => {
+    setActiveTaskId(String(p.id));
+  }, []);
 
   // A detached window renders exactly one pane.
   React.useEffect(() => {
@@ -477,10 +481,10 @@ export function IdeShell() {
       {/* ============================================================== */}
       {/* UNIFIED WORKSPACE TOOLBAR (FOCUSED SEC IDE)                    */}
       {/* ============================================================== */}
-      <header className="flex h-10 shrink-0 items-center justify-between border-b border-border bg-card/60 backdrop-blur-xs px-3">
+      <header className="relative z-30 flex h-10 shrink-0 items-center justify-between border-b border-border bg-card/60 backdrop-blur-xs px-3">
         <div className="flex items-center gap-2">
           {/* Active Project Switcher */}
-          <ProjectSwitcher onProjectChange={(p) => setActiveTaskId(String(p.id))} />
+          <ProjectSwitcher onProjectChange={handleProjectChange} />
 
           {/* Panes Toggles */}
           <div className="flex items-center gap-1 border-l border-border pl-2">

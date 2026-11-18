@@ -9,13 +9,14 @@ import {
   FolderPlus,
   Plus,
   Sparkles,
-  Target,
+  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import type { Project, Task } from "@/lib/types";
+import type { Project } from "@/lib/types";
 import { bridge, isDesktop } from "@/lib/virusai";
+import { useProjectStore } from "@/stores/project-store";
 import { FolderPickerModal } from "./folder-picker-modal";
 
 interface ProjectSwitcherProps {
@@ -24,9 +25,16 @@ interface ProjectSwitcherProps {
 }
 
 export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwitcherProps) {
-  const [projects, setProjects] = React.useState<Project[]>([]);
-  const [activeProject, setActiveProject] = React.useState<Project | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  const {
+    projects,
+    activeProject,
+    loading,
+    fetchProjects,
+    selectProject,
+    createProject,
+    deleteProject,
+  } = useProjectStore();
+
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [createModalOpen, setCreateModalOpen] = React.useState(false);
   const [folderPickerOpen, setFolderPickerOpen] = React.useState(false);
@@ -39,76 +47,26 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   const [error, setError] = React.useState("");
 
   const dropdownRef = React.useRef<HTMLDivElement>(null);
+  const onProjectChangeRef = React.useRef(onProjectChange);
 
-  const handleBrowseFolder = async () => {
-    try {
-      if (isDesktop()) {
-        const b = bridge();
-        if (b?.app?.chooseFolder) {
-          const folder = await b.app.chooseFolder();
-          if (folder) {
-            setNewFolder(folder);
-            return;
-          }
-        }
-      }
-      // In web mode, open the interactive in-app folder picker modal
-      setFolderPickerOpen(true);
-    } catch (e) {
-      console.warn("Folder picker error", e);
-      setFolderPickerOpen(true);
-    }
-  };
-
-  const loadProjects = React.useCallback(async () => {
-    try {
-      setLoading(true);
-      const [list, active, taskRes] = await Promise.all([
-        api.projects().catch(() => [] as Project[]),
-        api.activeProject().catch(() => null),
-        api.tasks().catch(() => null),
-      ]);
-
-      let combined: Project[] = Array.isArray(list) ? [...list] : [];
-
-      // If projects list has few or no entries, incorporate tasks list
-      if (taskRes && Array.isArray(taskRes.tasks) && taskRes.tasks.length > 0) {
-        for (const t of taskRes.tasks) {
-          const tName = t.name || t.description || `Task #${t.id}`;
-          if (!combined.some((p) => p.name.toLowerCase() === tName.toLowerCase() || String(p.id) === String(t.id))) {
-            combined.push({
-              id: Number(t.id) || Date.now(),
-              name: tName,
-              description: t.description,
-              workspace_root: "",
-              active: taskRes.active === t.id,
-              created_at: t.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              session_count: 0,
-              fact_count: 0,
-            });
-          }
-        }
-      }
-
-      setProjects(combined);
-
-      if (active) {
-        setActiveProject(active);
-        onProjectChange?.(active);
-      } else if (combined.length > 0) {
-        const activeItem = combined.find((p) => p.active) || combined[0];
-        setActiveProject(activeItem);
-        onProjectChange?.(activeItem);
-      }
-    } finally {
-      setLoading(false);
-    }
+  React.useEffect(() => {
+    onProjectChangeRef.current = onProjectChange;
   }, [onProjectChange]);
 
   React.useEffect(() => {
-    void loadProjects();
-  }, [loadProjects]);
+    void fetchProjects();
+  }, [fetchProjects]);
+
+  React.useEffect(() => {
+    const handleSwitch = (e: Event) => {
+      const custom = e as CustomEvent<Project>;
+      if (custom.detail) {
+        onProjectChangeRef.current?.(custom.detail);
+      }
+    };
+    window.addEventListener("virusai:project-switched", handleSwitch);
+    return () => window.removeEventListener("virusai:project-switched", handleSwitch);
+  }, []);
 
   // Click outside listener for dropdown
   React.useEffect(() => {
@@ -125,32 +83,65 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
     };
   }, [dropdownOpen]);
 
+  const handleBrowseFolder = async () => {
+    try {
+      if (isDesktop()) {
+        const b = bridge();
+        if (b?.app?.chooseFolder) {
+          const folder = await b.app.chooseFolder();
+          if (folder) {
+            setNewFolder(folder);
+            return;
+          }
+        }
+      }
+
+      // In web mode, attempt native local directory picker via backend endpoint
+      try {
+        const res = await api.pickLocalFolder();
+        if (res && res.path && !res.canceled) {
+          setNewFolder(res.path);
+          return;
+        }
+        if (res && res.canceled) {
+          return;
+        }
+      } catch (pickErr) {
+        console.warn("pick-local-folder API unavailable, falling back to modal", pickErr);
+      }
+
+      // Fallback: open the interactive in-app folder picker modal
+      setFolderPickerOpen(true);
+    } catch (e) {
+      console.warn("Folder picker error", e);
+      setFolderPickerOpen(true);
+    }
+  };
+
   const handleSelectProject = async (p: Project) => {
     try {
-      setLoading(true);
-      await Promise.allSettled([
-        api.activateProject(p.id),
-        api.setActive(String(p.id)),
-      ]);
-      setActiveProject(p);
       setDropdownOpen(false);
-      onProjectChange?.(p);
-
-      // Re-root local desktop or web workspace to project directory if specified
-      const b = bridge();
-      if (p.workspace_root && b?.fs?.setRoot) {
-        await b.fs.setRoot(p.workspace_root).catch(() => {});
-      }
-
-      // Broadcast project change event for workspace & tasks
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: p }));
-      }
+      await selectProject(p);
+      onProjectChangeRef.current?.(p);
       toast.success(`Active project: ${p.name}`);
     } catch (err) {
       setError(String(err));
-    } finally {
-      setLoading(false);
+      toast.error(String(err));
+    }
+  };
+
+  const handleDeleteProject = async (p: Project) => {
+    const confirmed = typeof window !== "undefined"
+      ? window.confirm(`Are you sure you want to delete project "${p.name}"?`)
+      : true;
+    if (!confirmed) return;
+
+    try {
+      await deleteProject(p);
+      toast.success(`Project "${p.name}" deleted`);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      toast.error(`Failed to delete project: ${msg}`);
     }
   };
 
@@ -162,82 +153,17 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       setCreating(true);
       setError("");
 
-      const projectDesc = newDesc.trim();
-      const projectFolder = newFolder.trim();
-
-      // 1. Create Project in projects table (Phase 004 Project API)
-      let createdProject: Project | null = null;
-      try {
-        createdProject = await api.createProject({
-          name: projectName,
-          description: projectDesc || undefined,
-          workspace_root: projectFolder || undefined,
-        });
-      } catch (pErr: any) {
-        console.warn("api.createProject:", pErr);
-        if (pErr?.message?.includes("already exists")) {
-          throw pErr;
-        }
-      }
-
-      // 2. Also create corresponding Task so that task-scoped features work seamlessly
-      let createdTaskId = "";
-      try {
-        const task = await api.createTask({
-          name: projectName,
-          description: projectDesc || `Security engagement for ${projectName}`,
-          goal: `[targetless] Security engagement and pentest workspace for ${projectName}`,
-        });
-        if (task?.id) {
-          createdTaskId = task.id;
-        }
-      } catch (tErr) {
-        console.warn("api.createTask:", tErr);
-      }
-
-      if (!createdProject && !createdTaskId) {
-        throw new Error("Unable to create project. Please ensure name is unique.");
-      }
-
-      // Activate both
-      if (createdProject?.id) {
-        await api.activateProject(createdProject.id).catch(() => {});
-      }
-      if (createdTaskId) {
-        await api.setActive(createdTaskId).catch(() => {});
-      }
-
-      // Update workspace root if provided
-      const b = bridge();
-      if (projectFolder && b?.fs?.setRoot) {
-        await b.fs.setRoot(projectFolder).catch(() => {});
-      }
-
-      const resultingProject: Project = createdProject || {
-        id: Number(createdTaskId) || Date.now(),
+      const resultingProject = await createProject({
         name: projectName,
-        description: projectDesc,
-        workspace_root: projectFolder,
-        active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        session_count: 0,
-        fact_count: 0,
-      };
+        description: newDesc.trim() || undefined,
+        workspace_root: newFolder.trim() || undefined,
+      });
 
-      setActiveProject(resultingProject);
-      onProjectChange?.(resultingProject);
-
+      onProjectChangeRef.current?.(resultingProject);
       setNewName("");
       setNewDesc("");
       setNewFolder("");
       setCreateModalOpen(false);
-
-      await loadProjects();
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: resultingProject }));
-      }
       toast.success(`Project "${projectName}" created and activated!`);
     } catch (err: any) {
       const msg = err?.message || String(err);
@@ -256,16 +182,19 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       {/* Trigger Button */}
       <button
         type="button"
-        onClick={() => setDropdownOpen(!dropdownOpen)}
-        disabled={loading}
-        className="flex h-7 items-center gap-1.5 rounded-md border border-border bg-card/60 px-2 font-mono text-[11px] text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs"
+        onClick={() => setDropdownOpen((prev) => !prev)}
+        className="flex h-7 items-center gap-1.5 rounded-md border border-border bg-card/60 px-2 font-mono text-[11px] text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs cursor-pointer select-none"
         title="Active Project / Engagement (Click to switch)"
       >
         <FolderGit2 className="size-3.5 text-[#C8102E] shrink-0" />
         <span className="max-w-[130px] truncate font-semibold text-foreground">
           {activeProject?.name || "Default Project"}
         </span>
-        <ChevronDown className="size-3 text-muted-foreground shrink-0 transition-transform duration-200" />
+        <ChevronDown
+          className={`size-3 text-muted-foreground shrink-0 transition-transform duration-200 ${
+            dropdownOpen ? "rotate-180" : ""
+          }`}
+        />
       </button>
 
       {/* Quick Direct Create Button */}
@@ -275,7 +204,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
           setError("");
           setCreateModalOpen(true);
         }}
-        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card/60 text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs"
+        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card/60 text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs cursor-pointer"
         title="Create New Project (+)"
       >
         <Plus className="size-3.5 text-[#C8102E]" />
@@ -283,7 +212,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
       {/* Dropdown Menu */}
       {dropdownOpen && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-lg border border-border bg-card/95 p-1 text-foreground shadow-xl backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-100">
+        <div className="absolute left-0 top-full z-[100] mt-1 w-64 rounded-lg border border-border bg-card/95 p-1 text-foreground shadow-2xl backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-100">
           <div className="flex items-center justify-between border-b border-border/80 px-2 py-1.5">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects & Engagements
@@ -297,24 +226,42 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
             {projects.map((p) => {
               const isSelected = activeProject?.id === p.id;
               return (
-                <button
+                <div
                   key={p.id}
-                  type="button"
-                  onClick={() => void handleSelectProject(p)}
-                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-mono text-[11px] transition-colors ${
+                  className={`group/item flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-mono text-[11px] transition-colors ${
                     isSelected
                       ? "bg-[#C8102E]/15 text-[#ff4d6a] font-semibold border-l-2 border-[#C8102E]"
                       : "text-foreground hover:bg-accent"
                   }`}
                 >
-                  <div className="flex flex-col min-w-0 pr-2">
-                    <span className="truncate font-medium">{p.name}</span>
-                    {p.description && (
-                      <span className="truncate text-[9px] text-muted-foreground">{p.description}</span>
-                    )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectProject(p)}
+                    className="flex flex-1 items-center gap-2 min-w-0 text-left cursor-pointer"
+                  >
+                    <div className="flex flex-col min-w-0 pr-1">
+                      <span className="truncate font-medium">{p.name}</span>
+                      {p.description && (
+                        <span className="truncate text-[9px] text-muted-foreground">{p.description}</span>
+                      )}
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isSelected && <Check className="size-3 text-[#C8102E] shrink-0" />}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleDeleteProject(p);
+                      }}
+                      className="opacity-0 group-hover/item:opacity-100 rounded p-1 text-muted-foreground hover:bg-red-500/20 hover:text-red-400 transition-all cursor-pointer"
+                      title={`Delete project "${p.name}"`}
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
                   </div>
-                  {isSelected && <Check className="size-3 text-[#C8102E] shrink-0" />}
-                </button>
+                </div>
               );
             })}
 
@@ -333,7 +280,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
                 setError("");
                 setCreateModalOpen(true);
               }}
-              className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 font-mono text-[11px] text-[#ff4d6a] hover:bg-[#C8102E]/10 transition-colors font-medium"
+              className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 font-mono text-[11px] text-[#ff4d6a] hover:bg-[#C8102E]/10 transition-colors font-medium cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Create New Project</span>
@@ -344,7 +291,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
       {/* Modal: Create New Project */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-2xl text-foreground animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div className="flex items-center gap-2">
@@ -361,7 +308,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
               <button
                 type="button"
                 onClick={() => setCreateModalOpen(false)}
-                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
               >
                 <X className="size-4" />
               </button>
@@ -397,7 +344,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
                   <button
                     type="button"
                     onClick={() => void handleBrowseFolder()}
-                    className="shrink-0 flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted transition-colors font-medium"
+                    className="shrink-0 flex items-center gap-1 rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted transition-colors font-medium cursor-pointer"
                     title="Select folder on local machine"
                   >
                     <Folder className="size-3.5 text-[#C8102E]" />
@@ -432,14 +379,14 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
                 <button
                   type="button"
                   onClick={() => setCreateModalOpen(false)}
-                  className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors"
+                  className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating || !newName.trim()}
-                  className="flex items-center gap-1.5 rounded-md bg-[#C8102E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#a00d24] disabled:opacity-50 transition-colors shadow-xs"
+                  className="flex items-center gap-1.5 rounded-md bg-[#C8102E] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#a00d24] disabled:opacity-50 transition-colors shadow-xs cursor-pointer"
                 >
                   <Sparkles className="size-3" />
                   <span>{creating ? "Creating…" : "Create & Activate"}</span>
@@ -450,7 +397,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
         </div>
       )}
 
-      {/* In-App Folder Picker Modal for Web Mode */}
+      {/* In-App Folder Picker Modal for Web Mode Fallback */}
       <FolderPickerModal
         open={folderPickerOpen}
         initialPath={newFolder}

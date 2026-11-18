@@ -708,6 +708,25 @@ export default function SystemSettingsPage() {
             </Select>
           </CardContent>
         </Card>
+
+        <Card className="mb-4 break-inside-avoid md:mb-6 border-white/5 bg-card/60">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-xs font-mono text-muted-foreground flex items-center justify-between">
+              <span>VIRUSAI PLATFORM & LICENSING</span>
+              <span className="text-[10px] text-muted-foreground/60">v0.1.0-prod</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-[11px] text-muted-foreground leading-relaxed">
+            <p>
+              VirusAI is built upon the ARTEX core architecture under the GNU Affero General Public License v3.0 (AGPL-3.0),
+              introducing enhancements in local Desktop distribution, dynamic loopback port isolation, LLM orchestration, and resilient offensive security workflows.
+            </p>
+            <p className="text-[10px] text-muted-foreground/75">
+              Complete corresponding source code is available in accordance with our formal written offer (GNU AGPL-3.0 §6b/§13).
+              To request a copy, refer to <code className="bg-black/30 px-1 py-0.5 rounded text-foreground font-mono">SOURCE-OFFER.md</code> or contact <span className="text-foreground">abdelrhmansleem998@gmail.com</span>.
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

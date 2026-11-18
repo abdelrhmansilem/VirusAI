@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { bridge, type BrowserEvent } from "@/lib/virusai";
+import { auth } from "@/lib/auth";
 
 interface Props {
   tabId: string;
@@ -61,9 +62,16 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     const handleMsg = (e: MessageEvent) => {
       if (!e.data || typeof e.data !== "object") return;
       if (e.data.type === "virusai-browser-navigate" && e.data.url) {
-        setUrl(e.data.url);
-        setAddress(e.data.url);
-        onUrlChange?.(e.data.url);
+        let clean = String(e.data.url);
+        try {
+          const u = new URL(clean, window.location.origin);
+          if (u.pathname.includes("/api/browser/proxy-view") && u.searchParams.get("url")) {
+            clean = u.searchParams.get("url")!;
+          }
+        } catch {}
+        setUrl(clean);
+        setAddress(clean);
+        onUrlChange?.(clean);
       }
       if (e.data.type === "virusai-browser-title" && e.data.title) {
         setTitle(e.data.title);
@@ -143,9 +151,17 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   }, [api, isDesktopMode, tabId, onUrlChange]);
 
   const getProxyUrl = React.useCallback((targetUrl: string, useProxy: boolean) => {
-    if (!targetUrl || targetUrl === "about:blank") return "/api/browser/proxy-view";
-    if (targetUrl.startsWith("/api/")) return targetUrl;
-    return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}`;
+    const token = typeof window !== "undefined" ? auth.getToken() : null;
+    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : "";
+    if (!targetUrl || targetUrl === "about:blank") {
+      return `/api/browser/proxy-view${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+    }
+    if (targetUrl.startsWith("/api/")) {
+      return token && !targetUrl.includes("token=")
+        ? `${targetUrl}${targetUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`
+        : targetUrl;
+    }
+    return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}${tokenParam}`;
   }, []);
 
   const go = (targetInput: string) => {

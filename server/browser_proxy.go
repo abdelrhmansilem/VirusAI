@@ -17,10 +17,21 @@ import (
 // and injects a <base href="..."> tag + client-side request interceptors so relative assets,
 // fonts, APIs, and links load seamlessly without CORS or navigation crashes.
 func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
+	tok := extractToken(r)
+	serverScheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		serverScheme = "https"
+	}
+	proxyRoot := fmt.Sprintf("%s://%s", serverScheme, r.Host)
+
 	rawTarget := strings.TrimSpace(r.URL.Query().Get("url"))
 	if rawTarget == "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
+		tokParam := ""
+		if tok != "" {
+			tokParam = "&token=" + url.QueryEscape(tok)
+		}
 		fmt.Fprint(w, `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,19 +74,20 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 <div class="card">
   <h2>VirusAI Security Browser</h2>
   <p>Enter a target URL or select a shortcut to begin inspection.</p>
-  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\/\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='/api/browser/proxy-view?url='+encodeURIComponent(v); }">
+`)
+		fmt.Fprintf(w, `  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\\/\\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='%s/api/browser/proxy-view?url='+encodeURIComponent(v)+'%s'; }">
     <input id="target" type="text" placeholder="https://example.com or domain.com" autofocus autocomplete="off" />
     <button type="submit">Browse</button>
   </form>
   <div class="shortcuts">
-    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fwww.google.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://www.google.com'},'*');}catch(e){}">Google</a>
-    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Freelzatk.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://reelzatk.com'},'*');}catch(e){}">Reelzatk</a>
-    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fhttpbin.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin</a>
-    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fgithub.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://github.com'},'*');}catch(e){}">GitHub</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fwww.google.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://www.google.com'},'*');}catch(e){}">Google</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Freelzatk.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://reelzatk.com'},'*');}catch(e){}">Reelzatk</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fgithub.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://github.com'},'*');}catch(e){}">GitHub</a>
   </div>
 </div>
 </body>
-</html>`)
+</html>`, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam)
 		return
 	}
 
@@ -187,16 +199,23 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		}
 
 		targetOrigin := parsed.Scheme + "://" + parsed.Host
+		tokQuery := ""
+		if tok != "" {
+			tokQuery = "token=" + url.QueryEscape(tok) + "&"
+		}
 		interceptor := fmt.Sprintf(`
 <base href="%s/">
 <script>
 (function() {
   var targetOrigin = "%s";
-  var proxyBase = "/api/browser/proxy-view?url=";
+  var proxyRoot = "%s";
+  var proxyBase = proxyRoot + "/api/browser/proxy-view?%surl=";
 
   function toProxy(u) {
     if (!u || typeof u !== 'string') return u;
     if (u.startsWith(proxyBase)) return u;
+    if (u.startsWith(proxyRoot + '/api/browser/proxy-view')) return u;
+    if (u.startsWith('/api/browser/proxy-view')) return proxyRoot + u;
     if (u.startsWith('/')) {
       return proxyBase + encodeURIComponent(targetOrigin + u);
     }
@@ -273,7 +292,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
   }, 700);
 })();
 </script>
-`, targetOrigin, targetOrigin)
+`, targetOrigin, targetOrigin, proxyRoot, tokQuery)
 
 		bodyStr := string(bodyBytes)
 

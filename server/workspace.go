@@ -1,10 +1,15 @@
-﻿package server
+package server
 
 import (
 	"bytes"
 	"io"
 	"mime/multipart"
+	"context"
+	"net"
 	"net/http"
+	"os/exec"
+	"runtime"
+	"time"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -305,4 +310,41 @@ func sanitizeFilename(name string) string {
 	name = strings.ReplaceAll(name, "\n", "")
 	name = strings.ReplaceAll(name, "\r", "")
 	return name
+}
+
+// wsPickLocalFolder opens a native OS directory picker on the host (loopback-only).
+func (s *Server) wsPickLocalFolder(w http.ResponseWriter, r *http.Request) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+		writeErr(w, http.StatusForbidden, "only local loopback requests can invoke the native folder picker")
+		return
+	}
+
+	if runtime.GOOS != "windows" {
+		writeJSON(w, 200, map[string]any{"path": "", "canceled": true, "error": "native folder picker only available on Windows host"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+
+	psScript := "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Select Project Workspace Directory'; $f.ShowNewFolderButton = $true; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }";
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psScript)
+
+	out, err := cmd.Output()
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"path": "", "canceled": true})
+		return
+	}
+
+	selected := strings.TrimSpace(string(out))
+	if selected == "" {
+		writeJSON(w, 200, map[string]any{"path": "", "canceled": true})
+		return
+	}
+
+	writeJSON(w, 200, map[string]any{"path": selected, "canceled": false})
 }

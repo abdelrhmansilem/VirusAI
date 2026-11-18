@@ -53,6 +53,18 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "../SOURCE-OFFER.md",
+        "to": "SOURCE-OFFER.md"
+      },
+      {
+        "from": "../NOTICE",
+        "to": "NOTICE"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
       }
     ],
     "win": {
