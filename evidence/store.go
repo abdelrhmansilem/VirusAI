@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/traffic"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 type Store struct {

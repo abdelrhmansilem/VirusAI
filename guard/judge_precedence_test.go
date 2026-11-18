@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // Intercept rules run before the judge: a call a rule covers never reaches the

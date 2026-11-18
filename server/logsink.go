@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // LogLine is one captured backend log entry exposed by the /api/logs endpoints.

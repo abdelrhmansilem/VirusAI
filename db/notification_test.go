@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/notify"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // Every case in this file connects to a real PostgreSQL (skipped when unavailable).

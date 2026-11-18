@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	pgdb "github.com/virusboda/virusai/db"
+	pgdb "github.com/abdelrhmansilem/virusai/db"
 	"github.com/klauspost/compress/zstd"
 )
 

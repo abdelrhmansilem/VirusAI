@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func pollerTestDB(t *testing.T) *db.DB {

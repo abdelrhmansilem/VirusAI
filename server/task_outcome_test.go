@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestTaskOutcomeCard(t *testing.T) {

@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, http } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import { bridge, isDesktop } from "@/lib/virusai";
 import { useProjectStore } from "@/stores/project-store";
@@ -98,7 +98,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
       // In web mode, attempt native local directory picker via backend endpoint
       try {
-        const res = await api.pickLocalFolder();
+        const res = await http<{ path?: string; canceled?: boolean }>("/workspace/pick-local-folder");
         if (res && res.path && !res.canceled) {
           setNewFolder(res.path);
           return;
@@ -255,7 +255,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
                         e.stopPropagation();
                         void handleDeleteProject(p);
                       }}
-                      className="opacity-0 group-hover/item:opacity-100 rounded p-1 text-muted-foreground hover:bg-red-500/20 hover:text-red-400 transition-all cursor-pointer"
+                      className="opacity-70 hover:opacity-100 rounded p-1 text-muted-foreground hover:bg-red-500/20 hover:text-red-400 transition-all cursor-pointer"
                       title={`Delete project "${p.name}"`}
                     >
                       <Trash2 className="size-3" />

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/guard"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/guard"
+	"github.com/abdelrhmansilem/virusai/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/permission"

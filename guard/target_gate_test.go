@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // fakeGate scripts the target gate. check and request receive the number of

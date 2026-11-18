@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 type taskLLMResolution struct {

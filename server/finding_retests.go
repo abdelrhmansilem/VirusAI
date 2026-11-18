@@ -12,10 +12,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 func (s *Server) listActiveFindingRetests(w http.ResponseWriter, r *http.Request) {

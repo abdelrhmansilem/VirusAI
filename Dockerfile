@@ -140,7 +140,7 @@ RUN set -eux; \
     ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
-# (same license as ARTEX; standalone CLI dependency, not linked code). Pinned
+# (same license as VirusAI; standalone CLI dependency, not linked code). Pinned
 # version, own venv to isolate from the image python. Module dependencies are
 # preinstalled (--install-all-deps) so scans never need pip at runtime, which
 # would fail under a program's egress allowlist.
@@ -184,7 +184,7 @@ WORKDIR /app
 # Binary compiled from source in the build stage above.
 COPY --from=build /out/virusai /app/virusai
 # Daemon startup script: relaunches the process after a crash and forwards SIGTERM
-# to virusai — docker stop only signals PID 1; without forwarding, artex never receives it,
+# to virusai — docker stop only signals PID 1; without forwarding, virusai never receives it,
 # cannot shut down gracefully, and is hard-killed by SIGKILL after 10 seconds.
 COPY start.sh /app/start.sh
 RUN chmod +x /app/virusai /app/start.sh && mkdir -p /app/keys

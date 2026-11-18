@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestPendingWakesAllWaiters(t *testing.T) {

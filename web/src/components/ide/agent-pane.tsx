@@ -76,7 +76,7 @@ export function AgentPane({
   const [currentId, setCurrentId] = React.useState<number | null>(null);
   const [agents, setAgents] = React.useState<Agent[]>([]);
   const [profiles, setProfiles] = React.useState<LLMProfile[]>([]);
-  const [selectedAgent, setSelectedAgent] = React.useState<string>("primary");
+  const [selectedAgent, setSelectedAgent] = React.useState<string>("auto");
   const [selectedProfile, setSelectedProfile] = React.useState<number | null>(null);
 
   const [messages, setMessages] = React.useState<Activity[]>([]);
@@ -112,9 +112,13 @@ export function AgentPane({
       .conversations()
       .then((items) => {
         if (Array.isArray(items)) {
-          setConversations(items);
-          if (items.length > 0) {
-            setCurrentId((prev) => prev ?? items[0].id);
+          // Filter out internal system triggers so Omni Agent stays on interactive user sessions
+          const userSessions = items.filter(
+            (c) => !c.title.startsWith("Tool trigger") && !c.title.startsWith("System:"),
+          );
+          setConversations(userSessions);
+          if (userSessions.length > 0) {
+            setCurrentId((prev) => prev ?? userSessions[0].id);
           }
         }
       })
@@ -123,7 +127,15 @@ export function AgentPane({
     void api
       .agents()
       .then((res) => {
-        if (Array.isArray(res)) setAgents(res);
+        if (Array.isArray(res) && res.length > 0) {
+          setAgents(res);
+          setSelectedAgent((prev) => {
+            if (prev === "primary" || !res.some((a) => a.key === prev)) {
+              return res.find((a) => a.key === "auto")?.key || res[0].key;
+            }
+            return prev;
+          });
+        }
       })
       .catch(() => undefined);
 
@@ -133,7 +145,8 @@ export function AgentPane({
         if (Array.isArray(res)) {
           setProfiles(res);
           if (res.length > 0) {
-            const numId = Number(res[0].id);
+            const activeProf = res.find((p) => p.is_default) ?? res[0];
+            const numId = Number(activeProf.id);
             setSelectedProfile((prev) => prev ?? (Number.isNaN(numId) ? null : numId));
           }
         }
@@ -175,18 +188,20 @@ export function AgentPane({
 
   const handleNewConversation = async () => {
     try {
+      const agentToUse = agents.some((a) => a.key === selectedAgent)
+        ? selectedAgent
+        : (agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto");
       const conv = await api.createConversation(
-        selectedAgent,
+        agentToUse,
         `Hunt Session ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
         selectedProfile,
       );
       setConversations((prev) => [conv, ...prev]);
       setCurrentId(conv.id);
       setMessages([]);
-    } catch {
-      const mockId = Date.now();
-      setCurrentId(mockId);
-      setMessages([]);
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to create conversation: ${errMsg}`);
     }
   };
 
@@ -420,19 +435,23 @@ export function AgentPane({
     let convId = currentId;
     if (!convId) {
       try {
-        const conv = await api.createConversation(selectedAgent, "Direct Attack Session", selectedProfile);
+        const agentToUse = agents.some((a) => a.key === selectedAgent)
+          ? selectedAgent
+          : (agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto");
+        const conv = await api.createConversation(agentToUse, "Omni Copilot Session", selectedProfile);
         convId = conv.id;
         setCurrentId(conv.id);
         setConversations((prev) => [conv, ...prev]);
-      } catch {
-        convId = Date.now();
-        setCurrentId(convId);
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        toast.error(`Failed to create conversation: ${errMsg}`);
+        return;
       }
     }
 
-    // Omni Perception: If autoSync is enabled, capture all sources automatically
+    // Omni Perception: Only auto-gather context if autoSync is explicitly enabled
     const contextsToSend: ActiveContextMap = { ...activeContexts };
-    if (autoSync || activeCount === 0) {
+    if (autoSync) {
       if (!contextsToSend.terminal) {
         const term = (terminalBuffer || useOmniAgentStore.getState().terminalBuffer || "").trim();
         if (term) contextsToSend.terminal = term.slice(-1200);
@@ -440,39 +459,53 @@ export function AgentPane({
       if (!contextsToSend.browser) {
         const bUrl = activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl;
         const bTitle = activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle;
-        if (bUrl) contextsToSend.browser = { url: bUrl, title: bTitle || "Active Browser Tab" };
+        if (bUrl && bUrl !== "about:blank") contextsToSend.browser = { url: bUrl, title: bTitle || "Active Browser Tab" };
       }
       if (!contextsToSend.file) {
         const fPath = activeFilePath || useOmniAgentStore.getState().activeFilePath;
         const fContent = activeFileContent || useOmniAgentStore.getState().activeFileContent;
-        if (fPath && fContent) contextsToSend.file = { path: fPath, content: fContent.slice(0, 2000) };
+        if (fPath && fContent) contextsToSend.file = { path: fPath, content: fContent.slice(0, 1500) };
       }
       if (!contextsToSend.traffic || !contextsToSend.findings || !contextsToSend.tasks) {
         try {
           const [trafficRes, findingsRes, tasksRes] = await Promise.allSettled([
-            !contextsToSend.traffic ? api.traffic(0, 8) : Promise.resolve(null),
+            !contextsToSend.traffic ? api.traffic(0, 12) : Promise.resolve(null),
             !contextsToSend.findings ? api.findings() : Promise.resolve(null),
             !contextsToSend.tasks ? api.tasks() : Promise.resolve(null),
           ]);
-          const autoTrList =
+          const rawTraffic =
             trafficRes.status === "fulfilled" && trafficRes.value
               ? trafficRes.value.exchanges || trafficRes.value.items || []
               : [];
-          if (autoTrList.length) {
-            contextsToSend.traffic = autoTrList
-              .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
-              .join("\n");
+          if (rawTraffic.length) {
+            // Filter noise: skip static extensions, fonts, trackers, and telemetry
+            const IGNORE_HOSTS = ["gstatic.com", "google.com", "googleapis.com", "googletagmanager.com", "doubleclick.net"];
+            const STATIC_REGEX = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|map)(\?.*)?$/i;
+            const relevant = rawTraffic.filter((ex) => {
+              const u = ex.url || `${ex.host || ""}${ex.path || ""}`;
+              if (IGNORE_HOSTS.some((h) => u.includes(h))) return false;
+              if (STATIC_REGEX.test(u)) return false;
+              return true;
+            });
+            if (relevant.length > 0) {
+              contextsToSend.traffic = relevant
+                .slice(0, 5)
+                .map((ex) => `${ex.method} ${ex.url || `${ex.host || ""}${ex.path || ""}`} -> ${ex.status}`)
+                .join("\n");
+            }
           }
           if (findingsRes.status === "fulfilled" && Array.isArray(findingsRes.value) && findingsRes.value.length) {
             contextsToSend.findings = findingsRes.value
-              .slice(0, 8)
+              .slice(0, 5)
               .map((f) => `- [${f.severity.toUpperCase()}] ${f.name} on ${f.domain || f.url || "target"}`)
               .join("\n");
           }
           if (tasksRes.status === "fulfilled" && tasksRes.value && "tasks" in tasksRes.value && tasksRes.value.tasks?.length) {
             const activeTVal = activeTaskId || tasksRes.value.active;
             const activeT = tasksRes.value.tasks.find((item) => String(item.id) === activeTVal);
-            contextsToSend.tasks = `Active Task: ${activeT?.name || "Target Engagement"}\nScope Enforced: Yes (Proxy 8791)`;
+            if (activeT) {
+              contextsToSend.tasks = `Active Task: ${activeT.name}\nScope Enforced: Yes (Proxy 8791)`;
+            }
           }
         } catch {
           // fallback
@@ -493,7 +526,7 @@ export function AgentPane({
       worker: "user",
       ts: new Date().toISOString(),
       kind: "user",
-      summary: fullMessage,
+      summary: trimmed,
       detail: fullMessage,
     };
     setMessages((prev) => [...prev, userBubble]);
@@ -631,9 +664,13 @@ export function AgentPane({
             </div>
           </div>
         ) : (
-          messages.map((msg, idx) => {
+          messages
+            .filter((msg) => msg.kind !== "usage" && Boolean((msg.detail || msg.summary || "").trim()))
+            .map((msg, idx) => {
             const isUser = msg.kind === "user" || msg.worker === "user";
-            const msgText = msg.detail || msg.summary || "";
+            const userContent = msg.summary || msg.detail || "";
+            const msgText = isUser ? userContent : (msg.detail || msg.summary || "");
+            const hasExtraContext = isUser && Boolean(msg.detail && msg.summary && msg.detail !== msg.summary);
             const codeBlocks = !isUser ? extractCodeBlocks(msgText) : [];
 
             return (
@@ -654,6 +691,16 @@ export function AgentPane({
 
                 <div className="mt-1">
                   <MarkdownPreview content={msgText} />
+                  {hasExtraContext && (
+                    <details className="mt-2 text-[10px] text-muted-foreground border-t border-border/30 pt-1">
+                      <summary className="cursor-pointer hover:text-foreground font-mono">
+                        📎 Attached Context (Scope, Proxy & Browser)
+                      </summary>
+                      <div className="mt-1 max-h-40 overflow-y-auto rounded bg-black/20 p-2 font-mono text-[9px]">
+                        <pre className="whitespace-pre-wrap">{msg.detail}</pre>
+                      </div>
+                    </details>
+                  )}
                 </div>
 
                 {/* Interactive Action Cards */}

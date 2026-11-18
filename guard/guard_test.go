@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
 	"github.com/Autumn-27/norma/hook"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // A guard with no interceptor no longer hard-blocks anything: destructive/exfil

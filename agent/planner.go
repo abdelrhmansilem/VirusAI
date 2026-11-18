@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"

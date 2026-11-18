@@ -17,13 +17,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/egress"
-	"github.com/virusboda/virusai/guard"
-	"github.com/virusboda/virusai/intercept"
-	"github.com/virusboda/virusai/notify"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/guard"
+	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // This file implements the custom tool executor (docs/custom-tool-design.md). tools rows

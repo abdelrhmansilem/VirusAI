@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/identities"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/identities"
 )
 
 // Create-rate limiter home: this in-process map lives in server/identities.go,

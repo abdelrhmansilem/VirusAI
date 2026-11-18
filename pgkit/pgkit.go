@@ -83,7 +83,7 @@ func Start(ctx context.Context, cfg Config) (*Cluster, error) {
 		cfg.Database = defaultDatabase
 	}
 	if cfg.LogPath == "" {
-		cfg.LogPath = filepath.Join(cfg.DataDir, "server.log")
+		cfg.LogPath = filepath.Join(filepath.Dir(cfg.DataDir), "server.log")
 	}
 
 	bin, err := locateBin(cfg.Home)
@@ -145,7 +145,7 @@ func (c *Cluster) Stop() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	out, err := c.run(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-m", "fast", "-w", "stop")
+	out, err := c.run(ctx, "pg_ctl", "stop", "-D", c.cfg.DataDir, "-m", "fast", "-w")
 	if err != nil {
 		return fmt.Errorf("pgkit: stop: %w (%s)", err, strings.TrimSpace(out))
 	}
@@ -258,8 +258,8 @@ func (c *Cluster) ensureConfig() error {
 // start launches the cluster and waits for it to accept connections.
 func (c *Cluster) start(ctx context.Context) error {
 	_ = c.ensureConfig()
-	ctlLog := filepath.Join(c.cfg.DataDir, "pg_ctl.log")
-	out, err := c.runDetached(ctx, "pg_ctl", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "90", "start")
+	ctlLog := filepath.Join(filepath.Dir(c.cfg.DataDir), "pg_ctl.log")
+	out, err := c.runDetached(ctx, "pg_ctl", "start", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "600")
 	if err != nil {
 		return fmt.Errorf("pgkit: start: %w (%s). Server log: %s\n%s", err, tail(out, 800), c.cfg.LogPath, c.logTail())
 	}
@@ -340,11 +340,11 @@ func (c *Cluster) loadOrCreatePassword() (string, error) {
 			return pw, nil
 		}
 	}
-	// An adopted cluster whose password file was lost cannot be used: the
+	// An existing cluster whose password file was lost cannot be used: the
 	// superuser password is not recoverable. Fail with an actionable message
 	// instead of retrying the connection with a fresh random string.
-	if c.adopted {
-		return "", fmt.Errorf("pgkit: cluster at %s is running but %s is missing; stop it and delete the directory to reinitialise", c.cfg.DataDir, passwordFile)
+	if c.adopted || fileExists(filepath.Join(c.cfg.DataDir, "PG_VERSION")) {
+		return "", fmt.Errorf("pgkit: cluster at %s is already initialised but %s is missing; delete the directory to reinitialise", c.cfg.DataDir, passwordFile)
 	}
 	pw, err := randomPassword()
 	if err != nil {

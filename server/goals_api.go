@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Human CRUD endpoints for the overview "Goal Management" card. They write the same goal nodes

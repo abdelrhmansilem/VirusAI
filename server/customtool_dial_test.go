@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // Step 2.1: the custom http tool connects directly through the pinned dialer

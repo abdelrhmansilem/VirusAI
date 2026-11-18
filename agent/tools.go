@@ -9,8 +9,8 @@ import (
 
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/identities"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/identities"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,

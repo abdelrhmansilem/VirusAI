@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/llmrec"
-	"github.com/virusboda/virusai/sidequestion"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/llmrec"
+	"github.com/abdelrhmansilem/virusai/sidequestion"
 )
 
 type sideRun struct {
@@ -273,7 +273,7 @@ func (s *Server) sideParent(w http.ResponseWriter, r *http.Request, kind string)
 func (s *Server) registerSideRoutes(mux *http.ServeMux) {
 	for _, route := range []struct{ path, kind string }{{"/api/conversations/{id}", "conversation"}, {"/api/tasks/{id}/chat", "main"}, {"/api/tasks/{id}/intents/{iid}", "worker"}} {
 		for _, method := range []string{"GET", "POST", "DELETE"} {
-			mux.HandleFunc(method+" "+route.path+"/side-questions", func(w http.ResponseWriter, r *http.Request) {
+			handleRoute(mux, method+" "+route.path+"/side-questions", func(w http.ResponseWriter, r *http.Request) {
 				p, ok := s.sideParent(w, r, route.kind)
 				if ok {
 					s.handleSideQuestions(w, r, p)
@@ -281,8 +281,8 @@ func (s *Server) registerSideRoutes(mux *http.ServeMux) {
 			})
 		}
 	}
-	mux.HandleFunc("GET /api/side-questions/{requestID}/events", s.sideEvents)
-	mux.HandleFunc("POST /api/side-questions/{requestID}/cancel", s.cancelSideRequest)
+	handleRoute(mux, "GET /api/side-questions/{requestID}/events", s.sideEvents)
+	handleRoute(mux, "POST /api/side-questions/{requestID}/cancel", s.cancelSideRequest)
 }
 
 func (s *Server) handleSideQuestions(w http.ResponseWriter, r *http.Request, p sidequestion.Parent) {

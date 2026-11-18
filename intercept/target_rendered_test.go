@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The gate inside the custom tools: GateRenderedURL and GateRenderedCommand

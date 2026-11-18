@@ -89,7 +89,12 @@ export class BrowserTabs {
     wc.on("render-process-gone", (_e, details) => send({ type: "gone", reason: details.reason }));
     // New windows open in the same tab: a popup would escape the pane's bounds
     // and, worse, the visible area the operator is watching.
+    // Dangerous schemes (file:, javascript:) are strictly denied.
     wc.setWindowOpenHandler(({ url }) => {
+      const lower = url.trim().toLowerCase();
+      if (!lower.startsWith("http://") && !lower.startsWith("https://") && lower !== "about:blank") {
+        return { action: "deny" };
+      }
       void wc.loadURL(url).catch(() => undefined);
       return { action: "deny" };
     });
@@ -121,7 +126,13 @@ export class BrowserTabs {
   navigate(tabId: string, url: string): void {
     const view = this.views.get(tabId);
     if (!view) return;
-    const target = /^[a-z]+:\/\//i.test(url) ? url : `https://${url}`;
+    const trimmed = (url || "").trim();
+    const lower = trimmed.toLowerCase();
+    if (lower.startsWith("file:") || lower.startsWith("javascript:") || lower.startsWith("vbscript:")) {
+      console.warn(`[browser] blocked unsafe scheme navigation: ${trimmed}`);
+      return;
+    }
+    const target = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     void view.webContents.loadURL(target).catch(() => undefined);
   }
 

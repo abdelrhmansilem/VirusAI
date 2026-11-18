@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Input bundles what the report needs.

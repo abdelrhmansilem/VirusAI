@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // open is a profile that does not limit, for the tests of one lever.

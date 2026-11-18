@@ -39,7 +39,7 @@ usable. No manual step of any kind is allowed between launch and the first page.
 
 ### User Story 2 - A separate identity from upstream (Priority: P1)
 
-A developer reads the tree and sees one product: `github.com/virusboda/virusai`, `cmd/virusai`,
+A developer reads the tree and sees one product: `github.com/abdelrhmansilem/virusai`, `cmd/virusai`,
 `VIRUSAI_*` environment variables, `virusai_token`, no upstream name in the source.
 
 **Why this priority**: the fork is private and one-way. A half-renamed tree makes every later change

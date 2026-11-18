@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/config"
-	"github.com/virusboda/virusai/pgkit"
-	"github.com/virusboda/virusai/server"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/config"
+	"github.com/abdelrhmansilem/virusai/pgkit"
+	"github.com/abdelrhmansilem/virusai/server"
 )
 
 // version is the build version, injected at release time via

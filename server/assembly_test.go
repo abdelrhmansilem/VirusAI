@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // hasSkillTool reports whether the packed tool set contains the Skill meta-tool.

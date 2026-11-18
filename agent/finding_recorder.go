@@ -3,7 +3,7 @@ package agent
 import (
 	"context"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // FindingRecorder is injected by the host; agents never synthesize or copy

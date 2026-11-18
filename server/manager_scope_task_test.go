@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // TestScopeLoaderWithTaskFailClosed proves the fail-closed loader without a
@@ -98,7 +98,7 @@ func TestScopeLoaderWithTaskPerTaskScopesAndRescope(t *testing.T) {
 
 	// A is the active task. Each task is judged against its OWN scope.
 	m.SetActive(taskA.ID)
-	check(hostA, taskA.ID, true) // A -> A allowed
+	check(hostA, taskA.ID, true)  // A -> A allowed
 	check(hostB, taskA.ID, false) // A -> B denied
 	check(hostB, taskB.ID, true)  // B -> B allowed while A is active
 	check(hostA, taskB.ID, false) // B -> A denied while A is active

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/egress"
 )
 
 func TestProxyEnvEmptyIsNil(t *testing.T) {

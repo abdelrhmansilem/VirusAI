@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/url"
 
-	"github.com/virusboda/virusai/egress"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/intercept"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

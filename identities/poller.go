@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 const (

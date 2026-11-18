@@ -6,9 +6,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
-	"github.com/virusboda/virusai/sidequestion"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/sidequestion"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"

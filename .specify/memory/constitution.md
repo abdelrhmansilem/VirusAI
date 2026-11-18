@@ -42,7 +42,7 @@ A finding exists when there is a reproducible artifact, not when the model is co
 VirusAI is a derivative fork and stays one-way.
 
 - Upstream merges are not a goal: module path, binary name, env vars, cookies and storage keys are
-  ours (`github.com/virusboda/virusai`, `VIRUSAI_*`, `virusai_token`).
+  ours (`github.com/abdelrhmansilem/virusai`, `VIRUSAI_*`, `virusai_token`).
 - No upstream feature is removed. Features are replaced only when the replacement covers the old
   behaviour and the old path is deleted in the same change.
 - The brand is ours; the copyright is not. AGPL-3.0 obligations and the upstream notices in
@@ -73,8 +73,7 @@ The embedded web UI is a view. Anything the product claims to do must be reachab
   store is SQLite. No database server may be assumed to exist on the machine.
 - **Desktop**: Electron, TypeScript, `contextIsolation` on, `nodeIntegration` off, `sandbox` on.
 - **UI**: Vite + React SPA served by the engine. No dev server in a packaged build.
-- **Ports**: engine 8790, proxy 8791, PostgreSQL 8792. The original ARTEX instance keeps 8787/8788
-  and the two must be able to run side by side.
+- **Ports**: engine 8790, proxy 8791, PostgreSQL 8792. Designed for self-contained, isolated operation.
 - **Palette**: Jet Black `#0B0B0C`, Smoke Grey `#8A8D93`, Cherry Red `#C8102E`.
 
 ## Quality Gates

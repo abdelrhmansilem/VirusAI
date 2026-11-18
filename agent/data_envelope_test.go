@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Pure tests for the F3 data envelope (#124): no database.

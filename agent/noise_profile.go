@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/egress"
 )
 
 // noiseProfileHeader starts the code-owned noise block. The block is appended to

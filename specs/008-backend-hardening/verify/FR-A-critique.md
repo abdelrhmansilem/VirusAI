@@ -225,7 +225,7 @@ Targeted suite:
     --- PASS: TestSinkToScopeGateTaskAttribution
     --- PASS: TestForgedTaskHeaderCannotInjectAttribution (X-VirusAI-Task, X-Task-ID)
     --- PASS: TestScopeGateExemptPathStripsTaskHeaders
-    ok  github.com/virusboda/virusai/traffic
+    ok  github.com/abdelrhmansilem/virusai/traffic
 
 Negative proof — with the two source files temporarily reverted to the buggy HEAD versions, both
 new tests FAIL with exactly the killer symptoms, then fixed versions were restored:
@@ -237,7 +237,7 @@ new tests FAIL with exactly the killer symptoms, then fixed versions were restor
 Regression:
 
     $ go test ./traffic
-    ok  github.com/virusboda/virusai/traffic  133.441s
+    ok  github.com/abdelrhmansilem/virusai/traffic  133.441s
 
     $ go build ./...
     BUILD_EXIT=0

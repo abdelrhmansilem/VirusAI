@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestFindingPaginationParam(t *testing.T) {

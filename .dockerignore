@@ -3,7 +3,8 @@
 web/.next
 web/out
 server/webui/dist
-/artex
+/virusai
+/virusai.exe
 data
 keys
 backups

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Rendering for the findings page "Export": renders a batch of findings table rows

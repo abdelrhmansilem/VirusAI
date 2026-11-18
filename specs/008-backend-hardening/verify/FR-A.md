@@ -131,7 +131,7 @@ stripped by `scopeGate.Requestheaders`. Neither reaches the target or the record
 ```
 === RUN   TestWebFetchLiveScopeGate
 --- PASS: TestWebFetchLiveScopeGate (0.18s)
-ok  github.com/virusboda/virusai/agent  5.312s
+ok  github.com/abdelrhmansilem/virusai/agent  5.312s
 ```
 
 ## Fail-closed loader (T-08) — unit proof

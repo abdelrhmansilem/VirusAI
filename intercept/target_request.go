@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Block codes a target request can end with. They are carried in the

@@ -40,15 +40,15 @@ type MemoryFact struct {
 }
 
 var (
-	ErrMemoryTextEmpty        = errors.New("text cannot be empty")
-	ErrMemoryTextTooLong      = fmt.Errorf("text must be at most %d characters", MemoryTextMaxRunes)
-	ErrMemoryLayerInvalid     = errors.New("layer must be identity, engagement or lesson")
-	ErrMemoryStateInvalid     = errors.New("state must be hypothesis or confirmed")
+	ErrMemoryTextEmpty         = errors.New("text cannot be empty")
+	ErrMemoryTextTooLong       = fmt.Errorf("text must be at most %d characters", MemoryTextMaxRunes)
+	ErrMemoryLayerInvalid      = errors.New("layer must be identity, engagement or lesson")
+	ErrMemoryStateInvalid      = errors.New("state must be hypothesis or confirmed")
 	ErrMemoryIdentityConfirmed = errors.New("identity facts are always confirmed")
-	ErrMemoryFactNotFound     = errors.New("memory fact not found")
+	ErrMemoryFactNotFound      = errors.New("memory fact not found")
 	// ErrLessonNeedsPromotion is the product gate: the generic create path can
 	// never write a lesson, because only a confirmed finding may produce one.
-	ErrLessonNeedsPromotion = errors.New("lessons are promoted from confirmed findings")
+	ErrLessonNeedsPromotion  = errors.New("lessons are promoted from confirmed findings")
 	ErrLessonAlreadyPromoted = errors.New("finding is already promoted to a lesson in this project")
 	ErrFindingNotConfirmed   = errors.New("finding is not confirmed")
 )
@@ -85,7 +85,7 @@ func validMemoryState(state string) error {
 
 // ListIdentityFacts returns the global identity facts newest first.
 func (d *DB) ListIdentityFacts() ([]*MemoryFact, error) {
-	return d.queryMemoryFacts(`SELECT `+memoryFactCols+` FROM memory_facts
+	return d.queryMemoryFacts(`SELECT ` + memoryFactCols + ` FROM memory_facts
 WHERE project_id IS NULL ORDER BY id DESC`)
 }
 

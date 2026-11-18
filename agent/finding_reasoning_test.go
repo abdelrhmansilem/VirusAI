@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Pure: report_finding advertises counterevidence / confidence_rationale as

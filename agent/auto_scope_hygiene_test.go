@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // TestTaskScopeLabelIsHonest pins the task_scope wording while the RoE is not

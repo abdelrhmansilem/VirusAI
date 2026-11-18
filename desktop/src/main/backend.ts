@@ -97,6 +97,31 @@ export class Backend extends EventEmitter {
     const dataDir = path.join(app.getPath("userData"), "data");
     fs.mkdirSync(dataDir, { recursive: true });
 
+    const keysDir = path.join(app.getPath("userData"), "keys");
+    fs.mkdirSync(keysDir, { recursive: true });
+
+    // Seed keys from binDir or repo root if they already exist
+    const binDir = path.dirname(bin);
+    for (const keyFile of ["secret.key", "jwt.key"]) {
+      const dest = path.join(keysDir, keyFile);
+      if (!fs.existsSync(dest)) {
+        const candidates = [
+          path.join(binDir, keyFile),
+          path.join(app.getPath("userData"), keyFile),
+          path.join(app.getAppPath(), "..", keyFile),
+          path.join(app.getAppPath(), "..", "..", keyFile),
+        ];
+        for (const cand of candidates) {
+          if (fs.existsSync(cand)) {
+            try {
+              fs.copyFileSync(cand, dest);
+              break;
+            } catch {}
+          }
+        }
+      }
+    }
+
     const args = [
       "-addr",
       `127.0.0.1:${this.settings.backendPort}`,
@@ -108,7 +133,10 @@ export class Backend extends EventEmitter {
       dataDir,
     ];
 
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      VIRUSAI_JWT_KEY_DIR: keysDir,
+    };
     if (this.settings.pgDsn) env.VIRUSAI_PG_DSN = this.settings.pgDsn;
 
     this.state.starting = true;
@@ -239,6 +267,7 @@ export class Backend extends EventEmitter {
   private async waitHealthy(timeoutMs: number): Promise<boolean> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      if (!this.child) return false;
       try {
         const res = await fetch(`${this.state.baseUrl}/api/health`, {
           signal: AbortSignal.timeout(1500),

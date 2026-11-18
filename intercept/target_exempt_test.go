@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // An operator may exempt a private unicast IP literal, never a loopback,

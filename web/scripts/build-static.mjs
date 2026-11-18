@@ -17,7 +17,7 @@ const result = spawnSync(process.execPath, [nextBin, "build", "--webpack"], {
     ...process.env,
     NEXT_EXPORT: "1",
     NEXT_TELEMETRY_DISABLED: "1",
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --max-old-space-size=4096`.trim(),
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --max-old-space-size=2560`.trim(),
   },
   stdio: logFile ? ["ignore", stdout, stderr] : "inherit",
 });

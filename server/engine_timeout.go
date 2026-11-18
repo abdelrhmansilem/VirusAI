@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Task-level timeout coordinator (see docs/task-timeout-and-settle-design.md §4/§8.5).

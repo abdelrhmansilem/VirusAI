@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // ExternalExchange is one captured request/response pair handed in from

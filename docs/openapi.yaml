@@ -1,0 +1,227 @@
+openapi: 3.1.0
+info:
+  title: VirusAI Engine API
+  description: REST and Real-Time Agentic Offensive Security Engine API
+  version: 2.2.0
+servers:
+  - url: http://127.0.0.1:8790
+    description: Local Engine Instance
+paths:
+  /api/health:
+    get:
+      summary: Engine Health Check
+      responses:
+        '200':
+          description: Health and version status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  service:
+                    type: string
+                  version:
+                    type: string
+  /api/auth/status:
+    get:
+      summary: Auth Initialization Status
+      responses:
+        '200':
+          description: Setup state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  initialized:
+                    type: boolean
+  /api/auth/init:
+    post:
+      summary: Initialize Master Admin Credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, setup_token]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+                setup_token:
+                  type: string
+      responses:
+        '200':
+          description: Admin created and JWT issued
+  /api/auth/login:
+    post:
+      summary: User Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Logged in successfully
+  /api/auth/logout:
+    post:
+      summary: Terminate Session
+      responses:
+        '200':
+          description: Cookie cleared
+  /api/auth/me:
+    get:
+      summary: Current Authenticated User Details
+      responses:
+        '200':
+          description: User info
+  /api/stats:
+    get:
+      summary: Platform Overview Statistics
+      responses:
+        '200':
+          description: Platform and exploration metrics
+  /api/metrics:
+    get:
+      summary: Prometheus Metrics
+      responses:
+        '200':
+          description: Prometheus exposition text format
+  /api/tasks:
+    get:
+      summary: List Penetration Testing Tasks
+      responses:
+        '200':
+          description: List of tasks
+    post:
+      summary: Create New Task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description, goal]
+              properties:
+                description:
+                  type: string
+                goal:
+                  type: string
+                timeout_seconds:
+                  type: integer
+      responses:
+        '201':
+          description: Task created
+  /api/tasks/{id}:
+    get:
+      summary: Get Task Details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task details
+    patch:
+      summary: Update Task Configuration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated task
+    delete:
+      summary: Delete Task Workspace
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted task
+  /api/traffic:
+    get:
+      summary: Query Proxied HTTP Exchanges
+      parameters:
+        - name: offset
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Traffic log entries
+  /api/traffic/intercept:
+    get:
+      summary: List Intercepted In-Flight Requests
+      responses:
+        '200':
+          description: Intercepted entries
+    post:
+      summary: Toggle Proxy Interception
+      responses:
+        '200':
+          description: Intercept toggled
+  /api/llm/profiles:
+    get:
+      summary: List Configured LLM Profiles
+      responses:
+        '200':
+          description: Profiles list
+    post:
+      summary: Add New LLM Profile
+      responses:
+        '201':
+          description: Profile created
+  /api/guard/audit:
+    get:
+      summary: Query Guardrail Audit Log
+      parameters:
+        - name: task_id
+          in: query
+          schema:
+            type: string
+        - name: tool_name
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Security audit log entries
+  /api/settings:
+    get:
+      summary: Get Platform Settings
+      responses:
+        '200':
+          description: Global settings
+    put:
+      summary: Update Platform Settings
+      responses:
+        '200':
+          description: Settings updated

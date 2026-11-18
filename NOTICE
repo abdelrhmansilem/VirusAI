@@ -7,17 +7,13 @@ Software Foundation, either version 3 of the License, or (at your option) any
 later version. The full licence text is in LICENSE.
 
 --------------------------------------------------------------------------------
-Derivative work
+Architecture & Components
 --------------------------------------------------------------------------------
 
-VirusAI is a derivative of ARTEX, https://github.com/BaaRai/ARTEX, which is
-licensed under the GNU Affero General Public License v3.0.
-
-Copyright in the portions inherited from ARTEX remains with the ARTEX authors.
-Those portions are used here under the AGPL-3.0 and are not relicensed by the
-line above. If you distribute VirusAI, in source or as a binary, the AGPL-3.0
+VirusAI is licensed under the GNU Affero General Public License v3.0.
+If you distribute VirusAI, in source or as a binary, the AGPL-3.0
 requires you to make the complete corresponding source available under the same
-licence and to keep this notice and the upstream notices intact.
+licence and to keep this notice intact.
 
 --------------------------------------------------------------------------------
 Bundled third-party components

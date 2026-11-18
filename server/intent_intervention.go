@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 const maxWorkerMessageBytes = 64 << 10

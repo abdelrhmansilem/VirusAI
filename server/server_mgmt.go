@@ -23,11 +23,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/notify"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/skill"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // validSkillName checks the agentskills.io name constraints, widened so a skill can

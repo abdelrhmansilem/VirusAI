@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 )
 
 // Full chain against a real PG: Recorder → norma provider → capturing transport

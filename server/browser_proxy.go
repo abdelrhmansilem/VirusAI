@@ -80,10 +80,10 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
     <button type="submit">Browse</button>
   </form>
   <div class="shortcuts">
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fwww.google.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://www.google.com'},'*');}catch(e){}">Google</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Freelzatk.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://reelzatk.com'},'*');}catch(e){}">Reelzatk</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fgithub.com%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://github.com'},'*');}catch(e){}">GitHub</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=http%%3A%%2F%%2F127.0.0.1:8790%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'http://127.0.0.1:8790'},'*');}catch(e){}">Local Target (8790)</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin (Testing)</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fowasp.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://owasp.org'},'*');}catch(e){}">OWASP</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fportswigger.net%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://portswigger.net'},'*');}catch(e){}">PortSwigger</a>
   </div>
 </div>
 </body>
@@ -338,7 +338,6 @@ func safeHTML(s string) string {
 	s = strings.ReplaceAll(s, "\"", "&quot;")
 	return s
 }
-
 
 func isBlockedHost(host string) bool {
 	h := strings.ToLower(strings.TrimSpace(host))

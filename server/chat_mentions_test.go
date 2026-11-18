@@ -13,9 +13,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestChatMentionParsing(t *testing.T) {

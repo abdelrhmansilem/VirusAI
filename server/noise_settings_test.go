@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/egress"
 )
 
 func TestNoiseProfileSettingHTTP(t *testing.T) {

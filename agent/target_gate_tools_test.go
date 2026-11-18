@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // The domain tools read and write the platform's own records (the exploration

@@ -424,7 +424,7 @@ def main() -> None:
     ap.add_argument("--container-port", type=int, default=3000)
     ap.add_argument("--corpus-url", help="use an already-running deployment instead of docker")
     ap.add_argument("--task-timeout", type=int, default=5400, help="task timeout_seconds")
-    ap.add_argument("--virusai-url", "--artex-url", dest="virusai_url", default=os.environ.get("VIRUSAI_BASE", os.environ.get("ARTEX_BASE", "http://localhost:8790")))
+    ap.add_argument("--virusai-url", dest="virusai_url", default=os.environ.get("VIRUSAI_BASE", "http://localhost:8790"))
     ap.add_argument("--gt-version", default="v1")
     ap.add_argument("--subject-model", default="", help="model the task's active profile runs on (for the self-judge guard); required unless --deploy-only")
     ap.add_argument("--judge-url", default=os.environ.get("JUDGE_BASE_URL", ""))
@@ -445,9 +445,9 @@ def main() -> None:
     if not args.deploy_only:
         if not args.subject_model:
             raise SystemExit("--subject-model is required (the model under test, for the self-judge guard)")
-        token = os.environ.get("VIRUSAI_TOKEN") or os.environ.get("ARTEX_TOKEN", "")
+        token = os.environ.get("VIRUSAI_TOKEN", "")
         if not token:
-            key_path = os.environ.get("VIRUSAI_JWT_KEY") or os.environ.get("ARTEX_JWT_KEY", "")
+            key_path = os.environ.get("VIRUSAI_JWT_KEY", "")
             if not key_path:
                 raise SystemExit("need VIRUSAI_TOKEN or VIRUSAI_JWT_KEY")
             token = mint_jwt(key_path)

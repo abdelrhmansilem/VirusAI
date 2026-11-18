@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func names(tools []actool.CoreTool) map[string]actool.CoreTool {

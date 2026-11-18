@@ -27,8 +27,11 @@ export default function TerminalPage() {
   const [activeTab, setActiveTab] = React.useState("term-1");
 
   React.useEffect(() => {
+    const token = auth.getToken();
+    // Never send "Bearer " with an empty token: extractToken treats that prefix as
+    // authoritative and would ignore an otherwise-valid HttpOnly auth cookie.
     void fetch("/api/pty/profiles", {
-      headers: { Authorization: `Bearer ${auth.getToken() ?? ""}` },
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { profiles?: ShellProfile[] } | null) => {

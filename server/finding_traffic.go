@@ -13,10 +13,10 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/evidence"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/evidence"
 )
 
 func (s *Server) evidenceStore() *evidence.Store {
@@ -81,13 +81,13 @@ WHERE key=$1 AND system AND NOT(COALESCE(schema->'properties','{}'::jsonb) ? $2)
 
 func (s *Server) registerFindingTraffic(mux *http.ServeMux) {
 	base := "/api/exploration/findings/{id}/traffic"
-	mux.HandleFunc("GET "+base, s.getFindingTraffic)
-	mux.HandleFunc("POST "+base, s.bindFindingTraffic)
-	mux.HandleFunc("PATCH "+base+"/{binding_id}", s.editFindingTraffic)
-	mux.HandleFunc("DELETE "+base+"/{binding_id}", s.editFindingTraffic)
-	mux.HandleFunc("PUT "+base+"/order", s.editFindingTraffic)
-	mux.HandleFunc("GET "+base+"/{binding_id}", s.getFindingTrafficDetail)
-	mux.HandleFunc("GET "+base+"/{binding_id}/body", s.getFindingTrafficBody)
+	handleRoute(mux, "GET "+base, s.getFindingTraffic)
+	handleRoute(mux, "POST "+base, s.bindFindingTraffic)
+	handleRoute(mux, "PATCH "+base+"/{binding_id}", s.editFindingTraffic)
+	handleRoute(mux, "DELETE "+base+"/{binding_id}", s.editFindingTraffic)
+	handleRoute(mux, "PUT "+base+"/order", s.editFindingTraffic)
+	handleRoute(mux, "GET "+base+"/{binding_id}", s.getFindingTrafficDetail)
+	handleRoute(mux, "GET "+base+"/{binding_id}/body", s.getFindingTrafficBody)
 }
 
 func evidenceError(w http.ResponseWriter, err error) {

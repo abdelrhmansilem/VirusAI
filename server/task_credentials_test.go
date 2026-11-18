@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Task credentials (#3): declared at creation, listed/upserted/deleted via the

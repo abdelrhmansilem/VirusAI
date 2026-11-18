@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

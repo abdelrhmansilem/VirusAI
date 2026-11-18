@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // testDB opens a DB connection, skipping if PG is unavailable.

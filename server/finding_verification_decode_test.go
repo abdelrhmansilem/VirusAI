@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/evidence"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/evidence"
 )
 
 const (

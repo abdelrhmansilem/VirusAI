@@ -20,7 +20,9 @@ import { FindingsHub } from "@/components/ide/findings-hub";
 import { TerminalView } from "@/components/ide/terminal-pane";
 import { ProjectSwitcher } from "@/components/project/project-switcher";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
+import { useProjectSessionStore } from "@/stores/project-session-store";
 import { api as backendApi } from "@/lib/api";
+import { toast } from "sonner";
 import { bridge, type AppInfo } from "@/lib/virusai";
 import type { Finding, Project, Task } from "@/lib/types";
 
@@ -39,23 +41,62 @@ export function IdeShell() {
   // Platform View (Unifying IDE & Console in one shell)
   const [activePlatformView, setActivePlatformView] = React.useState<PlatformView>("ide");
 
-  // Workspace Pane Visibility Toggles (Files, Terminal, Browser, AI Agent)
-  const [showFiles, setShowFiles] = React.useState(true);
-  const [showTerminal, setShowTerminal] = React.useState(false);
-  const [showBrowser, setShowBrowser] = React.useState(false);
-  const [showAgent, setShowAgent] = React.useState(false);
+  // Workspace Pane Visibility Toggles (Files, Terminal, Browser, AI Agent) with LocalStorage persistence
+  const [showFiles, setShowFiles] = React.useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ide_show_files");
+      if (saved !== null) return saved === "true";
+    }
+    return true;
+  });
+  const [showTerminal, setShowTerminal] = React.useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ide_show_terminal");
+      if (saved !== null) return saved === "true";
+    }
+    return false;
+  });
+  const [showBrowser, setShowBrowser] = React.useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ide_show_browser");
+      if (saved !== null) return saved === "true";
+    }
+    return false;
+  });
+  const [showAgent, setShowAgent] = React.useState(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("ide_show_agent");
+      if (saved !== null) return saved === "true";
+    }
+    return false;
+  });
 
-  // Terminal & Browser Tabs State
-  const [terminalTabs, setTerminalTabs] = React.useState<{ id: string; profile: string; label: string }[]>([
-    { id: "term-1", profile: "powershell", label: "PowerShell" },
-  ]);
-  const [activeTerminalTab, setActiveTerminalTab] = React.useState("term-1");
+  React.useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("ide_show_files", String(showFiles));
+      localStorage.setItem("ide_show_terminal", String(showTerminal));
+      localStorage.setItem("ide_show_browser", String(showBrowser));
+      localStorage.setItem("ide_show_agent", String(showAgent));
+    }
+  }, [showFiles, showTerminal, showBrowser, showAgent]);
+
+  // Terminal & Browser Tabs State - Wired to Project Session Store
+  const sessionStore = useProjectSessionStore();
+  const currentSession = sessionStore.getCurrentSession();
+  const browserTabs = currentSession.browserTabs || [{ id: "browser-1", url: "about:blank", label: "New Tab" }];
+  const activeBrowserTab = currentSession.activeBrowserTab || "browser-1";
+  const setBrowserTabs = sessionStore.setBrowserTabs;
+  const setActiveBrowserTab = sessionStore.setActiveBrowserTab;
+
+  const terminalTabs = currentSession.terminalTabs || [{ id: "term-1", profile: "powershell", label: "PowerShell" }];
+  const activeTerminalTab = currentSession.activeTerminalTab || "term-1";
+  const setTerminalTabs = sessionStore.setTerminalTabs;
+  const setActiveTerminalTab = sessionStore.setActiveTerminalTab;
   const [pendingTerminalCmd, setPendingTerminalCmd] = React.useState("");
 
-  const [browserTabs, setBrowserTabs] = React.useState<{ id: string; url: string; label: string }[]>([
-    { id: "browser-1", url: "http://127.0.0.1:8791", label: "Proxy Gateway" },
-  ]);
-  const [activeBrowserTab, setActiveBrowserTab] = React.useState("browser-1");
+  // Project Switch Confirmation Modal State
+  const [saveModalOpen, setSaveModalOpen] = React.useState(false);
+  const [pendingSwitchTaskId, setPendingSwitchTaskId] = React.useState<string | null>(null);
 
   // Quick Console Bottom Drawer inside IDE
   const [showConsoleDrawer, setShowConsoleDrawer] = React.useState(false);
@@ -116,24 +157,66 @@ export function IdeShell() {
       .then((res) => {
         if (res?.tasks) {
           setTasks(res.tasks);
-          setActiveTaskId(res.active || (res.tasks[0]?.id ? String(res.tasks[0].id) : ""));
+          const initialId = res.active || (res.tasks[0]?.id ? String(res.tasks[0].id) : "");
+          setActiveTaskId(initialId);
+          if (initialId) {
+            sessionStore.switchProject(initialId);
+          }
         }
       })
       .catch(() => undefined);
   }, []);
 
-  const handleSwitchProject = async (newId: string) => {
-    setActiveTaskId(newId);
+  const confirmSwitchProject = async (saveCurrent: boolean) => {
+    if (!pendingSwitchTaskId) return;
+    const targetId = pendingSwitchTaskId;
+    setSaveModalOpen(false);
+    setPendingSwitchTaskId(null);
+
+    if (saveCurrent && activeTaskId) {
+      sessionStore.saveSession(activeTaskId, {
+        browserTabs,
+        activeBrowserTab,
+        terminalTabs,
+        activeTerminalTab,
+        activeFilePath,
+        activeFileContent,
+        isDirty: false,
+      });
+      toast.success("Project workspace session saved.");
+    }
+
+    sessionStore.switchProject(targetId);
+    setActiveTaskId(targetId);
     try {
-      await backendApi.setActive(newId);
+      await backendApi.setActive(targetId);
     } catch {
       // silent
     }
   };
 
-  const handleProjectChange = React.useCallback((p: Project) => {
-    setActiveTaskId(String(p.id));
-  }, []);
+  const requestSwitchProject = (targetId: string) => {
+    if (!targetId || targetId === activeTaskId) return;
+    if (currentSession.isDirty) {
+      setPendingSwitchTaskId(targetId);
+      setSaveModalOpen(true);
+    } else {
+      sessionStore.switchProject(targetId);
+      setActiveTaskId(targetId);
+      void backendApi.setActive(targetId).catch(() => {});
+    }
+  };
+
+  const handleSwitchProject = (newId: string) => {
+    requestSwitchProject(newId);
+  };
+
+  const handleProjectChange = React.useCallback(
+    (p: Project) => {
+      requestSwitchProject(String(p.id));
+    },
+    [activeTaskId, currentSession.isDirty],
+  );
 
   // A detached window renders exactly one pane.
   React.useEffect(() => {
@@ -206,7 +289,7 @@ export function IdeShell() {
       if (showBrowser && activeCount <= 1) return;
       setShowBrowser((v) => !v);
       if (!showBrowser && browserTabs.length === 0) {
-        setBrowserTabs([{ id: "browser-1", url: "http://127.0.0.1:8791", label: "Proxy Gateway" }]);
+        setBrowserTabs([{ id: "browser-1", url: "about:blank", label: "New Tab" }]);
         setActiveBrowserTab("browser-1");
       }
     } else if (pane === "agent") {
@@ -268,11 +351,11 @@ export function IdeShell() {
     const safeName = findingName.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase().slice(0, 30);
     const notePath = `notes/findings/poc-${safeName}.md`;
     const noteContent = `# Proof of Concept: ${findingName}\n\n**Severity:** ${finding.severity.toUpperCase()}\n**Target Domain:** \`${
-      finding.domain || "target.com"
+      finding.domain || "localhost"
     }\`\n**Target URL:** \`${finding.url || ""}\`\n**Discovered:** ${new Date().toLocaleDateString()}\n\n## 1. Vulnerability Summary\n${
       finding.description || "Describe the vulnerability here."
     }\n\n## 2. Exploitation Steps\n\`\`\`http\n${
-      finding.poc || "GET / HTTP/1.1\nHost: target.com"
+      finding.poc || "GET / HTTP/1.1\nHost: localhost"
     }\n\`\`\`\n\n## 3. Impact Assessment\n- Unauthorized data access or manipulation.\n\n## 4. Remediation Guidance\n- Validate and sanitize input.\n- Implement strict access controls.\n`;
 
     try {
@@ -372,7 +455,7 @@ export function IdeShell() {
   // 3. Security Browser Pane (Proxied on :8791)
   const addBrowserTab = () => {
     const id = `browser-${Date.now()}`;
-    const newTab = { id, url: "http://127.0.0.1:8791", label: "Proxy Gateway" };
+    const newTab = { id, url: "about:blank", label: "New Tab" };
     setBrowserTabs((prev) => [...prev, newTab]);
     setActiveBrowserTab(id);
   };
@@ -680,6 +763,44 @@ export function IdeShell() {
                 onCreatePocNote={handleCreatePocNote}
                 onSendToAgent={handleSendToAgent}
               />
+            </div>
+          </div>
+        )}
+        {/* Save Project Workspace Confirmation Dialog */}
+        {saveModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl animate-in fade-in zoom-in-95">
+              <h3 className="text-base font-bold text-foreground">Save Project Workspace?</h3>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                You have active tabs and workspace modifications in this project. Would you like to save your current
+                browser tabs, open files, and terminal session before switching?
+              </p>
+              <div className="mt-6 flex items-center justify-end gap-2 font-mono text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaveModalOpen(false);
+                    setPendingSwitchTaskId(null);
+                  }}
+                  className="rounded-md border border-border px-3 py-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmSwitchProject(false)}
+                  className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-destructive hover:bg-destructive/20 transition-colors"
+                >
+                  Don't Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void confirmSwitchProject(true)}
+                  className="rounded-md bg-primary px-4 py-1.5 font-bold text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs"
+                >
+                  Save & Switch
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import path from "node:path";
 
 export interface DirEntry {
@@ -20,10 +21,24 @@ const SKIP = new Set([".git", "node_modules", ".next", "__pycache__", ".venv", "
  * path outside the root, and never follows a symlink out of it.
  */
 export class FsBridge {
-  constructor(private root: string) {}
+  private realRoot: string;
+
+  constructor(private root: string) {
+    this.root = path.resolve(root);
+    this.realRoot = FsBridge.resolveRealRootSync(this.root);
+  }
+
+  private static resolveRealRootSync(root: string): string {
+    try {
+      return fsSync.realpathSync.native(root);
+    } catch {
+      return root;
+    }
+  }
 
   setRoot(root: string): void {
     this.root = path.resolve(root);
+    this.realRoot = FsBridge.resolveRealRootSync(this.root);
   }
 
   getRoot(): string {
@@ -31,8 +46,8 @@ export class FsBridge {
   }
 
   private resolve(rel: string): string {
-    const target = path.resolve(this.root, rel || ".");
-    const relative = path.relative(this.root, target);
+    const target = path.resolve(this.realRoot, rel || ".");
+    const relative = path.relative(this.realRoot, target);
     if (relative.startsWith("..") || path.isAbsolute(relative)) {
       throw new Error("path escapes the workspace root");
     }
@@ -43,7 +58,7 @@ export class FsBridge {
     const target = this.resolve(rel);
     try {
       const real = await fs.realpath(target);
-      const relative = path.relative(this.root, real);
+      const relative = path.relative(this.realRoot, real);
       if (relative.startsWith("..") || path.isAbsolute(relative)) {
         throw new Error("path escapes the workspace root through a link");
       }
@@ -72,7 +87,7 @@ export class FsBridge {
       }
       out.push({
         name: entry.name,
-        path: path.relative(this.root, full).split(path.sep).join("/"),
+        path: path.relative(this.realRoot, full).split(path.sep).join("/"),
         dir: entry.isDirectory(),
         size,
         mtime,
@@ -108,7 +123,7 @@ export class FsBridge {
 
   async remove(rel: string): Promise<void> {
     const target = await this.resolveReal(rel);
-    if (target === this.root) throw new Error("refusing to delete the workspace root");
+    if (target === this.root || target === this.realRoot) throw new Error("refusing to delete the workspace root");
     await fs.rm(target, { recursive: true, force: true });
   }
 

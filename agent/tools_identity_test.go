@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/identities"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/identities"
 )
 
 type agentMockProvider struct{ seq atomic.Int64 }

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/virusboda/virusai/traffic"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 // Ingest caps: a browser tab can produce a burst of entries, but the ingest

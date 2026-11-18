@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/agent"
 )
 
 // PG: on an existing database whose add_task_scope row still holds the old

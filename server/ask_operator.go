@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 const askOperatorMaxImage = 10 << 20

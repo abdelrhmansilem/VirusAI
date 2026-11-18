@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // No read endpoint returns a stored secret in clear, and a masked placeholder

@@ -12,11 +12,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/guard"
-	"github.com/virusboda/virusai/intercept"
-	"github.com/virusboda/virusai/llmrec"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/guard"
+	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 )
 
 // judgeWorkerLane is the usage-ledger "worker" label for intercept fallback-judge

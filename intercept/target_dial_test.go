@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Step 2.1: the pinned dialer of the platform-owned HTTP clients. Without a

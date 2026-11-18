@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -114,16 +115,21 @@ func TestLoadOrCreateJWTKeyGenerates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(key) != 32 {
-		t.Fatalf("len(key)=%d want 32", len(key))
+	// A generated key is base64 of 32 crypto-random bytes (256-bit entropy).
+	raw, err := base64.StdEncoding.DecodeString(string(key))
+	if err != nil {
+		t.Fatalf("key %q is not valid base64: %v", key, err)
+	}
+	if len(raw) != 32 {
+		t.Fatalf("decoded key length=%d want 32", len(raw))
 	}
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data) != 32 || string(data) != string(key) {
-		t.Fatalf("file holds %d bytes, want the 32 returned", len(data))
+	if string(data) != string(key) {
+		t.Fatalf("file holds %q, want the returned key %q", data, key)
 	}
 	assertKeyFileMode(t, path)
 	assertMissing(t, filepath.Join(dataDir, jwtKeyFilename))
@@ -134,6 +140,29 @@ func TestLoadOrCreateJWTKeyGenerates(t *testing.T) {
 	}
 	if string(again) != string(key) {
 		t.Fatal("second load returned a different key")
+	}
+}
+
+func TestNewJWTKeyIsRandomAndBase64(t *testing.T) {
+	first, err := newJWTKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := newJWTKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range [][]byte{first, second} {
+		raw, err := base64.StdEncoding.DecodeString(string(key))
+		if err != nil {
+			t.Fatalf("key %q is not valid base64: %v", key, err)
+		}
+		if len(raw) != 32 {
+			t.Fatalf("decoded key length=%d want 32", len(raw))
+		}
+	}
+	if string(first) == string(second) {
+		t.Fatal("two generated keys are identical")
 	}
 }
 

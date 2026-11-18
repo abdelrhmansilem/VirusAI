@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 func TestInterceptBatchDecideHTTP(t *testing.T) {

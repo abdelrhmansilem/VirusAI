@@ -44,45 +44,9 @@ export function FindingsHub({ activeTaskId, onCreatePocNote, onSendToAgent }: Fi
         }
       }
     } catch {
-      // Mock findings if none logged yet
+      // Keep empty if none logged or API fails
       if (findings.length === 0) {
-        const sample: Finding[] = [
-          {
-            id: 1,
-            name: "Blind SQL Injection in Account Recovery",
-            severity: "critical" as Severity,
-            domain: "auth.target.com",
-            url: "https://auth.target.com/api/reset-password",
-            status: "unverified",
-            description: "Time-based blind SQL injection detected on the `email` JSON parameter.",
-            poc: "POST /api/reset-password HTTP/1.1\nHost: auth.target.com\n\n{\"email\": \"admin' AND (SELECT 1 FROM (SELECT(SLEEP(5)))a)-- -\"}",
-            created_at: new Date().toISOString(),
-          } as unknown as Finding,
-          {
-            id: 2,
-            name: "IDOR Exposing User PII via Order API",
-            severity: "high" as Severity,
-            domain: "shop.target.com",
-            url: "https://shop.target.com/orders/v2/invoice?order_id=4091",
-            status: "confirmed",
-            description: "Missing access control allows any authenticated user to view other customers' invoices.",
-            poc: "GET /orders/v2/invoice?order_id=4092 HTTP/1.1\nAuthorization: Bearer <attacker_jwt>",
-            created_at: new Date(Date.now() - 3600000).toISOString(),
-          } as unknown as Finding,
-          {
-            id: 3,
-            name: "CORS Misconfiguration on Internal GraphQL Endpoint",
-            severity: "medium" as Severity,
-            domain: "api.target.com",
-            url: "https://api.target.com/graphql",
-            status: "confirmed",
-            description: "Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true.",
-            poc: "Origin: https://evil.com\nAccess-Control-Allow-Origin: https://evil.com",
-            created_at: new Date(Date.now() - 7200000).toISOString(),
-          } as unknown as Finding,
-        ];
-        setFindings(sample);
-        setSelectedFinding(sample[0]);
+        setFindings([]);
       }
     } finally {
       setLoading(false);

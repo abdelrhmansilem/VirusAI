@@ -3,8 +3,8 @@ package server
 import (
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Server-side resolution of the retry policy; see docs/llm-retry-design.md. Of the five layers:

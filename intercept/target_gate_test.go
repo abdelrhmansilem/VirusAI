@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // fakeStore is the gate's store without a database. approve and revoke do what

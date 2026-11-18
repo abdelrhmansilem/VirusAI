@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/llmrec"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 )
 
 // Hierarchical run budgets (agent/budget.go), off unless an VIRUSAI_*_BUDGET_* env

@@ -134,23 +134,14 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   // ==========================================
   // Intercept State
   // ==========================================
-  const initialInterceptRaw =
-    "POST /api/v1/auth/session HTTP/1.1\nHost: target.com\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI/2.0\nAccept: application/json\nContent-Type: application/json\nAuthorization: Bearer eyJhbGciOiJIUzI1Ni...\n\n{\n  \"role\": \"user\",\n  \"action\": \"elevate_privileges\",\n  \"debug\": true\n}";
+  const initialInterceptRaw = "";
 
   const [interceptActive, setInterceptActive] = React.useState(false);
-  const [interceptQueue, setInterceptQueue] = React.useState<InterceptedRequest[]>([
-    {
-      id: "int-1",
-      method: "POST",
-      url: "https://target.com/api/v1/auth/session",
-      rawRequest: initialInterceptRaw,
-      timestamp: new Date().toLocaleTimeString(),
-    },
-  ]);
-  const [selectedInterceptId, setSelectedInterceptId] = React.useState<string>("int-1");
-  const [tamperedMethod, setTamperedMethod] = React.useState("POST");
-  const [tamperedUrl, setTamperedUrl] = React.useState("https://target.com/api/v1/auth/session");
-  const [tamperedRaw, setTamperedRaw] = React.useState(initialInterceptRaw);
+  const [interceptQueue, setInterceptQueue] = React.useState<InterceptedRequest[]>([]);
+  const [selectedInterceptId, setSelectedInterceptId] = React.useState<string>("");
+  const [tamperedMethod, setTamperedMethod] = React.useState("GET");
+  const [tamperedUrl, setTamperedUrl] = React.useState("");
+  const [tamperedRaw, setTamperedRaw] = React.useState("");
   const [onlyInScopeIntercept, setOnlyInScopeIntercept] = React.useState(true);
   const [ignoreStaticAssets, setIgnoreStaticAssets] = React.useState(true);
 
@@ -235,9 +226,9 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   // Repeater State (Burp Suite-style Raw Stream)
   // ==========================================
   const initialRepMethod = "GET";
-  const initialRepUrl = "https://httpbin.org/get";
+  const initialRepUrl = "http://127.0.0.1:8790/api/health";
   const initialRepRaw =
-    "GET /get HTTP/1.1\nHost: httpbin.org\nUser-Agent: VirusAI/2.0 (Offensive Security IDE)\nAccept: application/json\n\n";
+    "GET /api/health HTTP/1.1\nHost: 127.0.0.1:8790\nUser-Agent: VirusAI/2.0 (Offensive Security IDE)\nAccept: application/json\n\n";
 
   const [repMethod, setRepMethod] = React.useState(initialRepMethod);
   const [repUrl, setRepUrl] = React.useState(initialRepUrl);
@@ -321,8 +312,6 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   // Scope Gate State
   // ==========================================
   const [scopeDomains, setScopeDomains] = React.useState<string[]>([
-    "*.target.com",
-    "api.target.com",
     "127.0.0.1",
     "localhost",
   ]);
@@ -341,53 +330,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
         }
       }
     } catch {
-      // Mock sample traffic if proxy is idle
-      if (trafficItems.length === 0) {
-        setTrafficItems([
-          {
-            id: "tx-1",
-            method: "GET",
-            scheme: "https",
-            host: "target.com",
-            path: "/api/v1/user/profile",
-            url: "https://target.com/api/v1/user/profile",
-            status: 200,
-            duration_ms: 84,
-            created_at: new Date().toISOString(),
-            ts: new Date().toISOString(),
-            content_type: "application/json",
-            resp_len: 128,
-          },
-          {
-            id: "tx-2",
-            method: "POST",
-            scheme: "https",
-            host: "target.com",
-            path: "/api/v1/auth/login",
-            url: "https://target.com/api/v1/auth/login",
-            status: 401,
-            duration_ms: 120,
-            created_at: new Date().toISOString(),
-            ts: new Date().toISOString(),
-            content_type: "application/json",
-            resp_len: 64,
-          },
-          {
-            id: "tx-3",
-            method: "GET",
-            scheme: "https",
-            host: "unauthorized-cdn.net",
-            path: "/tracker.js",
-            url: "https://unauthorized-cdn.net/tracker.js",
-            status: 403,
-            duration_ms: 12,
-            created_at: new Date().toISOString(),
-            ts: new Date().toISOString(),
-            content_type: "application/javascript",
-            resp_len: 32,
-          },
-        ]);
-      }
+      // Do not inject fake mock data in production
     } finally {
       setLoadingHistory(false);
     }
@@ -395,7 +338,10 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
   React.useEffect(() => {
     void fetchTraffic();
-    const interval = setInterval(fetchTraffic, 4000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void fetchTraffic();
+    }, 4000);
     return () => clearInterval(interval);
   }, [fetchTraffic]);
 
@@ -413,37 +359,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
         setSelectedDetail(detail);
       })
       .catch(() => {
-        // Fallback simulated detail
-        setSelectedDetail({
-          id: selectedExchange.id,
-          method: selectedExchange.method,
-          scheme: selectedExchange.scheme,
-          host: selectedExchange.host,
-          path: selectedExchange.path,
-          status: selectedExchange.status,
-          duration_ms: selectedExchange.duration_ms,
-          created_at: selectedExchange.created_at,
-          req: "",
-          resp: "",
-          request_headers: {
-            Host: selectedExchange.host,
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VirusAI-Sec/2.0",
-            Accept: "*/*",
-            "X-Proxy-By": "VirusAI-Recorder-8791",
-          },
-          request_body: selectedExchange.method === "POST" ? '{"username":"admin","password":"password123"}' : "",
-          response_headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            Server: "nginx",
-            "Content-Length": "128",
-          },
-          response_body:
-            selectedExchange.status === 200
-              ? '{\n  "status": "success",\n  "user": {\n    "id": 1337,\n    "role": "admin",\n    "email": "admin@target.com"\n  }\n}'
-              : selectedExchange.status === 403
-              ? '{\n  "error": "Forbidden",\n  "reason": "Host not admitted by VirusAI Scope Gate"\n}'
-              : '{\n  "error": "Invalid credentials"\n}',
-        });
+        setSelectedDetail(null);
       })
       .finally(() => setLoadingDetail(false));
   }, [selectedExchange]);
@@ -784,7 +700,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                       type="text"
                       value={tamperedUrl}
                       onChange={(e) => handleTamperedUrlChange(e.target.value)}
-                      placeholder="https://target.com/endpoint"
+                      placeholder="http://127.0.0.1:8080/api"
                       className="h-8 min-w-[240px] flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"
                     />
                   </div>
@@ -800,7 +716,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                     <textarea
                       value={tamperedRaw}
                       onChange={(e) => handleTamperedRawChange(e.target.value)}
-                      placeholder="GET / HTTP/1.1\nHost: target.com\n\n"
+                      placeholder="GET / HTTP/1.1\nHost: 127.0.0.1\n\n"
                       spellCheck={false}
                       className="flex-1 w-full resize-none bg-background p-3 font-mono text-xs leading-relaxed text-foreground outline-none border-0"
                     />
@@ -1088,7 +1004,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 type="text"
                 value={repUrl}
                 onChange={(e) => handleRepUrlChange(e.target.value)}
-                placeholder="https://target.com/endpoint"
+                placeholder="http://127.0.0.1:8790/api/health"
                 className="h-8 min-w-[220px] flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"
               />
 
@@ -1130,7 +1046,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 <textarea
                   value={repRaw}
                   onChange={(e) => handleRepRawChange(e.target.value)}
-                  placeholder="GET / HTTP/1.1\nHost: target.com\n\n"
+                  placeholder="GET /api/health HTTP/1.1\nHost: 127.0.0.1:8790\n\n"
                   spellCheck={false}
                   className="flex-1 w-full resize-none bg-background p-3 font-mono text-xs leading-relaxed text-foreground outline-none border-0"
                 />
@@ -1200,7 +1116,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="e.g. *.target.com or 192.168.1.0/24"
+                  placeholder="e.g. localhost or 127.0.0.1/24"
                   value={newDomain}
                   onChange={(e) => setNewDomain(e.target.value)}
                   className="flex-1 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs text-foreground outline-none focus:border-primary shadow-xs"

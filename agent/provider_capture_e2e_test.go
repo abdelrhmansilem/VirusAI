@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/llmrec"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 	"github.com/Autumn-27/norma/llm"
 )
 

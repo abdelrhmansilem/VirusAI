@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/notify"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // This file is the channel configuration and event layer for IM delivery. Claiming

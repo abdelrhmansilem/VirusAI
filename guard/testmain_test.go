@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestMain(m *testing.M) {

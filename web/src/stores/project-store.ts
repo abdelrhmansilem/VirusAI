@@ -141,8 +141,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
       const resultingProject: Project = createdProject || {
         id: Number(createdTaskId) || Date.now(),
         name: input.name,
-        description: input.description || "",
-        workspace_root: input.workspace_root || "",
+        description: input.description ?? "",
+        workspace_root: input.workspace_root ?? "",
         active: true,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -187,13 +187,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
       // 2. Also attempt deleting corresponding task if exists
       try {
-        await api.deleteTask(String(p.id), {
-          delete_assets: false,
-          delete_traffic: false,
-          delete_files: false,
-          delete_findings: false,
-          delete_llm_records: false,
-        });
+        await api.deleteTask(String(p.id), { delete_assets: false, delete_traffic: false, delete_files: false, delete_findings: false, delete_llm_records: false });
       } catch {}
 
       // 3. Update store state

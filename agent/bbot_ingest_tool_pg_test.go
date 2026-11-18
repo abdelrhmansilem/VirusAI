@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // A benign bbot output: one in-scope host, one out-of-scope host, one event

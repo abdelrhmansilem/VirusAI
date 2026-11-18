@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/virusboda/virusai/intercept"
 	"github.com/Autumn-27/norma/hook"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // AuditEntry records one gated tool call.
@@ -31,6 +31,12 @@ type AuditEntry struct {
 	Command string `json:"command,omitempty"`
 }
 
+// AuditSink is an optional, best-effort consumer of audit entries. The Guard
+// stays DB-agnostic: persistence is wired in by the server, which installs a
+// sink that writes to PostgreSQL. Sinks must not block or panic; the Guard
+// invokes each one in its own goroutine and recovers from panics.
+type AuditSink func(AuditEntry)
+
 // Guard enforces the side-effect policy via agent-core hooks.
 type Guard struct {
 	mu          sync.Mutex
@@ -40,6 +46,7 @@ type Guard struct {
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
 	targetOnly  bool                   // planner / main agent: built-in deny rules and target gate only, no user rules, no judge, no audit ring
 	gate        targetGate             // the target gate; nil without an interceptor
+	auditSink   AuditSink              // optional persistence sink; nil keeps the ring memory-only
 }
 
 // New creates a Guard without user-configured intercept rules (used for pentest
@@ -339,12 +346,30 @@ func (g *Guard) block(tool, reason, cmd string) hook.Result {
 }
 
 func (g *Guard) record(tool, action, reason, cmd string) {
+	e := AuditEntry{TS: time.Now().Unix(), Tool: tool, Action: action, Reason: reason, Command: cmd}
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.audit = append(g.audit, AuditEntry{TS: time.Now().Unix(), Tool: tool, Action: action, Reason: reason, Command: cmd})
+	g.audit = append(g.audit, e)
 	if len(g.audit) > 2000 {
 		g.audit = g.audit[len(g.audit)-2000:]
 	}
+	sink := g.auditSink
+	g.mu.Unlock()
+	// Persistence must never delay a tool call. The sink is best-effort: a
+	// panicking sink is swallowed so it cannot take down the agent.
+	if sink != nil {
+		go func() {
+			defer func() { _ = recover() }()
+			sink(e)
+		}()
+	}
+}
+
+// SetAuditSink installs an optional best-effort persistence sink. It is safe
+// to call while the Guard is in use. A nil sink disables persistence.
+func (g *Guard) SetAuditSink(s AuditSink) {
+	g.mu.Lock()
+	g.auditSink = s
+	g.mu.Unlock()
 }
 
 // Audit returns a snapshot of recent gated calls (most recent last).

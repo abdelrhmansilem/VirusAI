@@ -36,18 +36,24 @@ export async function isEnginePort(port: number): Promise<boolean> {
  * if already present, or locating the next free port.
  */
 export async function resolveBackendPort(defaultPort = 8790): Promise<number> {
-  if (await isEnginePort(defaultPort)) {
+  if (await isEnginePort(8790)) {
+    return 8790;
+  }
+  if (defaultPort !== 8790 && await isEnginePort(defaultPort)) {
     return defaultPort;
   }
-  if (await isPortAvailable(defaultPort)) {
+  if (await isPortAvailable(8790)) {
+    return 8790;
+  }
+  if (defaultPort !== 8790 && await isPortAvailable(defaultPort)) {
     return defaultPort;
   }
-  for (let p = defaultPort + 1; p < defaultPort + 100; p++) {
+  for (let p = 8790 + 1; p < 8790 + 100; p++) {
     if (await isPortAvailable(p)) {
       return p;
     }
   }
-  return defaultPort;
+  return 8790;
 }
 
 /**

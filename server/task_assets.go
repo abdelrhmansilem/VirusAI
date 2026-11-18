@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 const maxTaskAssetRequestBytes = 512 << 10

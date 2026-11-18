@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 func TestValidateArgvRuleReq(t *testing.T) {

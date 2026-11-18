@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 const verificationBody = "HTTP/1.1 200 OK\nuser   admin:\tx7\nend of dump"

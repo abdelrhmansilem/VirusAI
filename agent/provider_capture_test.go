@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/llmrec"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 )
 
 // The transport is the only layer that still sees the wire bodies: norma builds

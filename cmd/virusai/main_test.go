@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/agent"
 )
 
 // The shutdown cause must survive the parent context being cancelled first;

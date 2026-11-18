@@ -10,8 +10,8 @@ import (
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // maxLedgerSkillName caps the skill name stored for a MISS — that string comes

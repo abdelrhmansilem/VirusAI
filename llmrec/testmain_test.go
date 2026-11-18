@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Run against this package's own database (db.SuffixTestDatabase, #80): the

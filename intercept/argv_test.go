@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestArgvArityTable(t *testing.T) {

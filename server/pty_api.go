@@ -16,7 +16,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/virusboda/virusai/pty"
+	"github.com/abdelrhmansilem/virusai/pty"
 )
 
 // ptyMaxSessions caps concurrent shells. Each one is a real process on the
@@ -62,8 +62,8 @@ type ptyControl struct {
 // registerPtyRoutes is called from Server.Handler. /api/* is already behind
 // requireAuth, so a websocket handshake must carry the session cookie.
 func (s *Server) registerPtyRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/pty", s.ptySession)
-	mux.HandleFunc("GET /api/pty/profiles", s.ptyProfiles)
+	handleRoute(mux, "GET /api/pty", s.ptySession)
+	handleRoute(mux, "GET /api/pty/profiles", s.ptyProfiles)
 }
 
 // ptyProfiles lists the shells this host can start. The UI builds its profile

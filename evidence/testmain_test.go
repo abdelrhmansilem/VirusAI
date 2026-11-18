@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Initialize an explicitly configured fresh database before taking the same

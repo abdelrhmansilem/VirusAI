@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/agent"
 )
 
 // With the budget env vars unset the engine decides exactly as before (no round

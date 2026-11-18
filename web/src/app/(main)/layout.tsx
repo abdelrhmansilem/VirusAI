@@ -36,15 +36,31 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
   // protected UI (or its API calls) flashes for a logged-out visitor.
   const [authed, setAuthed] = React.useState(false);
   React.useEffect(() => {
-    if (auth.getToken()) {
+    if (process.env.NEXT_PUBLIC_MOCK === "1") {
       setAuthed(true);
-    } else {
-      // When the client-side guard sees a logged-out state, the cookie must be cleared too: otherwise proxy.ts, going
-      // by "cookie exists" alone, would bounce us from /login back to the main UI and ping-pong with this guard
-      // in an infinite redirect → blank screen (triggered when cookie and localStorage disagree).
+      return;
+    }
+    // The JWT lives in an HttpOnly cookie, so on a reload the in-memory token is
+    // gone even though the session is valid. Ask the backend to verify the cookie
+    // instead of trusting auth.getToken() (which would cause a false redirect loop).
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+        if (res.ok) {
+          if (active) setAuthed(true);
+          return;
+        }
+      } catch {
+        // Network failure is treated as unauthenticated below.
+      }
+      if (!active) return;
       auth.clearToken();
       window.location.href = "/login";
-    }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const defaultOpen = typeof document === "undefined" ? true : getClientCookie("sidebar_state") !== "false";

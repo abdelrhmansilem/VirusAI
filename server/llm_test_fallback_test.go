@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The llm/test stored-key fallback must send the same header bytes the runtime

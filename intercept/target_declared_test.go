@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The declared forms of a call decide first: the URL block rules on the URLs

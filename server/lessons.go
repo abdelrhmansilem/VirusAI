@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // rsiLessonsMode reads the shadow-mode switch:

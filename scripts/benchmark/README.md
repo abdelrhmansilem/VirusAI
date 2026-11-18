@@ -67,7 +67,7 @@ Environment contract:
 
 | Variable / flag | Meaning |
 |---|---|
-| `VIRUSAI_BASE` / `--virusai-url` | ARTEX base URL (default `http://localhost:8790`) |
+| `VIRUSAI_BASE` / `--virusai-url` | VirusAI base URL (default `http://localhost:8790`) |
 | `VIRUSAI_TOKEN` or `VIRUSAI_JWT_KEY` | API bearer token, or the server's jwt.key to mint one |
 | `JUDGE_BASE_URL`, `JUDGE_MODEL`, `JUDGE_API_KEY` | OpenAI-compatible judge endpoint (independent of the subject) |
 | `--subject-model` | model of the task's active profile, for the self-judge guard |

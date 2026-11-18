@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The worker-side heartbeat must keep a claim alive while it runs and, once

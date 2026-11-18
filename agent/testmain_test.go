@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 

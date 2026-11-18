@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestArgvAllowDenylist(t *testing.T) {

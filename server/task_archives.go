@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	pgdb "github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/traffic"
+	"github.com/abdelrhmansilem/virusai/agent"
+	pgdb "github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 const taskArchivePollInterval = 2 * time.Second

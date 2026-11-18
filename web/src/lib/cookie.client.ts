@@ -2,6 +2,13 @@
 // These functions manage cookies in the browser only.
 // Server actions handle cookie updates on the server side.
 
+// Shared attributes so set and delete always carry the same flags.
+function clientCookieAttributes() {
+  // Secure only on https so plain-http LAN dev keeps working.
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  return `path=/; SameSite=Strict${secure}`;
+}
+
 function writeClientCookie(serializedCookie: string) {
   // biome-ignore lint/suspicious/noDocumentCookie: This project still uses document.cookie for broad browser support.
   document.cookie = serializedCookie;
@@ -9,7 +16,7 @@ function writeClientCookie(serializedCookie: string) {
 
 export function setClientCookie(key: string, value: string, days = 7) {
   const expires = new Date(Date.now() + days * 864e5).toUTCString();
-  writeClientCookie(`${key}=${value}; expires=${expires}; path=/`);
+  writeClientCookie(`${key}=${value}; expires=${expires}; ${clientCookieAttributes()}`);
 }
 
 export function getClientCookie(key: string) {
@@ -20,5 +27,5 @@ export function getClientCookie(key: string) {
 }
 
 export function deleteClientCookie(key: string) {
-  writeClientCookie(`${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/`);
+  writeClientCookie(`${key}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; ${clientCookieAttributes()}`);
 }

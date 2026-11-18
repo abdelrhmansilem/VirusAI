@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/notify"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // Global setting keys (stored in the settings key-value table, no dedicated table needed).

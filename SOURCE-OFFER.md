@@ -22,14 +22,11 @@ In accordance with Sections 6(b) and 13 of the GNU Affero General Public License
 
 ---
 
-### 2. Lineage & Upstream Attribution
+### 2. Architecture & Licensing
 
-VirusAI is developed as an enhanced derivative of the [ARTEX](https://github.com/BaaRai/ARTEX) offensive security architecture, licensed under the GNU Affero General Public License v3.0.
+VirusAI is developed and licensed under the GNU Affero General Public License v3.0.
 
-Copyright in original ARTEX portions remains with the original ARTEX authors:
-- BaaRai and Autumn-27, with contributions from pphua and the ARTEX community.
-
-All additions and architectural modifications introduced in VirusAI—including the zero-friction desktop distribution, dynamic loopback port resolver, embedded PostgreSQL supervisor (`pgkit`), multi-tenant/user data models, and resilient AI execution workflows—are licensed under the same GNU AGPL-3.0 terms.
+All additions and architectural components in VirusAI—including the zero-friction desktop distribution, dynamic loopback port resolver, embedded PostgreSQL supervisor (`pgkit`), multi-tenant/user data models, and resilient AI execution workflows—are licensed under the GNU AGPL-3.0 terms.
 
 ---
 

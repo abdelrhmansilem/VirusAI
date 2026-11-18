@@ -4,8 +4,8 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/egress"
 )
 
 // startupNoiseProfile is the noise profile to apply at startup: the stored

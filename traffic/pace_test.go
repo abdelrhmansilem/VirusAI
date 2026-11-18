@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/egress"
+	"github.com/abdelrhmansilem/virusai/egress"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
 

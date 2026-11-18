@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Pure: FindingDTO carries both reasoning fields and omits them when empty.

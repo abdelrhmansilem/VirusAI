@@ -116,12 +116,10 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     const observer = new ResizeObserver(push);
     observer.observe(host);
     window.addEventListener("resize", push);
-    const timer = window.setInterval(push, 700);
 
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", push);
-      window.clearInterval(timer);
       createdRef.current = false;
       void api.browser.destroy(tabId);
     };

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/mcphttp"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/mcphttp"
 )
 
 // Asset sync (ScopeSentry data source).

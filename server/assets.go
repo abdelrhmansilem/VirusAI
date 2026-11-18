@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // companyScopeInputs accepts both the new [{kind,value}] contract and the

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // An argv allow rule is an allow like any other: a higher-priority deny rule

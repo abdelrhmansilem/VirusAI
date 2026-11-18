@@ -1,5 +1,7 @@
-const TOKEN_KEY = "virusai_token";
-const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (seconds)
+// The web client holds the JWT in memory only. The backend (server/auth.go) issues
+// it as an HttpOnly cookie (virusai_token) that the browser sends automatically on
+// same-origin requests, so no JavaScript-writeable cookie or browser storage is needed.
+let memoryToken: string | null = null;
 
 export interface CurrentUser {
   id: string;
@@ -12,16 +14,12 @@ export interface CurrentUser {
 
 export const auth = {
   getToken(): string | null {
-    if (typeof window === "undefined") return null;
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (token) return token;
+    if (memoryToken) return memoryToken;
     return process.env.NEXT_PUBLIC_MOCK === "1" ? "mock-demo" : null;
   },
 
   setToken(token: string): void {
-    localStorage.setItem(TOKEN_KEY, token);
-    // Write cookie for Next.js middleware and backend compatibility
-    document.cookie = `${TOKEN_KEY}=${encodeURIComponent(token)}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax`;
+    memoryToken = token;
   },
 
   saveToken(token: string): void {
@@ -29,11 +27,16 @@ export const auth = {
   },
 
   clearToken(): void {
-    localStorage.removeItem(TOKEN_KEY);
-    document.cookie = `${TOKEN_KEY}=; path=/; max-age=0`;
+    memoryToken = null;
+    // Clear the server-set HttpOnly cookie; JS cannot touch it directly.
+    // Fire-and-forget: logout is best-effort and must never block the UI.
+    if (typeof window !== "undefined") {
+      void fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+    }
   },
 
   // Parse the current user from the JWT payload's sub field; display only, no signature verification.
+  // Used only as an immediate fallback until /api/auth/me returns the authoritative user.
   getCurrentUser(): CurrentUser | null {
     const token = this.getToken();
     if (!token) return null;

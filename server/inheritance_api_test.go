@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func TestInheritedActivityDetailAndRelationDeletion(t *testing.T) {

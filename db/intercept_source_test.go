@@ -3,8 +3,8 @@ package db_test
 import (
 	"testing"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // The judge writer (package intercept) and the decision_source readers (package

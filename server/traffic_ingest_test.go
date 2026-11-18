@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/traffic"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 // ingestServer wires a Server with a live traffic store, like

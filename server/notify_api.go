@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/notify"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/notify"
 )
 
 // This file is the HTTP API for the notification delivery feature. All routes are

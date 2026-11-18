@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Human CRUD endpoints for the overview "Constraint Management" card + injection-scope

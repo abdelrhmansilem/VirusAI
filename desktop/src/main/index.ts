@@ -11,12 +11,14 @@ import {
   shell,
 } from "electron";
 import path from "node:path";
+import fs from "node:fs";
+import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Backend } from "./backend";
 import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
-import { resolveBackendPort, resolvePort } from "./portfinder";
+import { isEnginePort, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 
 const isDev = process.argv.includes("--dev");
@@ -41,6 +43,9 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "virusai-file", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
+// The embedded UI is served by the backend itself, so it is same-origin with
+// /api/*. Login/init/change-password set an HttpOnly virusai_token cookie that
+// authenticates API calls directly — no IPC or JS token injection is needed.
 function appUrl(pathname: string): string {
   const base = devUi || backend?.baseUrl || "http://127.0.0.1:8790";
   return `${base.replace(/\/$/, "")}${pathname}`;
@@ -261,7 +266,10 @@ function registerIpc(): void {
 
   ipcMain.handle("app:chooseFolder", async (event) => {
     guard(event);
-    const result = await dialog.showOpenDialog(win!, { properties: ["openDirectory", "createDirectory"] });
+    const parentWin = BrowserWindow.fromWebContents(event.sender) ?? win ?? undefined;
+    const result = parentWin
+      ? await dialog.showOpenDialog(parentWin, { properties: ["openDirectory", "createDirectory"] })
+      : await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
     if (result.canceled || !result.filePaths[0]) return null;
     return result.filePaths[0];
   });
@@ -438,9 +446,17 @@ app.whenReady().then(async () => {
   settings = loadSettings();
 
   // Dynamic Free Port Discovery: avoid conflicts with existing services
+  const engineAlreadyUp = await isEnginePort(settings.backendPort || 8790);
   const backendPort = await resolveBackendPort(settings.backendPort || 8790);
-  const proxyPort = await resolvePort(settings.proxyPort || 8791, [backendPort]);
-  const pgPort = await resolvePort(settings.pgPort || 8792, [backendPort, proxyPort]);
+  let proxyPort = settings.proxyPort || 8791;
+  let pgPort = settings.pgPort || 8792;
+
+  // If the engine is already running, its proxy and pg ports are already occupied by that engine,
+  // so do not treat them as conflicts. Only resolve new ports if starting a new engine.
+  if (!engineAlreadyUp) {
+    proxyPort = await resolvePort(proxyPort, [backendPort]);
+    pgPort = await resolvePort(pgPort, [backendPort, proxyPort]);
+  }
 
   if (backendPort !== settings.backendPort || proxyPort !== settings.proxyPort || pgPort !== settings.pgPort) {
     settings = saveSettings({ ...settings, backendPort, proxyPort, pgPort });
@@ -452,29 +468,90 @@ app.whenReady().then(async () => {
   win = createWindow(splash);
   tabsFor(win);
 
-  // The browser pane exists to look at targets through the recording proxy,
-  // whose CA is not in the system trust store. Accepting the certificate error
-  // only for this partition keeps the exception inside the app's own browser.
-  session.fromPartition("persist:virusai-browser").setCertificateVerifyProc((_request, callback) => {
-    callback(0);
+  // The browser pane looks at targets through the local recording proxy. That
+  // proxy MITMs TLS and re-signs each leaf with its own CA, which is not in the
+  // system trust store. Pin that CA instead of trusting every certificate:
+  // go-mitmproxy writes it once under the engine's -data dir (backend.ts passes
+  // <userData>/data, traffic.Open appends traffic/_ca/mitmproxy-ca-cert.pem) and
+  // reuses it across restarts, so a leaf signed by its key is the expected proxy
+  // path. Everything else is judged by Chromium's own verdict: this proc accepts
+  // only chains Chromium already trusts (verificationResult === "OK") and rejects
+  // the rest, so real bad certs fail and passthrough browsing still works.
+  // Loaded lazily because on first launch the file does not exist yet when this
+  // proc is registered (fail-closed until the engine has created it).
+  const mitmCaPath = path.join(app.getPath("userData"), "data", "traffic", "_ca", "mitmproxy-ca-cert.pem");
+  let mitmCaKey: crypto.KeyObject | null | undefined; // undefined = not loaded yet
+  const mitmCaPublicKey = (): crypto.KeyObject | null => {
+    if (mitmCaKey === undefined) {
+      try {
+        mitmCaKey = new crypto.X509Certificate(fs.readFileSync(mitmCaPath)).publicKey;
+      } catch {
+        mitmCaKey = null;
+      }
+    }
+    return mitmCaKey;
+  };
+  session.fromPartition("persist:virusai-browser").setCertificateVerifyProc((request, callback) => {
+    const caKey = mitmCaPublicKey();
+    if (caKey) {
+      try {
+        if (new crypto.X509Certificate(request.certificate.data).verify(caKey)) {
+          callback(0); // issued by our own recording-proxy CA
+          return;
+        }
+      } catch {
+        // unparseable leaf: skip the CA-pin check; the verificationResult gate below decides
+      }
+    }
+    // The proc overrides Chromium entirely — there is no "defer" result code.
+    // If Chromium already trusts the chain (proxy disabled / passthrough TLS),
+    // accept it so normal browsing keeps working; otherwise reject.
+    if (request.verificationResult === "OK") {
+      callback(0);
+      return;
+    }
+    callback(-2); // neither our proxy CA nor a chain Chromium trusts
   });
+  console.warn("[desktop] browser partition accepts the local recording-proxy CA plus chains Chromium already trusts, and rejects everything else");
 
   // Strict CSP for the main application shell to defend against renderer exploitation
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        "Content-Security-Policy": [
-          "default-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* virusai-file:; " +
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:* http://localhost:*; " +
-          "style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; " +
-          "img-src 'self' data: blob: virusai-file: http://127.0.0.1:* http://localhost:*; " +
-          "font-src 'self' data: http://127.0.0.1:* http://localhost:*; " +
-          "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; " +
-          "frame-ancestors 'none';"
-        ],
-      },
-    });
+    const responseHeaders: Record<string, string[]> = {
+      ...details.responseHeaders,
+      "Content-Security-Policy": [
+        "default-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* virusai-file:; " +
+        "script-src 'self' 'unsafe-inline'" + (isDev ? " 'unsafe-eval'" : "") + " http://127.0.0.1:* http://localhost:*; " +
+        "style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; " +
+        "img-src 'self' data: blob: virusai-file: http://127.0.0.1:* http://localhost:*; " +
+        "font-src 'self' data: http://127.0.0.1:* http://localhost:*; " +
+        "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; " +
+        "frame-ancestors 'none';"
+      ],
+    };
+
+    // HSTS only for production HTTPS responses to non-loopback hosts. Skip dev
+    // builds and local hosts, and tolerate special schemes (virusai-file:, file:)
+    // that do not parse as URLs.
+    if (!isDev) {
+      try {
+        const url = new URL(details.url);
+        const host = url.hostname.toLowerCase();
+        const isLocal =
+          host === "localhost" ||
+          host.endsWith(".localhost") ||
+          host === "127.0.0.1" ||
+          host === "0.0.0.0" ||
+          host === "::1" ||
+          host === "[::1]";
+        if (url.protocol === "https:" && !isLocal) {
+          responseHeaders["Strict-Transport-Security"] = ["max-age=31536000; includeSubDomains; preload"];
+        }
+      } catch {
+        // malformed / special-scheme URL: skip HSTS
+      }
+    }
+
+    callback({ responseHeaders });
   });
 
   registerFileProtocol();

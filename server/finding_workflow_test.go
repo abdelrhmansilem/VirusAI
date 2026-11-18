@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 func workflowCall(t *testing.T, ctx context.Context, tool actool.CoreTool, input any, wantError bool) string {

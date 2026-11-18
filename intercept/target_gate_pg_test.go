@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The tests below run the gate against PostgreSQL: the real store, the real

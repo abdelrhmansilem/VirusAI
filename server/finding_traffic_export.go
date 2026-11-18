@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/evidence"
-	"github.com/virusboda/virusai/report"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/evidence"
+	"github.com/abdelrhmansilem/virusai/report"
 )
 
 func writeFindingsEvidenceZip(out io.Writer, findings []*db.DBFinding, stage string, now time.Time) error {

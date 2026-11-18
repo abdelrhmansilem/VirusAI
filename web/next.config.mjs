@@ -18,9 +18,6 @@ const nextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },
-  experimental: {
-    cpus: 1,
-  },
   ...(isExport
     ? {
         // Pure static export: no Node runtime; images unoptimized; each route emits <route>/index.html.
@@ -34,9 +31,9 @@ const nextConfig = {
           images: { unoptimized: true },
         }
       : {
-          // Dev: reverse-proxy /api/* to the Go backend (default :8790, override with AUTOPENTEST_API).
+          // Dev: reverse-proxy /api/* to the Go backend (default :8790, override with VIRUSAI_API).
           async rewrites() {
-            const backend = process.env.VIRUSAI_API ?? process.env.AUTOPENTEST_API ?? "http://127.0.0.1:8790";
+            const backend = process.env.VIRUSAI_API ?? "http://127.0.0.1:8790";
             return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
           },
         }),

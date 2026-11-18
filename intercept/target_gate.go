@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Block codes of the gate decision. Like the codes of a target request they

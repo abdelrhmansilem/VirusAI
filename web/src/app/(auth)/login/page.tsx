@@ -41,9 +41,17 @@ export default function LoginPage() {
     const token = auth.getToken();
     if (token) {
       auth.setToken(token);
-      window.location.replace("/function/tasks");
+      window.location.replace("/ide");
       return;
     }
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then((res) => {
+        if (res.ok) {
+          window.location.replace("/ide");
+        }
+      })
+      .catch(() => undefined);
+
     api
       .authStatus()
       .then(({ initialized }) => {

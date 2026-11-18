@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 type reviewCaptureProvider struct{ request llm.CompletionRequest }

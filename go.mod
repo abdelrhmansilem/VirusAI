@@ -1,4 +1,4 @@
-module github.com/virusboda/virusai
+module github.com/abdelrhmansilem/virusai
 
 go 1.26.10
 

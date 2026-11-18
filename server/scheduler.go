@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // Scheduler drives P3 triggers: on each tick it fires due interval triggers and

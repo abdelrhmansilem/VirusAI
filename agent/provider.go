@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/virusboda/virusai/llmrec"
+	"github.com/abdelrhmansilem/virusai/llmrec"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/compaction"
 	"github.com/Autumn-27/norma/llm"

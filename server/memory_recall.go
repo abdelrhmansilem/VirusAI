@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // memoryRecallBudget is the hard cap on the recalled memory block appended to

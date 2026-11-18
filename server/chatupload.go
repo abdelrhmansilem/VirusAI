@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // maxChatUpload caps a single chat-attachment upload request (memory + spill).

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	pgdb "github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/traffic"
+	pgdb "github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 func TestSeedAssociatesTargetAssetWithTask(t *testing.T) {

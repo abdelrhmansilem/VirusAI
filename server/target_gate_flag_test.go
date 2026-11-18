@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/agent"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/agent"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // Target-gate opt-in flag, pins and decisions over the real mux and the real

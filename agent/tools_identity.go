@@ -9,8 +9,8 @@ import (
 	"time"
 
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/identities"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/identities"
 )
 
 // Seven identity tools. Invariant FR-003: no parameter of these tools is ever

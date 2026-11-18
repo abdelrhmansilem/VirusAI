@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // The exported report carries the coverage gaps and the completeness caveat;

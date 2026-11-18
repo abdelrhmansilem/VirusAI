@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // helper: intent/fact node

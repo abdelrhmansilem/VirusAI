@@ -82,15 +82,15 @@ Content-Length: 342
     filename: "notes/recon/target-recon.md",
     content: `# Target Recon & Attack Surface
 
-> **Project / Target**: \`target.example.com\`  
+> **Project / Target**: \`127.0.0.1\`  
 > **Date Started**: ${new Date().toISOString().split("T")[0]}  
 > **Scope Status**: Hard Scope Enforced  
 
 ---
 
 ## 1. Scope Rules
-- **Allowed Hosts**: \`*.target.example.com\`, \`api.target.com\`
-- **Out of Scope**: Third-party integrations, \`status.target.com\`
+- **Allowed Hosts**: \`127.0.0.1\`, \`localhost\`
+- **Out of Scope**: Third-party integrations
 
 ---
 

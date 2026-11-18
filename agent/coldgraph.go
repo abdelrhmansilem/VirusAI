@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // cgNode is the minimal node view the cold-graph algorithms need.

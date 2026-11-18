@@ -863,12 +863,13 @@ export function SessionsTab({ taskId, taskPaused = false }: { taskId: string; ta
     };
   }, [taskId]);
 
-  // Re-render on a timer so "streaming" liveness recomputes as activity goes stale.
+  // Re-render on a relaxed timer so "streaming" liveness recomputes without thrashing React.
   const [, setTick] = React.useState(0);
   React.useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 1500);
+    if (taskPaused) return;
+    const id = setInterval(() => setTick((t) => t + 1), 5000);
     return () => clearInterval(id);
-  }, []);
+  }, [taskPaused]);
 
   // ── first load + single task SSE ────────────────────────────────────────────────
   // On task open: load Main's latest page, take the task-level snapshot cursor from

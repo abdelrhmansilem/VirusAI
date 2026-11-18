@@ -30,7 +30,7 @@ stopped, restarted, or written to.
 
 ```
 $ go build ./...        -> BUILD_EXIT=0
-$ go test ./pgkit       -> "?   github.com/virusboda/virusai/pgkit  [no test files]"  TEST_EXIT=0
+$ go test ./pgkit       -> "?   github.com/abdelrhmansilem/virusai/pgkit  [no test files]"  TEST_EXIT=0
 ```
 
 `pgkit` has no `_test.go`, so the control/attack proof is an executable harness that imports

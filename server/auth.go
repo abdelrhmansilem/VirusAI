@@ -3,10 +3,11 @@ package server
 import (
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log"
-	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,14 +19,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/virusboda/virusai/config"
+	"github.com/abdelrhmansilem/virusai/config"
 )
 
 const (
 	jwtKeyFilename = "jwt.key"
 	authPassKey    = "auth.password_hash"
 	jwtTTL         = 7 * 24 * time.Hour
-	keyChars       = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 	// The lower bound matches the setup page's frontend validation — validation that
 	// lives only in the frontend is as good as none: hitting the API directly bypasses
@@ -57,7 +57,19 @@ func validatePassword(pw string) string {
 // at a temp dir.
 var jwtLegacyBaseDir = config.BaseDir
 
-// loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
+// newJWTKey returns a fresh signing key: 32 crypto-random bytes encoded as base64
+// text. The text encoding matches what loadOrCreateJWTKey reads back from disk, so
+// a rotated key survives a restart, and 32 random bytes give 256 bits of entropy
+// without the per-character modulo bias of the old rand.Int generator.
+func newJWTKey() ([]byte, error) {
+	raw := make([]byte, 32)
+	if _, err := io.ReadFull(rand.Reader, raw); err != nil {
+		return nil, err
+	}
+	return []byte(base64.StdEncoding.EncodeToString(raw)), nil
+}
+
+// loadOrCreateJWTKey reads the base64-encoded 32-byte signing key from keyDir/jwt.key. keyDir is
 // VIRUSAI_JWT_KEY_DIR (the /app/keys volume in Docker) or the project base dir, NOT
 // the browsable workspace root (dataDir) — the signing key must never be
 // listable/downloadable via the file manager. When keyDir/jwt.key is missing, a key
@@ -85,19 +97,15 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 	if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read jwt key: %w", err)
 	}
-	buf := make([]byte, 32)
-	for i := range buf {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyChars))))
-		if err != nil {
-			return nil, fmt.Errorf("generate jwt key: %w", err)
-		}
-		buf[i] = keyChars[n.Int64()]
+	key, err := newJWTKey()
+	if err != nil {
+		return nil, fmt.Errorf("generate jwt key: %w", err)
 	}
-	if err := writeNewJWTKey(path, buf); err != nil {
+	if err := writeNewJWTKey(path, key); err != nil {
 		return nil, fmt.Errorf("write jwt key: %w", err)
 	}
 	log.Printf("[auth] new JWT key written to %s", path)
-	return buf, nil
+	return key, nil
 }
 
 // migrateJWTKey copies the first legacy key found (dataDir, then BaseDir) to dst
@@ -201,20 +209,20 @@ func (s *Server) getJWTKey() []byte {
 }
 
 func (s *Server) rotateJWTKey() (string, error) {
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
+	key, err := newJWTKey()
+	if err != nil {
 		return "", err
 	}
 	s.jwtMu.Lock()
-	s.jwtKey = buf
+	s.jwtKey = key
 	keyDir := s.keyDir
 	s.jwtMu.Unlock()
 
 	if keyDir != "" {
 		p := filepath.Join(keyDir, jwtKeyFilename)
-		_ = os.WriteFile(p, buf, 0o600)
+		_ = os.WriteFile(p, key, 0o600)
 	}
-	return signJWT(buf)
+	return signJWT(key)
 }
 
 // approver is who a human decision is recorded for: the subject of the
@@ -224,10 +232,13 @@ func (s *Server) approver(r *http.Request) string {
 }
 
 // extractToken reads the JWT from Authorization: Bearer header,
-// virusai_token cookie, or ?token= query param (for SSE connections).
+// __Host-virusai_token / virusai_token cookie, or ?token= query param (for SSE connections).
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
+	}
+	if c, err := r.Cookie("__Host-virusai_token"); err == nil && c.Value != "" {
+		return c.Value
 	}
 	if c, err := r.Cookie("virusai_token"); err == nil && c.Value != "" {
 		return c.Value
@@ -235,12 +246,110 @@ func extractToken(r *http.Request) string {
 	return r.URL.Query().Get("token")
 }
 
+// tokenCookieSecure reports whether the request arrived over TLS. Secure is set
+// only then (or behind a TLS-terminating proxy that forwards
+// X-Forwarded-Proto: https) so plain-HTTP LAN dev keeps working.
+func tokenCookieSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	xfp := r.Header.Get("X-Forwarded-Proto")
+	if i := strings.IndexByte(xfp, ','); i >= 0 {
+		xfp = xfp[:i] // first hop wins, e.g. "https, http"
+	}
+	return strings.EqualFold(strings.TrimSpace(xfp), "https")
+}
+
+// setTokenCookie issues the JWT as an HttpOnly cookie for the web client.
+// Flags: Path=/, HttpOnly, SameSite=Strict, Max-Age=604800 (7 days, jwtTTL), and
+// Secure only when tokenCookieSecure(r). The JSON {token:...} response is kept
+// for Electron / other callers; the web client keeps the token in memory only.
+func setTokenCookie(w http.ResponseWriter, r *http.Request, token string) {
+	isSecure := tokenCookieSecure(r)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "virusai_token",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   int(jwtTTL / time.Second), // 604800
+		Secure:   isSecure,
+	})
+	if isSecure {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "__Host-virusai_token",
+			Value:    token,
+			Path:     "/",
+			HttpOnly: true,
+			SameSite: http.SameSiteStrictMode,
+			MaxAge:   int(jwtTTL / time.Second),
+			Secure:   true,
+		})
+	}
+}
+
+// POST /api/auth/logout clears the auth cookie. Exempt from requireAuth
+// (/api/auth/*); clearing a cookie is harmless.
+func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
+	isSecure := tokenCookieSecure(r)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "virusai_token",
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+		Secure:   isSecure,
+	})
+	if isSecure {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "__Host-virusai_token",
+			Value:    "",
+			Path:     "/",
+			HttpOnly: true,
+			SameSite: http.SameSiteStrictMode,
+			MaxAge:   -1,
+			Secure:   true,
+		})
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// GET /api/auth/me returns the current user derived from the session token,
+// replacing client-side JWT parsing now that the token is HttpOnly.
+func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
+	tok := extractToken(r)
+	if tok == "" || !verifyJWT(tok, s.getJWTKey()) {
+		writeErr(w, 401, "Unauthorized")
+		return
+	}
+	sub := jwtSubject(tok, s.getJWTKey())
+	writeJSON(w, 200, map[string]any{"user": map[string]any{
+		"id":       "1",
+		"name":     sub,
+		"username": sub,
+		"email":    "",
+		"avatar":   "",
+		"role":     "operator",
+	}})
+}
+
 // requireAuth wraps h with JWT validation.
-// /api/auth/* and /api/health are exempt.
+// /api/auth/*, /api/v1/auth/*, /api/health, /api/v1/health, and /metrics are exempt.
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/api/auth/") || p == "/api/health" {
+		if strings.HasPrefix(p, "/api/auth/") ||
+			strings.HasPrefix(p, "/api/v1/auth/") ||
+			p == "/api/health" ||
+			p == "/api/v1/health" ||
+			p == "/metrics" ||
+			p == "/api/metrics" ||
+			p == "/api/v1/metrics" ||
+			p == "/api/openapi.yaml" ||
+			p == "/api/v1/openapi.yaml" ||
+			p == "/api/docs" ||
+			p == "/api/v1/docs" {
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -303,6 +412,13 @@ func (s *Server) checkSetupToken(got string) bool {
 // POST /api/auth/init — sets the password for the first time; rejected if already set.
 // Requires the setup token from the server log.
 func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r, s.trustedProxies)
+	if wait := s.loginLimit.allow(ip); wait > 0 {
+		secs := int((wait + time.Second - 1) / time.Second)
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		writeErr(w, 429, fmt.Sprintf("Too many setup attempts, try again in %d seconds", secs))
+		return
+	}
 	pg := s.pg(w)
 	if pg == nil {
 		return
@@ -354,11 +470,13 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	s.setupMu.Lock()
 	s.setupToken = ""
 	s.setupMu.Unlock()
+	s.loginLimit.reset(ip)
 	tok, err := signJWT(s.getJWTKey())
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
 		return
 	}
+	setTokenCookie(w, r, tok)
 	writeJSON(w, 200, map[string]any{"token": tok})
 }
 
@@ -366,6 +484,13 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 // token (this route is under /api/auth/* which requireAuth exempts, so the token
 // is validated here) AND the current password.
 func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r, s.trustedProxies)
+	if wait := s.loginLimit.allow(ip); wait > 0 {
+		secs := int((wait + time.Second - 1) / time.Second)
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		writeErr(w, 429, fmt.Sprintf("Too many password change attempts, try again in %d seconds", secs))
+		return
+	}
 	pg := s.pg(w)
 	if pg == nil {
 		return
@@ -413,11 +538,13 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = pg.UpsertUser(r.Context(), "usr_admin", "VirusAI", string(newHash), "admin")
+	s.loginLimit.reset(ip)
 	newTok, err := s.rotateJWTKey()
 	if err != nil {
 		writeErr(w, 500, "Token rotation failed: "+err.Error())
 		return
 	}
+	setTokenCookie(w, r, newTok)
 	writeJSON(w, 200, map[string]any{"ok": true, "token": newTok})
 }
 
@@ -489,5 +616,6 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 500, "token generation failed")
 		return
 	}
+	setTokenCookie(w, r, tok)
 	writeJSON(w, 200, map[string]any{"token": tok})
 }

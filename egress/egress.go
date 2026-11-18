@@ -27,7 +27,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // Profile is one noise level. The zero Profile is off. Later levers (scanner

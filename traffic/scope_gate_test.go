@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // gateFlow builds a real proxy.Flow with a real *url.URL, the way go-mitmproxy

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 func TestStageAskOperatorImage(t *testing.T) {

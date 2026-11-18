@@ -63,8 +63,8 @@ export const useOmniAgentStore = create<OmniAgentState>()(
       },
 
       terminalBuffer: "",
-      activeBrowserUrl: "https://www.google.com/",
-      activeBrowserTitle: "Active Browser",
+      activeBrowserUrl: "",
+      activeBrowserTitle: "",
       activeFilePath: "",
       activeFileContent: "",
       injectedPrompt: "",

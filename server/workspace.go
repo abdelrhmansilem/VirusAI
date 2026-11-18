@@ -2,19 +2,19 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"mime/multipart"
-	"context"
 	"net"
 	"net/http"
-	"os/exec"
-	"runtime"
-	"time"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -39,7 +39,7 @@ func (s *Server) wsResolve(rel string) (string, bool) {
 	if abs != base && !strings.HasPrefix(abs, base+string(os.PathSeparator)) {
 		return "", false
 	}
-	
+
 	// Prevent symlink directory traversal / junction escape outside the workspace root
 	if realBase, err := filepath.EvalSymlinks(base); err == nil {
 		targetToEval := abs
@@ -331,7 +331,7 @@ func (s *Server) wsPickLocalFolder(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
-	psScript := "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Select Project Workspace Directory'; $f.ShowNewFolderButton = $true; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }";
+	psScript := "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Select Project Workspace Directory'; $f.ShowNewFolderButton = $true; if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }"
 	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psScript)
 
 	out, err := cmd.Output()

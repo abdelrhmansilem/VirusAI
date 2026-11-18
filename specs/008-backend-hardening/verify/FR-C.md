@@ -50,7 +50,7 @@ Baseline (before change):
 
 ```
 $ $go test ./notify
-ok  	github.com/virusboda/virusai/notify	0.670s
+ok  	github.com/abdelrhmansilem/virusai/notify	0.670s
 EXIT=0
 ```
 
@@ -67,7 +67,7 @@ $ $go test ./notify -run 'TestNotifyTransportProxyIsNil|TestNotifyDeliveryContro
 === RUN   TestBlockInternalDialRejectsMetadataResolvedTarget
 --- PASS: TestBlockInternalDialRejectsMetadataResolvedTarget (0.00s)
 PASS
-ok  	github.com/virusboda/virusai/notify	0.267s
+ok  	github.com/abdelrhmansilem/virusai/notify	0.267s
 EXIT=0
 ```
 
@@ -77,7 +77,7 @@ Full suite after change:
 $ $go test ./notify -count=1 -v
 ... (all existing tests PASS plus the four FR-C tests above)
 PASS
-ok  	github.com/virusboda/virusai/notify	0.550s
+ok  	github.com/abdelrhmansilem/virusai/notify	0.550s
 LASTEXIT=0
 ```
 
@@ -85,7 +85,7 @@ Flakiness check on the two fake-DNS tests:
 
 ```
 $ $go test ./notify -count=10 -run 'TestNotifyDeliveryControlIgnoresProxyEnv|TestNotifyDeliveryAttackRefusesMetadataTargetWithProxyEnvSet'
-ok  	github.com/virusboda/virusai/notify	0.292s
+ok  	github.com/abdelrhmansilem/virusai/notify	0.292s
 EXIT=0
 ```
 

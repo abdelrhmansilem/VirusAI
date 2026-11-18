@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/virusboda/virusai/db"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // TestChatUnavailableReasonDistinguishesStates pins the operator-facing message

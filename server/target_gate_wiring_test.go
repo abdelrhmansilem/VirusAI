@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/db"
-	"github.com/virusboda/virusai/intercept"
-	"github.com/virusboda/virusai/traffic"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/traffic"
 )
 
 // The gate wired into the server: the exemption API, the exemptions derived

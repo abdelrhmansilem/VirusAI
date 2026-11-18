@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/virusboda/virusai/enrich"
-	"github.com/virusboda/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/enrich"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // F13: the HTTP probe of the enrich engine connects through the pinned dialer.
