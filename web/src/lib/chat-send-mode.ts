@@ -36,7 +36,7 @@ function subscribe(listener: () => void) {
 
 // Returns a string literal; Object.is compares by value, so useSyncExternalStore cannot loop.
 function getSnapshot(): ChatSendMode {
-  return parseMode(getLocalStorageValue(CHAT_SEND_MODE_KEY) || getLocalStorageValue("artex_chat_send_mode"));
+  return parseMode(getLocalStorageValue(CHAT_SEND_MODE_KEY));
 }
 
 // No localStorage on the server: render the default first, then getSnapshot corrects after hydration.

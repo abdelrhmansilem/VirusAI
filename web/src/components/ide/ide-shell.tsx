@@ -462,17 +462,15 @@ export function IdeShell() {
     </Pane>
   );
 
-  // Active Panes (Files, Terminal, Browser, AI Agent)
+  // Active Panes (Files & AI Agent - Terminal and Browser are dedicated in left sidebar)
   const activePanes = [
     showFiles && { id: "files", pane: filesPane },
-    showTerminal && { id: "terminal", pane: terminalPane },
-    showBrowser && { id: "browser", pane: browserPane },
     showAgent && { id: "agent", pane: agentPane },
   ].filter(Boolean) as { id: string; pane: React.ReactNode }[];
 
   const paneCount = activePanes.length;
   const defaultSize = `${Math.floor(100 / Math.max(1, paneCount))}%`;
-  const minSize = `${Math.max(15, Math.floor(80 / Math.max(1, paneCount)))}%`;
+  const minSize = `${Math.max(20, Math.floor(80 / Math.max(1, paneCount)))}%`;
 
   return (
     <div className="flex h-full w-full flex-col bg-background text-foreground transition-colors duration-150">
@@ -503,37 +501,7 @@ export function IdeShell() {
               <span>Files</span>
             </button>
 
-            {/* Pane 2: Terminal */}
-            <button
-              type="button"
-              onClick={() => togglePane("terminal")}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
-                showTerminal
-                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Toggle Terminal (Ctrl+J)"
-            >
-              <SquareTerminal className="h-3 w-3" />
-              <span>Terminal</span>
-            </button>
-
-            {/* Pane 3: Browser */}
-            <button
-              type="button"
-              onClick={() => togglePane("browser")}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] transition-all ${
-                showBrowser
-                  ? "bg-primary/20 text-foreground font-semibold border border-primary/50"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Toggle Security Browser (Ctrl+Shift+B)"
-            >
-              <Globe className="h-3 w-3 text-blue-400" />
-              <span>Browser</span>
-            </button>
-
-            {/* Pane 4: AI Agent */}
+            {/* Pane 2: AI Agent */}
             <button
               type="button"
               onClick={() => togglePane("agent")}
@@ -666,11 +634,15 @@ export function IdeShell() {
           /* Single Pane Full Screen (100%) */
           <div className="h-full w-full">{activePanes[0].pane}</div>
         ) : (
-          /* Dynamic Multi-Pane Layout (Side-by-Side!) */
+          /* Dynamic 2-Pane Clean Layout (Files & AI Agent) */
           <PanelGroup orientation="horizontal" className="h-full">
             {activePanes.map((p, idx) => (
               <React.Fragment key={p.id}>
-                <Panel defaultSize={defaultSize} minSize={minSize} className="min-w-0">
+                <Panel
+                  defaultSize={p.id === "files" ? 58 : 42}
+                  minSize={25}
+                  className="min-w-0"
+                >
                   {p.pane}
                 </Panel>
                 {idx < activePanes.length - 1 && (

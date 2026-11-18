@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+﻿# syntax=docker/dockerfile:1
 #
 # Multi-stage build: `docker compose up -d --build` (or `docker build .`) produces
 # the complete image from source. No prebuilt binary in the build context is needed,
@@ -31,16 +31,16 @@ RUN go mod download
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
 COPY --from=web /src/web/out ./server/webui/dist
-ARG ARTEX_VERSION=dev
+ARG VIRUSAI_VERSION=dev
 ARG TARGETOS
 ARG TARGETARCH
-# Same flags as the release binaries job (ARTEX_COMPRESS=0, -trimpath,
+# Same flags as the release binaries job (VIRUSAI_COMPRESS=0, -trimpath,
 # -X main.version), driven through build.sh so there is one build path.
-RUN ARTEX_SKIP_FRONTEND=1 \
-    ARTEX_SKIP_NPM_CI=1 \
-    ARTEX_COMPRESS=0 \
-    ARTEX_OUTPUT=/out/artex \
-    ARTEX_BUILD_VERSION="${ARTEX_VERSION}" \
+RUN VIRUSAI_SKIP_FRONTEND=1 \
+    VIRUSAI_SKIP_NPM_CI=1 \
+    VIRUSAI_COMPRESS=0 \
+    VIRUSAI_OUTPUT=/out/virusai \
+    VIRUSAI_BUILD_VERSION="${VIRUSAI_VERSION}" \
     bash ./build.sh --target "${TARGETOS:-linux}/${TARGETARCH:-amd64}"
 
 # ------------------------------------------------------- third-party tools ---
@@ -182,15 +182,15 @@ RUN npm install -g "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" "@playwright/cli@
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # Binary compiled from source in the build stage above.
-COPY --from=build /out/artex /app/artex
+COPY --from=build /out/virusai /app/virusai
 # Daemon startup script: relaunches the process after a crash and forwards SIGTERM
-# to artex — docker stop only signals PID 1; without forwarding, artex never receives it,
+# to virusai — docker stop only signals PID 1; without forwarding, artex never receives it,
 # cannot shut down gracefully, and is hard-killed by SIGKILL after 10 seconds.
 COPY start.sh /app/start.sh
-RUN chmod +x /app/artex /app/start.sh && mkdir -p /app/keys
+RUN chmod +x /app/virusai /app/start.sh && mkdir -p /app/keys
 COPY skills/ /app/skills/
-# persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via ARTEX_JWT_KEY_DIR)
+# persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via VIRUSAI_JWT_KEY_DIR)
 VOLUME ["/app/data", "/app/keys"]
-EXPOSE 8787 8788
+EXPOSE 8790 8791
 ENTRYPOINT ["/app/start.sh"]
-CMD ["-addr", ":8787", "-proxy", ":8788"]
+CMD ["-addr", ":8790", "-proxy", ":8791"]

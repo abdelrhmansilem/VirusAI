@@ -127,26 +127,26 @@ export function GlobalOmniAgent() {
       {isOpen && (
         <div className="fixed inset-y-0 right-0 z-50 flex shadow-2xl animate-in slide-in-from-right duration-200">
           <div
-            className={`flex flex-col border-l border-white/10 bg-[#0B0B0C] text-zinc-200 backdrop-blur-xl transition-all duration-300 ${
+            className={`flex flex-col border-l border-border bg-card text-foreground backdrop-blur-xl transition-all duration-300 shadow-2xl ${
               expanded ? "w-[90vw] md:w-[75vw] lg:w-[60vw]" : "w-[95vw] sm:w-[480px] md:w-[540px]"
             }`}
           >
             {/* Drawer Header with Universal Telemetry */}
-            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0E0F12] px-3 py-2">
+            <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/40 px-3 py-2">
               <div className="flex items-center gap-2">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-[#C8102E]/20 text-[#C8102E] border border-[#C8102E]/40">
                   <Bot className="size-4" />
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-xs tracking-wider text-white">
+                    <span className="font-bold text-xs tracking-wider text-foreground">
                       VIRUS<span className="text-[#C8102E]">AI</span> MAIN AGENT
                     </span>
-                    <span className="rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.2 font-mono text-[8px] font-semibold text-emerald-400">
+                    <span className="rounded bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.2 font-mono text-[8px] font-semibold text-emerald-500">
                       LIVE OMNI COPILOT
                     </span>
                   </div>
-                  <span className="text-[10px] text-[#8A8D93]">
+                  <span className="text-[10px] text-muted-foreground">
                     Connected to Terminal, Browser, Proxy Workbench & Database
                   </span>
                 </div>
@@ -157,7 +157,7 @@ export function GlobalOmniAgent() {
                 <button
                   type="button"
                   onClick={() => setExpanded(!expanded)}
-                  className="rounded p-1 text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                   title={expanded ? "Restore drawer size" : "Expand drawer"}
                 >
                   {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
@@ -165,7 +165,7 @@ export function GlobalOmniAgent() {
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="rounded p-1 text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                   title="Close Agent Drawer (Esc or Ctrl+Space)"
                 >
                   <X className="size-4" />
@@ -174,29 +174,29 @@ export function GlobalOmniAgent() {
             </div>
 
             {/* Omni Telemetry Status Bar */}
-            <div className="flex items-center justify-between gap-1 overflow-x-auto border-b border-white/[0.06] bg-black/60 px-3 py-1 font-mono text-[9px] text-[#8A8D93]">
+            <div className="flex items-center justify-between gap-1 overflow-x-auto border-b border-border bg-muted/20 px-3 py-1 font-mono text-[9px] text-muted-foreground">
               <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-center gap-1 text-zinc-300">
+                <div className="flex items-center gap-1 text-foreground">
                   <Target className="size-2.5 text-[#C8102E]" />
-                  <span className="text-zinc-400">Task:</span>
-                  <span className="font-semibold text-white">{stats.activeTask || "Default"}</span>
+                  <span className="text-muted-foreground">Task:</span>
+                  <span className="font-semibold text-foreground">{stats.activeTask || "Default"}</span>
                 </div>
 
                 <div className="flex items-center gap-1">
-                  <Radio className="size-2.5 text-emerald-400" />
-                  <span className="text-zinc-400">Proxy:</span>
-                  <span className="text-emerald-400">8791 (Enforced)</span>
+                  <Radio className="size-2.5 text-emerald-500" />
+                  <span className="text-muted-foreground">Proxy:</span>
+                  <span className="text-emerald-500 font-semibold">8791 (Enforced)</span>
                 </div>
 
                 <div className="flex items-center gap-1">
-                  <ShieldAlert className="size-2.5 text-[#ff667a]" />
-                  <span className="text-zinc-400">Vulns:</span>
-                  <span className="font-bold text-[#ff667a]">{stats.findingsCount}</span>
+                  <ShieldAlert className="size-2.5 text-[#C8102E]" />
+                  <span className="text-muted-foreground">Vulns:</span>
+                  <span className="font-bold text-[#C8102E]">{stats.findingsCount}</span>
                 </div>
               </div>
 
-              <div className="text-[8px] text-zinc-500 shrink-0">
-                Hotkey: <kbd className="rounded bg-white/10 px-1 text-zinc-300">Ctrl+Space</kbd>
+              <div className="text-[8px] text-muted-foreground shrink-0">
+                Hotkey: <kbd className="rounded border border-border bg-muted px-1 text-foreground">Ctrl+Space</kbd>
               </div>
             </div>
 

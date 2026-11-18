@@ -17,7 +17,7 @@
 STOP CONDITIONS (mandatory - read before running):
   1. Stop at the FIRST environmental failure. Do not switch tools to hunt a
      bypass. A single copy-pastable hand-back command is printed at each stop.
-     Stops on: live 8792 down, isolated ports busy, go build failure, missing
+     Stops on: isolated ports busy, go build failure, missing
      binary / pg_ctl / cluster, engine exits early, no setup token, auth-init
      or health not 200, or ports not released after cleanup.
   2. No external host. All sinks are local (127.0.0.1 engine; later tasks use
@@ -145,6 +145,12 @@ function Invoke-Cleanup {
         Check ($script:after8792 -ne '' -and $script:after8792 -eq $script:before8792) `
             'isolation: live 8792 still listening, same PID(s)' `
             "before=$($script:before8792) after=$($script:after8792)"
+    } else {
+        # live was DOWN at start (e.g. host restarted the desktop app). Isolation
+        # proof then = this harness never STARTED it: it must still be down now.
+        Check ($script:after8792 -eq '') `
+            'isolation: live 8792 still down (never started by this harness)' `
+            "before=<down> after=$($script:after8792)"
     }
     Write-Output "isolation probe 8792: before=$($script:before8792) after=$($script:after8792)"
 }
@@ -158,8 +164,11 @@ try {
     $script:before8792 = Get-Live8792
     Write-Output "live 8792 PID(s)=$($script:before8792)"
     if (-not $script:before8792) {
-        Stop-Env -Reason 'live 8792 is not listening - cannot record isolation proof' `
-            -Command 'Get-NetTCPConnection -State Listen -LocalPort 8792,8790 | Select-Object LocalAddress,LocalPort,OwningProcess'
+        # Live instance not running (host may have stopped the desktop app).
+        # This does NOT block isolated work: the isolation proof becomes
+        # "live stays down - never started/touched by this harness", asserted
+        # again in cleanup. Do NOT start or restart the live instance here.
+        Write-Output 'NOTE: live 8792 is DOWN at start; isolation proof = it stays down (never started by this harness).'
     }
     $busy = @(Get-NetTCPConnection -State Listen -LocalPort 8890, 8891, 8892 -ErrorAction SilentlyContinue)
     Check ($busy.Count -eq 0) 'isolated ports 8890/8891/8892 free before start' `

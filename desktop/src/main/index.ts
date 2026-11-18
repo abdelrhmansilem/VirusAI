@@ -103,7 +103,20 @@ function webPreferences(): Electron.WebPreferences {
     sandbox: true,
     spellcheck: false,
     webviewTag: false,
+    devTools: isDev,
   };
+}
+
+function isInternalOrigin(targetUrl: string): boolean {
+  if (devUi && targetUrl.startsWith(devUi)) return true;
+  try {
+    const parsed = new URL(targetUrl);
+    const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+    const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+    return isLoopback && port === String(settings.backendPort);
+  } catch {
+    return false;
+  }
 }
 
 function createWindow(url?: string): BrowserWindow {
@@ -121,9 +134,14 @@ function createWindow(url?: string): BrowserWindow {
     webPreferences: webPreferences(),
   });
 
-  // Detached panes open as real windows with the same bridge.
+  // Detached panes open as real windows with the same bridge, but external URLs
+  // must open in the user's default browser and never receive the privileged bridge.
   window.webContents.setWindowOpenHandler(({ url: target }) => {
     if (!/^https?:\/\//i.test(target)) return { action: "deny" };
+    if (!isInternalOrigin(target)) {
+      void shell.openExternal(target);
+      return { action: "deny" };
+    }
     return {
       action: "allow",
       overrideBrowserWindowOptions: {
@@ -204,13 +222,15 @@ async function boot(window: BrowserWindow): Promise<void> {
 }
 
 function guard(event: Electron.IpcMainInvokeEvent): void {
-  const url = event.senderFrame?.url ?? "";
-  const ok =
-    url.startsWith("http://127.0.0.1") ||
-    url.startsWith("http://localhost") ||
-    url.startsWith("file://") ||
-    url.startsWith("data:");
-  if (!ok) throw new Error("ipc: unexpected sender");
+  // Prevent untrusted child frames or iframes from invoking privileged IPC
+  if (event.senderFrame && event.senderFrame.parent !== null) {
+    throw new Error("ipc: frames forbidden");
+  }
+
+  const rawUrl = event.senderFrame?.url ?? "";
+  if (!rawUrl || !isInternalOrigin(rawUrl)) {
+    throw new Error("ipc: unexpected sender");
+  }
 }
 
 function registerIpc(): void {
@@ -416,6 +436,24 @@ app.whenReady().then(async () => {
   // only for this partition keeps the exception inside the app's own browser.
   session.fromPartition("persist:virusai-browser").setCertificateVerifyProc((_request, callback) => {
     callback(0);
+  });
+
+  // Strict CSP for the main application shell to defend against renderer exploitation
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        "Content-Security-Policy": [
+          "default-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* virusai-file:; " +
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:* http://localhost:*; " +
+          "style-src 'self' 'unsafe-inline' http://127.0.0.1:* http://localhost:*; " +
+          "img-src 'self' data: blob: virusai-file: http://127.0.0.1:* http://localhost:*; " +
+          "font-src 'self' data: http://127.0.0.1:* http://localhost:*; " +
+          "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; " +
+          "frame-ancestors 'none';"
+        ],
+      },
+    });
   });
 
   registerFileProtocol();

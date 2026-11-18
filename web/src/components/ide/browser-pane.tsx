@@ -40,7 +40,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
   const createdRef = React.useRef(false);
 
-  const startUrl = initialUrl || "https://www.google.com";
+  const startUrl = initialUrl && initialUrl !== "about:blank" ? initialUrl : "";
   const [address, setAddress] = React.useState(startUrl);
   const [url, setUrl] = React.useState(startUrl);
   const [loading, setLoading] = React.useState(false);
@@ -50,10 +50,28 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   const [shot, setShot] = React.useState("");
 
   // Web mode navigation history stack
-  const [webHistory, setWebHistory] = React.useState<string[]>([startUrl]);
+  const [webHistory, setWebHistory] = React.useState<string[]>(startUrl ? [startUrl] : []);
   const [historyIndex, setHistoryIndex] = React.useState(0);
 
   const isDesktopMode = Boolean(api?.isDesktop);
+
+  // Sync with child iframe postMessage navigation & title updates
+  React.useEffect(() => {
+    if (isDesktopMode) return;
+    const handleMsg = (e: MessageEvent) => {
+      if (!e.data || typeof e.data !== "object") return;
+      if (e.data.type === "virusai-browser-navigate" && e.data.url) {
+        setUrl(e.data.url);
+        setAddress(e.data.url);
+        onUrlChange?.(e.data.url);
+      }
+      if (e.data.type === "virusai-browser-title" && e.data.title) {
+        setTitle(e.data.title);
+      }
+    };
+    window.addEventListener("message", handleMsg);
+    return () => window.removeEventListener("message", handleMsg);
+  }, [isDesktopMode, onUrlChange]);
 
   const bounds = React.useCallback(() => {
     const host = hostRef.current;
@@ -125,7 +143,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   }, [api, isDesktopMode, tabId, onUrlChange]);
 
   const getProxyUrl = React.useCallback((targetUrl: string, useProxy: boolean) => {
-    if (!targetUrl || targetUrl === "about:blank") return "about:blank";
+    if (!targetUrl || targetUrl === "about:blank") return "/api/browser/proxy-view";
     if (targetUrl.startsWith("/api/")) return targetUrl;
     return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}`;
   }, []);
@@ -218,7 +236,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
         </button>
 
         <form
-          className="flex min-w-0 flex-1 items-center gap-1"
+          className="flex min-w-0 flex-1 items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             go(address);
@@ -228,9 +246,17 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
             value={address}
             onChange={(event) => setAddress(event.target.value)}
             spellCheck={false}
-            placeholder="https://target.local"
+            placeholder="https://example.com or domain.com"
             className="min-w-0 flex-1 rounded border border-border bg-background px-2.5 py-1 font-mono text-[11px] text-foreground outline-none transition-colors focus:border-[#C8102E] focus:ring-1 focus:ring-[#C8102E]/50"
           />
+          <button
+            type="submit"
+            title="Navigate to address (Enter)"
+            className="flex items-center gap-1 rounded bg-[#C8102E] px-2.5 py-1 font-mono text-[11px] font-semibold text-white hover:bg-[#a00d24] transition-colors shadow-xs shrink-0"
+          >
+            <span>Go</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
         </form>
 
         <button
@@ -329,7 +355,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
               ref={iframeRef}
               src={getProxyUrl(url, proxied)}
               title="VirusAI Proxied Web View"
-              sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
+              sandbox="allow-scripts allow-forms allow-popups allow-modals"
               className="w-full h-full border-0 bg-white dark:bg-[#0B0B0C]"
               onLoad={() => setLoading(false)}
               onError={() => {

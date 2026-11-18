@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import {
@@ -537,21 +537,21 @@ export function AgentPane({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0B0B0C] text-zinc-200">
+    <div className="flex h-full min-h-0 flex-col bg-card text-foreground">
       {/* Top Session / Model Selector Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0E0F12] px-3 py-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-1.5">
         <div className="flex items-center gap-2">
           <div className="flex size-6 items-center justify-center rounded bg-[#C8102E]/20 text-[#C8102E]">
             <Bot className="size-3.5" />
           </div>
 
-          <span className="font-bold text-xs tracking-wider text-white">
+          <span className="font-bold text-xs tracking-wider text-foreground">
             VIRUS<span className="text-[#C8102E]">AI</span>
-            <span className="ml-1 text-[9px] font-mono text-zinc-400 font-normal">OMNI AGENT</span>
+            <span className="ml-1 text-[9px] font-mono text-muted-foreground font-normal">OMNI AGENT</span>
           </span>
 
           <select
-            className="h-6 max-w-[130px] truncate rounded border border-white/10 bg-black/60 px-1.5 font-mono text-[11px] text-white outline-none focus:border-[#C8102E]"
+            className="h-6 max-w-[130px] truncate rounded border border-border bg-background px-1.5 font-mono text-[11px] text-foreground outline-none focus:border-[#C8102E]"
             value={currentId ?? ""}
             onChange={(e) => setCurrentId(Number(e.target.value))}
           >
@@ -566,7 +566,7 @@ export function AgentPane({
           <button
             type="button"
             onClick={handleNewConversation}
-            className="flex h-6 items-center gap-1 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 font-mono text-[10px] text-[#ff667a] hover:bg-[#C8102E]/25 transition-colors"
+            className="flex h-6 items-center gap-1 rounded border border-[#C8102E]/40 bg-[#C8102E]/10 px-2 font-mono text-[10px] text-[#C8102E] dark:text-[#ff667a] hover:bg-[#C8102E]/20 transition-colors font-medium"
             title="Start fresh agent attack conversation"
           >
             <Plus className="size-3" />
@@ -575,10 +575,10 @@ export function AgentPane({
         </div>
 
         {/* Model / LLM Profile Pill */}
-        <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#8A8D93]">
+        <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
           <Brain className="size-3 text-[#C8102E]" />
           <select
-            className="h-6 rounded border border-white/10 bg-black/60 px-1 text-[10px] text-zinc-300 outline-none"
+            className="h-6 rounded border border-border bg-background px-1 text-[10px] text-foreground outline-none"
             value={selectedProfile ?? ""}
             onChange={(e) => setSelectedProfile(Number(e.target.value))}
           >
@@ -593,13 +593,13 @@ export function AgentPane({
       </div>
 
       {/* Message Stream */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-3 selection:bg-[#C8102E]/30 selection:text-white">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-3 bg-background/50 selection:bg-[#C8102E]/30 selection:text-white">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-[#8A8D93]">
-            <div className="mb-3 rounded-full border border-white/10 bg-white/[0.03] p-4 text-[#C8102E]">
+          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-muted-foreground">
+            <div className="mb-3 rounded-full border border-border bg-card p-4 text-[#C8102E] shadow-xs">
               <Sparkles className="size-8" />
             </div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-white">VirusAI Omni Copilot</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">VirusAI Omni Copilot</h4>
             <p className="mt-1 max-w-xs text-[11px] leading-relaxed">
               Autonomous security agent with full multi-source perception: terminal commands, proxied browser, Proxy
               traffic, workspace files, and target findings.
@@ -613,7 +613,7 @@ export function AgentPane({
                   void handleAttachAll();
                   setInput("Correlate the active browser page, terminal buffer, and proxy traffic to discover attack vectors.");
                 }}
-                className="flex items-center gap-2 rounded border border-[#C8102E]/40 bg-[#C8102E]/10 p-2 text-[10px] text-zinc-200 hover:bg-[#C8102E]/20 transition-colors"
+                className="flex items-center gap-2 rounded border border-[#C8102E]/40 bg-[#C8102E]/10 p-2 text-[10px] text-foreground hover:bg-[#C8102E]/20 transition-colors"
               >
                 <Zap className="size-3.5 text-[#C8102E] shrink-0" />
                 <span>⚡ Attach All Context & Run Comprehensive Surface Audit</span>
@@ -622,7 +622,7 @@ export function AgentPane({
               <button
                 type="button"
                 onClick={() => setInput("Review active target scope and suggest initial recon attack paths.")}
-                className="rounded border border-white/10 bg-white/[0.02] p-2 text-[10px] text-zinc-300 hover:border-[#C8102E]/40 hover:bg-[#C8102E]/10 transition-colors"
+                className="rounded border border-border bg-card p-2 text-[10px] text-foreground hover:border-[#C8102E]/40 hover:bg-[#C8102E]/10 transition-colors shadow-2xs"
               >
                 🎯 "Review active target scope and suggest recon attack paths."
               </button>
@@ -639,12 +639,12 @@ export function AgentPane({
                 key={msg.seq || idx}
                 className={`flex flex-col gap-1.5 rounded-lg p-3 text-xs leading-relaxed ${
                   isUser
-                    ? "ml-6 border border-[#C8102E]/30 bg-[#C8102E]/10 text-white"
-                    : "mr-4 border border-white/[0.07] bg-[#0E0F12] text-[#d6d9e0]"
+                    ? "ml-6 border border-[#C8102E]/30 bg-[#C8102E]/10 text-foreground"
+                    : "mr-4 border border-border bg-card text-foreground shadow-xs"
                 }`}
               >
-                <div className="flex items-center justify-between font-mono text-[10px] text-[#8A8D93]">
-                  <span className="flex items-center gap-1 font-semibold text-white">
+                <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+                  <span className="flex items-center gap-1 font-semibold text-foreground">
                     {isUser ? "OPERATOR" : <span className="text-[#C8102E]">VIRUSAI AGENT</span>}
                   </span>
                   <span>{new Date(msg.ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
@@ -656,7 +656,7 @@ export function AgentPane({
 
                 {/* Interactive Action Cards */}
                 {codeBlocks.length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
                     {codeBlocks.map((cmd, cIdx) => (
                       <button
                         key={cIdx}
@@ -668,10 +668,10 @@ export function AgentPane({
                             if (handler) handler(cmd);
                           }
                         }}
-                        className="flex items-center gap-1.5 rounded border border-[#C8102E]/50 bg-[#C8102E]/20 px-2 py-1 font-mono text-[10px] text-white hover:bg-[#C8102E]/40 transition-colors shadow-sm"
+                        className="flex items-center gap-1.5 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 py-1 font-mono text-[10px] text-foreground hover:bg-[#C8102E]/25 transition-colors shadow-xs"
                         title={`Run in terminal:\n${cmd}`}
                       >
-                        <Play className="size-2.5 text-[#ff667a] fill-current" />
+                        <Play className="size-2.5 text-[#C8102E] fill-current" />
                         <span>Run in Terminal: {cmd.slice(0, 30)}{cmd.length > 30 ? "..." : ""}</span>
                       </button>
                     ))}

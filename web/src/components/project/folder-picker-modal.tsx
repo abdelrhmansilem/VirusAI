@@ -39,14 +39,31 @@ export function FolderPickerModal({
     try {
       setLoading(true);
       setError("");
+      // Clean path for web fs: strip Windows drive letters and leading slashes
+      let cleanPath = targetPath.replace(/^[a-zA-Z]:[/\\]/, "").replace(/\\/g, "/");
+      if (cleanPath.startsWith("/")) cleanPath = cleanPath.slice(1);
+
       const b = bridge();
       if (!b?.fs?.list) {
         throw new Error("Workspace filesystem bridge is not available");
       }
-      const entries = await b.fs.list(targetPath, false);
-      const dirOnly = entries.filter((e) => e.dir);
+      const entries = await b.fs.list(cleanPath, false);
+      const dirOnly = (entries || []).filter((e) => e.dir);
       setFolders(dirOnly);
     } catch (err) {
+      console.warn("loadDirectories error:", err);
+      // Fallback: if targeted path failed, try listing root workspace
+      if (targetPath) {
+        try {
+          const b = bridge();
+          const fallbackEntries = await b?.fs?.list?.("", false);
+          if (fallbackEntries) {
+            setFolders(fallbackEntries.filter((e) => e.dir));
+            setCurrentPath("");
+            return;
+          }
+        } catch {}
+      }
       setError(String(err));
     } finally {
       setLoading(false);

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"runtime"
@@ -39,9 +40,15 @@ var ptyUpgrader = websocket.Upgrader{
 		if o == "" {
 			return true // non-browser client (desktop shell, tests)
 		}
-		return strings.HasPrefix(o, "http://127.0.0.1") ||
-			strings.HasPrefix(o, "http://localhost") ||
-			strings.HasPrefix(o, "file://")
+		if strings.HasPrefix(o, "file://") {
+			return true
+		}
+		u, err := url.Parse(o)
+		if err != nil {
+			return false
+		}
+		host := strings.ToLower(u.Hostname())
+		return host == "127.0.0.1" || host == "localhost"
 	},
 }
 

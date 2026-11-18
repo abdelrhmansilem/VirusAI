@@ -13,7 +13,12 @@ const logFile = process.env.VIRUSAI_BUILD_LOG;
 const stdout = logFile ? fs.openSync(logFile, "w") : "inherit";
 const stderr = logFile ? fs.openSync(logFile, "a") : "inherit";
 const result = spawnSync(process.execPath, [nextBin, "build", "--webpack"], {
-  env: { ...process.env, NEXT_EXPORT: "1", NEXT_TELEMETRY_DISABLED: "1" },
+  env: {
+    ...process.env,
+    NEXT_EXPORT: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --max-old-space-size=4096`.trim(),
+  },
   stdio: logFile ? ["ignore", stdout, stderr] : "inherit",
 });
 

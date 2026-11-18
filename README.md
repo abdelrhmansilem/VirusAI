@@ -1,4 +1,4 @@
-# VirusAI
+﻿# VirusAI
 
 A private offensive-security workspace for Windows. One desktop application with a terminal, an
 instrumented browser and a file editor in the same window, backed by an engine that owns its own
@@ -18,8 +18,7 @@ database and its own recording proxy.
 - **Two shells on one page.** PowerShell and WSL tabs live side by side, each with its own process.
 - **Instrumented browser.** The embedded browser routes through the recording proxy; captured
   exchanges are searchable in `/api/traffic` and in the Traffic view.
-- **Hard identity separation.** The original ARTEX installation keeps 8787/8788 and its own data.
-  VirusAI uses 8790 (engine), 8791 (proxy) and 8792 (database) and never touches that data.
+- **Hard identity separation.** VirusAI uses 8790 (engine), 8791 (proxy) and 8792 (database) isolated from other local services.
 
 ## Run it
 
@@ -33,7 +32,7 @@ run-desktop.bat
 The first launch initialises the database and can take about 45 seconds. Later launches adopt the
 running cluster and are back in a few seconds. The engine prints a one-time setup token to
 `%APPDATA%\VirusAI\engine.log` and copies it to the clipboard; open `/setup`, paste it, set a
-password of at least 12 characters, then sign in with username `ARTEX` or `VirusAI`.
+password of at least 12 characters, then sign in with username `VirusAI`.
 
 Runtime state lives under `%APPDATA%\VirusAI\`:
 

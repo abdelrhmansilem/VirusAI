@@ -12,16 +12,69 @@ import (
 )
 
 // browserProxyView proxies an arbitrary target URL for the web app's Security Browser iframe.
-// It strips framing blockers (X-Frame-Options, Content-Security-Policy frame-ancestors)
-// and injects a <base href="..."> tag so relative assets and links load seamlessly.
+// It strips framing blockers (X-Frame-Options, Content-Security-Policy frame-ancestors, COOP)
+// and injects a <base href="..."> tag + client-side request interceptors so relative assets,
+// fonts, APIs, and links load seamlessly without CORS or navigation crashes.
 func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 	rawTarget := strings.TrimSpace(r.URL.Query().Get("url"))
 	if rawTarget == "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, `<div style="font-family: monospace; padding: 24px; color: #8A8D93; background: #0B0B0C; height: 100vh; box-sizing: border-box;">
-			<h3 style="color: #C8102E; margin-top: 0;">VirusAI Security Browser</h3>
-			<p>Enter a target URL above to browse through the security gateway.</p>
-		</div>`)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VirusAI Security Browser</title>
+<style>
+  body {
+    margin: 0; padding: 40px 24px; background: #0B0B0C; color: #E4E4E7;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh;
+  }
+  .card {
+    max-width: 580px; width: 100%; text-align: center; background: #121316;
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 32px 24px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+  }
+  h2 { color: #C8102E; margin: 0 0 8px; font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+  p { color: #8A8D93; font-size: 13px; margin: 0 0 24px; }
+  .form { display: flex; gap: 8px; margin-bottom: 24px; }
+  input {
+    flex: 1; background: #08080A; border: 1px solid #27272A; border-radius: 6px;
+    padding: 10px 14px; color: #fff; font-family: monospace; font-size: 13px; outline: none;
+  }
+  input:focus { border-color: #C8102E; box-shadow: 0 0 0 1px #C8102E; }
+  button {
+    background: #C8102E; color: white; border: none; border-radius: 6px;
+    padding: 10px 18px; font-weight: 600; font-size: 13px; cursor: pointer; transition: background 0.15s;
+  }
+  button:hover { background: #A00D24; }
+  .shortcuts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; color: #A1A1AA; cursor: pointer;
+    text-decoration: none; font-family: monospace; transition: all 0.15s;
+  }
+  .chip:hover { background: rgba(200,16,46,0.15); border-color: rgba(200,16,46,0.4); color: #fff; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>VirusAI Security Browser</h2>
+  <p>Enter a target URL or select a shortcut to begin inspection.</p>
+  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\/\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='/api/browser/proxy-view?url='+encodeURIComponent(v); }">
+    <input id="target" type="text" placeholder="https://example.com or domain.com" autofocus autocomplete="off" />
+    <button type="submit">Browse</button>
+  </form>
+  <div class="shortcuts">
+    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fwww.google.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://www.google.com'},'*');}catch(e){}">Google</a>
+    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Freelzatk.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://reelzatk.com'},'*');}catch(e){}">Reelzatk</a>
+    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fhttpbin.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin</a>
+    <a class="chip" href="/api/browser/proxy-view?url=https%3A%2F%2Fgithub.com" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://github.com'},'*');}catch(e){}">GitHub</a>
+  </div>
+</div>
+</body>
+</html>`)
 		return
 	}
 
@@ -35,8 +88,13 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Determine if user explicitly requested routing through recording proxy :8791
+	// Security: Prevent SSRF to internal loopback and cloud metadata
 	isProxied := r.URL.Query().Get("proxied") == "1" || r.URL.Query().Get("proxied") == "true"
+	hostname := parsed.Hostname()
+	if isBlockedHost(hostname) {
+		writeErr(w, http.StatusForbidden, "access to loopback, link-local, or cloud metadata addresses is forbidden")
+		return
+	}
 
 	transport := &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
@@ -55,6 +113,9 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")
 			}
+			if isBlockedHost(req.URL.Hostname()) {
+				return fmt.Errorf("redirect to forbidden address %s", req.URL.Hostname())
+			}
 			return nil
 		},
 	}
@@ -71,70 +132,173 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		// If proxied failed with connection refused or scope error, retry directly
-		if isProxied {
-			transport.Proxy = nil
-			resp, err = client.Do(req)
-		}
-		if err != nil {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusBadGateway)
-			fmt.Fprintf(w, `<div style="font-family: monospace; padding: 24px; color: #ff6b81; background: #0B0B0C; height: 100vh; box-sizing: border-box;">
-				<h3 style="color: #C8102E; margin-top: 0;">VirusAI Security Gateway</h3>
-				<p>Failed to connect to: <strong style="color: #fff;">%s</strong></p>
-				<pre style="background: #111215; padding: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; color: #8A8D93; white-space: pre-wrap;">%s</pre>
-			</div>`, safeHTML(rawTarget), safeHTML(err.Error()))
-			return
-		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprintf(w, `<div style="font-family: monospace; padding: 24px; color: #ff6b81; background: #0B0B0C; height: 100vh; box-sizing: border-box;">
+			<h3 style="color: #C8102E; margin-top: 0;">VirusAI Security Gateway</h3>
+			<p>Failed to connect to: <strong style="color: #fff;">%s</strong></p>
+			<pre style="background: #111215; padding: 12px; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; color: #8A8D93; white-space: pre-wrap;">%s</pre>
+		</div>`, safeHTML(rawTarget), safeHTML(err.Error()))
+		return
 	}
 	defer resp.Body.Close()
 
-	// If proxied returned 403 Forbidden due to Fail-Closed Scope Gate on out-of-scope host,
-	// retry directly so the browser user can view the site.
+	// Fail-closed enforcement: if proxy blocked target as out-of-scope, maintain block
 	if resp.StatusCode == http.StatusForbidden && isProxied {
-		transport.Proxy = nil
-		directResp, directErr := client.Do(req)
-		if directErr == nil && directResp.StatusCode != http.StatusForbidden {
-			resp.Body.Close()
-			resp = directResp
-			defer resp.Body.Close()
-		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprintf(w, `<div style="font-family: monospace; padding: 24px; color: #ff6b81; background: #0B0B0C; height: 100vh; box-sizing: border-box;">
+			<h3 style="color: #C8102E; margin-top: 0;">VirusAI Fail-Closed Scope Gate</h3>
+			<p>Target is out of declared scope: <strong style="color: #fff;">%s</strong></p>
+			<p style="color: #8A8D93;">Traffic to out-of-scope targets is strictly dropped to preserve authorization boundaries.</p>
+		</div>`, safeHTML(rawTarget))
+		return
 	}
 
 	// Copy headers, stripping framing restrictions and stale content length
 	for k, vv := range resp.Header {
 		lk := strings.ToLower(k)
-		if lk == "x-frame-options" || lk == "content-security-policy" || lk == "content-security-policy-report-only" || lk == "content-length" {
-			continue // Strip framing restrictions & stale length
+		if lk == "x-frame-options" ||
+			lk == "content-security-policy" ||
+			lk == "content-security-policy-report-only" ||
+			lk == "cross-origin-opener-policy" ||
+			lk == "cross-origin-embedder-policy" ||
+			lk == "cross-origin-resource-policy" ||
+			lk == "content-length" {
+			continue // Strip framing & cross-origin isolation restrictions
 		}
 		for _, v := range vv {
 			w.Header().Add(k, v)
 		}
 	}
 
-	// Always allow framing inside the VirusAI web app
+	// Strip framing blocker to allow preview within VirusAI
 	w.Header().Del("X-Frame-Options")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	contentType := resp.Header.Get("Content-Type")
 	isHTML := strings.Contains(strings.ToLower(contentType), "text/html")
 
 	if isHTML {
-		bodyBytes, err := io.ReadAll(resp.Body)
+		bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 		if err != nil {
 			w.WriteHeader(resp.StatusCode)
 			return
 		}
 
-		baseTag := fmt.Sprintf(`<base href="%s">`, rawTarget)
+		targetOrigin := parsed.Scheme + "://" + parsed.Host
+		interceptor := fmt.Sprintf(`
+<base href="%s/">
+<script>
+(function() {
+  var targetOrigin = "%s";
+  var proxyBase = "/api/browser/proxy-view?url=";
+
+  function toProxy(u) {
+    if (!u || typeof u !== 'string') return u;
+    if (u.startsWith(proxyBase)) return u;
+    if (u.startsWith('/')) {
+      return proxyBase + encodeURIComponent(targetOrigin + u);
+    }
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+      return proxyBase + encodeURIComponent(u);
+    }
+    return u;
+  }
+
+  // Intercept fetch
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function(input, init) {
+      if (typeof input === 'string') {
+        input = toProxy(input);
+      } else if (input && input.url) {
+        input = new Request(toProxy(input.url), input);
+      }
+      return origFetch.call(this, input, init);
+    };
+  }
+
+  // Intercept XMLHttpRequest
+  if (window.XMLHttpRequest) {
+    var origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url, async, user, password) {
+      return origOpen.call(this, method, toProxy(String(url)), async !== false, user, password);
+    };
+  }
+
+  // Intercept history to sync with parent address bar
+  try {
+    var origPush = history.pushState;
+    history.pushState = function(state, title, url) {
+      if (typeof url === 'string') {
+        var full = url.startsWith('/') ? targetOrigin + url : url;
+        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(e) {}
+        return origPush.call(this, state, title, toProxy(url));
+      }
+      return origPush.apply(this, arguments);
+    };
+    var origReplace = history.replaceState;
+    history.replaceState = function(state, title, url) {
+      if (typeof url === 'string') {
+        var full = url.startsWith('/') ? targetOrigin + url : url;
+        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(e) {}
+        return origReplace.call(this, state, title, toProxy(url));
+      }
+      return origReplace.apply(this, arguments);
+    };
+  } catch(e) {}
+
+  // Intercept link clicks
+  document.addEventListener('click', function(e) {
+    var a = e.target && e.target.closest ? e.target.closest('a') : null;
+    if (!a || !a.href) return;
+    var rawHref = a.getAttribute('href');
+    if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+    if (rawHref.startsWith('/') || rawHref.startsWith('http://') || rawHref.startsWith('https://')) {
+      e.preventDefault();
+      var full = rawHref.startsWith('/') ? targetOrigin + rawHref : rawHref;
+      try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(err) {}
+      window.location.href = toProxy(full);
+    }
+  }, true);
+
+  // Sync title to parent
+  setInterval(function() {
+    try {
+      if (document.title) {
+        window.parent.postMessage({ type: 'virusai-browser-title', title: document.title }, '*');
+      }
+    } catch(e) {}
+  }, 700);
+})();
+</script>
+`, targetOrigin, targetOrigin)
+
 		bodyStr := string(bodyBytes)
 
-		// Inject <base> after <head> or at start of HTML
+		// Strip crossorigin from link/preload tags so fonts/styles don't trigger cross-origin preflight errors
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"\"", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"anonymous\"", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin='anonymous'", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin", "")
+
+		// Inject interceptor after <head> or at start of HTML
 		headIdx := strings.Index(strings.ToLower(bodyStr), "<head>")
 		if headIdx != -1 {
-			bodyStr = bodyStr[:headIdx+6] + "\n" + baseTag + "\n" + bodyStr[headIdx+6:]
+			bodyStr = bodyStr[:headIdx+6] + "\n" + interceptor + "\n" + bodyStr[headIdx+6:]
 		} else {
-			bodyStr = baseTag + "\n" + bodyStr
+			headWithAttrs := strings.Index(strings.ToLower(bodyStr), "<head ")
+			if headWithAttrs != -1 {
+				endHead := strings.Index(bodyStr[headWithAttrs:], ">")
+				if endHead != -1 {
+					pos := headWithAttrs + endHead + 1
+					bodyStr = bodyStr[:pos] + "\n" + interceptor + "\n" + bodyStr[pos:]
+				} else {
+					bodyStr = interceptor + "\n" + bodyStr
+				}
+			} else {
+				bodyStr = interceptor + "\n" + bodyStr
+			}
 		}
 
 		outBytes := []byte(bodyStr)
@@ -153,4 +317,18 @@ func safeHTML(s string) string {
 	s = strings.ReplaceAll(s, ">", "&gt;")
 	s = strings.ReplaceAll(s, "\"", "&quot;")
 	return s
+}
+
+
+func isBlockedHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0.0.0.0" || strings.HasPrefix(h, "127.") || h == "169.254.169.254" {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
+			return true
+		}
+	}
+	return false
 }

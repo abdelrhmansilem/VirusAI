@@ -1,4 +1,4 @@
-# backend
+﻿# backend
 /data/
 *.db
 *.db-wal
@@ -25,7 +25,7 @@ web/next-env.d.ts
 *.swo
 
 # docs
-/docs/
+# /docs/ - included for project documentation
 
 # os
 .DS_Store
@@ -35,13 +35,13 @@ Thumbs.db
 .claude/
 
 # single-binary artifact with embedded frontend
-/artex
+/virusai
 # intermediate artifacts left next to the executable by one-click update (staging file / backup / failed version / upgrade marker)
-/artex.new
-/artex.new.sha256
-/artex.old
-/artex.failed
-/artex.upgrade.json
+/virusai.new
+/virusai.new.sha256
+/virusai.old
+/virusai.failed
+/virusai.upgrade.json
 /server/webui/dist/
 /dist/
 
@@ -82,3 +82,8 @@ benchmark-results/
 /desktop/release/
 /desktop/debug.log
 /web/build-static.log
+
+# Legacy ARTEX artifacts
+/artex
+/artex-*
+/run-artex.sh

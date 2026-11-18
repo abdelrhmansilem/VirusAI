@@ -1,4 +1,4 @@
-package server
+﻿package server
 
 import (
 	"bytes"
@@ -33,6 +33,24 @@ func (s *Server) wsResolve(rel string) (string, bool) {
 	abs := filepath.Clean(filepath.Join(base, clean))
 	if abs != base && !strings.HasPrefix(abs, base+string(os.PathSeparator)) {
 		return "", false
+	}
+	
+	// Prevent symlink directory traversal / junction escape outside the workspace root
+	if realBase, err := filepath.EvalSymlinks(base); err == nil {
+		targetToEval := abs
+		for {
+			if realTarget, evalErr := filepath.EvalSymlinks(targetToEval); evalErr == nil {
+				if realTarget != realBase && !strings.HasPrefix(realTarget, realBase+string(os.PathSeparator)) {
+					return "", false
+				}
+				break
+			}
+			parent := filepath.Dir(targetToEval)
+			if parent == targetToEval || parent == "." {
+				break
+			}
+			targetToEval = parent
+		}
 	}
 	return abs, true
 }

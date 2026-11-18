@@ -12,8 +12,9 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { api } from "@/lib/api";
-import type { Project } from "@/lib/types";
+import type { Project, Task } from "@/lib/types";
 import { bridge, isDesktop } from "@/lib/virusai";
 import { FolderPickerModal } from "./folder-picker-modal";
 
@@ -62,17 +63,43 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   const loadProjects = React.useCallback(async () => {
     try {
       setLoading(true);
-      const [list, active] = await Promise.all([
-        api.projects().catch(() => []),
+      const [list, active, taskRes] = await Promise.all([
+        api.projects().catch(() => [] as Project[]),
         api.activeProject().catch(() => null),
+        api.tasks().catch(() => null),
       ]);
-      setProjects(list || []);
+
+      let combined: Project[] = Array.isArray(list) ? [...list] : [];
+
+      // If projects list has few or no entries, incorporate tasks list
+      if (taskRes && Array.isArray(taskRes.tasks) && taskRes.tasks.length > 0) {
+        for (const t of taskRes.tasks) {
+          const tName = t.name || t.description || `Task #${t.id}`;
+          if (!combined.some((p) => p.name.toLowerCase() === tName.toLowerCase() || String(p.id) === String(t.id))) {
+            combined.push({
+              id: Number(t.id) || Date.now(),
+              name: tName,
+              description: t.description,
+              workspace_root: "",
+              active: taskRes.active === t.id,
+              created_at: t.created_at || new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              session_count: 0,
+              fact_count: 0,
+            });
+          }
+        }
+      }
+
+      setProjects(combined);
+
       if (active) {
         setActiveProject(active);
         onProjectChange?.(active);
-      } else if (list && list.length > 0) {
-        setActiveProject(list[0]);
-        onProjectChange?.(list[0]);
+      } else if (combined.length > 0) {
+        const activeItem = combined.find((p) => p.active) || combined[0];
+        setActiveProject(activeItem);
+        onProjectChange?.(activeItem);
       }
     } finally {
       setLoading(false);
@@ -101,7 +128,10 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   const handleSelectProject = async (p: Project) => {
     try {
       setLoading(true);
-      await api.activateProject(p.id);
+      await Promise.allSettled([
+        api.activateProject(p.id),
+        api.setActive(String(p.id)),
+      ]);
       setActiveProject(p);
       setDropdownOpen(false);
       onProjectChange?.(p);
@@ -109,13 +139,14 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
       // Re-root local desktop or web workspace to project directory if specified
       const b = bridge();
       if (p.workspace_root && b?.fs?.setRoot) {
-        await b.fs.setRoot(p.workspace_root);
+        await b.fs.setRoot(p.workspace_root).catch(() => {});
       }
 
       // Broadcast project change event for workspace & tasks
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: p }));
       }
+      toast.success(`Active project: ${p.name}`);
     } catch (err) {
       setError(String(err));
     } finally {
@@ -125,52 +156,129 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    const projectName = newName.trim();
+    if (!projectName) return;
     try {
       setCreating(true);
       setError("");
-      const created = await api.createProject({
-        name: newName.trim(),
-        description: newDesc.trim() || undefined,
-        workspace_root: newFolder.trim() || undefined,
-      });
-      if (created) {
-        await api.activateProject(created.id);
-        const b = bridge();
-        if (newFolder.trim() && b?.fs?.setRoot) {
-          await b.fs.setRoot(newFolder.trim());
-        }
-        setNewName("");
-        setNewDesc("");
-        setNewFolder("");
-        setCreateModalOpen(false);
-        await loadProjects();
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: created }));
+
+      const projectDesc = newDesc.trim();
+      const projectFolder = newFolder.trim();
+
+      // 1. Create Project in projects table (Phase 004 Project API)
+      let createdProject: Project | null = null;
+      try {
+        createdProject = await api.createProject({
+          name: projectName,
+          description: projectDesc || undefined,
+          workspace_root: projectFolder || undefined,
+        });
+      } catch (pErr: any) {
+        console.warn("api.createProject:", pErr);
+        if (pErr?.message?.includes("already exists")) {
+          throw pErr;
         }
       }
-    } catch (err) {
-      setError(String(err));
+
+      // 2. Also create corresponding Task so that task-scoped features work seamlessly
+      let createdTaskId = "";
+      try {
+        const task = await api.createTask({
+          name: projectName,
+          description: projectDesc || `Security engagement for ${projectName}`,
+          goal: `[targetless] Security engagement and pentest workspace for ${projectName}`,
+        });
+        if (task?.id) {
+          createdTaskId = task.id;
+        }
+      } catch (tErr) {
+        console.warn("api.createTask:", tErr);
+      }
+
+      if (!createdProject && !createdTaskId) {
+        throw new Error("Unable to create project. Please ensure name is unique.");
+      }
+
+      // Activate both
+      if (createdProject?.id) {
+        await api.activateProject(createdProject.id).catch(() => {});
+      }
+      if (createdTaskId) {
+        await api.setActive(createdTaskId).catch(() => {});
+      }
+
+      // Update workspace root if provided
+      const b = bridge();
+      if (projectFolder && b?.fs?.setRoot) {
+        await b.fs.setRoot(projectFolder).catch(() => {});
+      }
+
+      const resultingProject: Project = createdProject || {
+        id: Number(createdTaskId) || Date.now(),
+        name: projectName,
+        description: projectDesc,
+        workspace_root: projectFolder,
+        active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        session_count: 0,
+        fact_count: 0,
+      };
+
+      setActiveProject(resultingProject);
+      onProjectChange?.(resultingProject);
+
+      setNewName("");
+      setNewDesc("");
+      setNewFolder("");
+      setCreateModalOpen(false);
+
+      await loadProjects();
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: resultingProject }));
+      }
+      toast.success(`Project "${projectName}" created and activated!`);
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      const friendlyMsg = msg.includes("already exists")
+        ? "A project with this name already exists. Please choose a different name."
+        : msg;
+      setError(friendlyMsg);
+      toast.error(friendlyMsg);
     } finally {
       setCreating(false);
     }
   };
 
   return (
-    <div className={`relative inline-block ${className}`} ref={dropdownRef}>
+    <div className={`relative inline-flex items-center gap-1 ${className}`} ref={dropdownRef}>
       {/* Trigger Button */}
       <button
         type="button"
         onClick={() => setDropdownOpen(!dropdownOpen)}
         disabled={loading}
         className="flex h-7 items-center gap-1.5 rounded-md border border-border bg-card/60 px-2 font-mono text-[11px] text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs"
-        title="Active Project / Engagement"
+        title="Active Project / Engagement (Click to switch)"
       >
         <FolderGit2 className="size-3.5 text-[#C8102E] shrink-0" />
         <span className="max-w-[130px] truncate font-semibold text-foreground">
           {activeProject?.name || "Default Project"}
         </span>
         <ChevronDown className="size-3 text-muted-foreground shrink-0 transition-transform duration-200" />
+      </button>
+
+      {/* Quick Direct Create Button */}
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setCreateModalOpen(true);
+        }}
+        className="flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card/60 text-foreground hover:bg-accent hover:border-primary/40 transition-all shadow-xs"
+        title="Create New Project (+)"
+      >
+        <Plus className="size-3.5 text-[#C8102E]" />
       </button>
 
       {/* Dropdown Menu */}
@@ -222,6 +330,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
               type="button"
               onClick={() => {
                 setDropdownOpen(false);
+                setError("");
                 setCreateModalOpen(true);
               }}
               className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 font-mono text-[11px] text-[#ff4d6a] hover:bg-[#C8102E]/10 transition-colors font-medium"

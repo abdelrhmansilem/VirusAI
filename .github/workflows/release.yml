@@ -2,8 +2,6 @@ name: release
 on:
   push:
     tags: ["v*"]
-  # Dry run: builds, SBOM, attestations and workflow artifacts only. The GitHub
-  # Release and the image push are gated on github.event_name == 'push'.
   workflow_dispatch:
 
 permissions:
@@ -53,43 +51,39 @@ jobs:
           path: server/webui/dist
       - name: Build and package with build.sh
         env:
-          ARTEX_TARGET_OS: ${{ matrix.goos }}
-          ARTEX_TARGET_ARCH: ${{ matrix.goarch }}
-          ARTEX_BUILD_VERSION: ${{ github.ref_name }}
-          ARTEX_SKIP_FRONTEND: "1"
-          ARTEX_SKIP_NPM_CI: "1"
-          # UPX self-extracting ELF binaries crash on some Linux kernels, virtualization
-          # setups, and security policies. Releases use Go linker trimming and zip
-          # compression, prioritizing portability.
-          ARTEX_COMPRESS: "0"
-          ARTEX_PACKAGE: "1"
-          ARTEX_PACKAGE_DIR: dist
+          VIRUSAI_TARGET_OS: ${{ matrix.goos }}
+          VIRUSAI_TARGET_ARCH: ${{ matrix.goarch }}
+          VIRUSAI_BUILD_VERSION: ${{ github.ref_name }}
+          VIRUSAI_SKIP_FRONTEND: "1"
+          VIRUSAI_SKIP_NPM_CI: "1"
+          VIRUSAI_COMPRESS: "0"
+          VIRUSAI_PACKAGE: "1"
+          VIRUSAI_PACKAGE_DIR: dist
         run: |
-          ./build.sh --target "${ARTEX_TARGET_OS}/${ARTEX_TARGET_ARCH}"
+          ./build.sh --target "${VIRUSAI_TARGET_OS}/${VIRUSAI_TARGET_ARCH}"
       - name: Smoke test Linux amd64 binary
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
-        run: dist/artex-linux-amd64/artex -h
+        run: dist/virusai-linux-amd64/virusai -h
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-${{ matrix.goos }}-${{ matrix.goarch }}
           path: "dist/*.zip"
-      # Upload raw Linux binaries separately for reuse by the docker job (avoids rebuilding the frontend + Go inside the image)
       - if: matrix.goos == 'linux'
         uses: actions/upload-artifact@v4
         with:
           name: bin-linux-${{ matrix.goarch }}
-          path: dist/artex-linux-${{ matrix.goarch }}/artex
+          path: dist/virusai-linux-${{ matrix.goarch }}/virusai
 
   # ③ Collect all zips → create the GitHub Release
   release:
     needs: binaries
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the Release (softprops/action-gh-release)
+      contents: write # create the Release
       id-token: write # Sigstore signing of the provenance attestation
       attestations: write # store the attestation on the repository
     steps:
-      - uses: actions/checkout@v4 # CHANGELOG.md and the extractor script
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: pkg-*
@@ -98,8 +92,6 @@ jobs:
       - name: Generate checksums
         working-directory: dist
         run: sha256sum *.zip > SHA256SUMS
-      # SBOM of what ships: the Go modules embedded in the linux/amd64 binary, plus
-      # the frontend lockfile and the Go module files.
       - uses: actions/download-artifact@v4
         with:
           name: bin-linux-amd64
@@ -117,8 +109,8 @@ jobs:
           mkdir -p "$SRC/web"
           cp go.mod go.sum "$SRC/"
           cp web/package-lock.json "$SRC/web/"
-          sbom="dist/artex-${TAG}.cdx.json"
-          "$SYFT" scan "dir:$SRC" --source-name artex --source-version "$TAG" -o "cyclonedx-json=$sbom"
+          sbom="dist/virusai-${TAG}.cdx.json"
+          "$SYFT" scan "dir:$SRC" --source-name virusai --source-version "$TAG" -o "cyclonedx-json=$sbom"
           grep -q '"pkg:golang/' "$sbom" || { echo "::error::SBOM has no pkg:golang entries"; exit 1; }
           grep -q '"pkg:npm/' "$sbom" || { echo "::error::SBOM has no pkg:npm entries"; exit 1; }
           echo "SBOM_PATH=$sbom" >> "$GITHUB_ENV"
@@ -152,18 +144,13 @@ jobs:
           generate_release_notes: false
           body_path: ${{ runner.temp }}/release-body.md
 
-  # ④ Multi-arch image → push to Docker Hub (reuses the Linux binaries built by the
-  #    binaries job; the image only installs tools + ships the binary; arm64 only needs
-  #    to emulate the apt layer, so builds are much faster)
-  # Publishing the image needs Docker Hub credentials and a namespace we own, so the
-  # job stays skipped unless the repository defines DOCKERHUB_ENABLED (set it to true
-  # and provide DOCKERHUB_USERNAME / DOCKERHUB_TOKEN secrets plus DOCKERHUB_IMAGE).
+  # ④ Multi-arch image → push to Docker Hub
   docker:
     needs: binaries
     if: ${{ vars.DOCKERHUB_ENABLED == 'true' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4 # fetch the Dockerfile and skills/
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: bin-linux-amd64

@@ -18,6 +18,9 @@ const nextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },
+  experimental: {
+    cpus: 2,
+  },
   ...(isExport
     ? {
         // Pure static export: no Node runtime; images unoptimized; each route emits <route>/index.html.

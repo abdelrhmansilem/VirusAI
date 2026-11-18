@@ -194,7 +194,7 @@ export function sseUrl(path: string): string {
   const base =
     process.env.NEXT_PUBLIC_SSE_BASE ??
     (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
-      ? `${window.location.protocol}//${window.location.hostname}:8787`
+      ? `${window.location.protocol}//${window.location.hostname}:8790`
       : "");
   const token = getToken();
   const sep = path.includes("?") ? "&" : "?";

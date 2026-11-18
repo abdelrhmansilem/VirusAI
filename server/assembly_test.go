@@ -109,7 +109,9 @@ func TestSC002DisabledSkillAbsentFromNextSession(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	defer pg.Close()
+	// Do NOT defer pg.Close(): t.Cleanup (restore) runs after defers, so closing
+	// here would make the restore fail on a closed pool. Close inside the restore
+	// cleanup below, matching db/skill_visibility_test.go.
 
 	// Single skill in its own skillDir: disabling it removes the only skill, so
 	// the packed Skill meta-tool must disappear for that agent.
@@ -151,6 +153,7 @@ func TestSC002DisabledSkillAbsentFromNextSession(t *testing.T) {
 				t.Errorf("restore skill visibility for agent %d: %v", st.id, err)
 			}
 		}
+		pg.Close() // last, after the restores (still inside this cleanup)
 	})
 	if err := pg.SetAgentSkillVisibility(ca.ID, nil); err != nil {
 		t.Fatal(err)

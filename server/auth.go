@@ -232,10 +232,6 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("virusai_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
-	// Fallback cookie for transitional sessions
-	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
-		return c.Value
-	}
 	return r.URL.Query().Get("token")
 }
 
@@ -244,7 +240,7 @@ func extractToken(r *http.Request) string {
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if strings.HasPrefix(p, "/api/auth/") || p == "/api/health" || p == "/api/browser/proxy-view" {
+		if strings.HasPrefix(p, "/api/auth/") || p == "/api/health" {
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -452,8 +448,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 400, "Invalid request format")
 		return
 	}
-	// Accept VirusAI username (and legacy alias for backwards compatibility)
-	validUser := strings.EqualFold(req.Username, "VirusAI") || strings.EqualFold(req.Username, "ARTEX")
+	// Accept VirusAI username only
+	validUser := strings.EqualFold(req.Username, "VirusAI")
 	if !validUser {
 		writeErr(w, 401, "Incorrect username or password")
 		return

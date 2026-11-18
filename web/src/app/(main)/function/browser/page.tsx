@@ -20,7 +20,7 @@ export default function BrowserPage() {
     const newId = `tab-${Date.now()}`;
     const newTab: Tab = {
       id: newId,
-      url: "about:blank",
+      url: "",
       label: "New Tab",
     };
     setTabs((prev) => [...prev, newTab]);
@@ -100,6 +100,21 @@ export default function BrowserPage() {
               active={activeTab === tab.id}
               initialUrl={tab.url}
               visible={activeTab === tab.id}
+              onUrlChange={(newUrl) => {
+                setTabs((prev) =>
+                  prev.map((t) => {
+                    if (t.id !== tab.id) return t;
+                    let label = "Browser";
+                    try {
+                      const u = new URL(newUrl);
+                      label = u.hostname.replace(/^www\./, "");
+                    } catch (_) {
+                      label = newUrl.slice(0, 16) || "New Tab";
+                    }
+                    return { ...t, url: newUrl, label };
+                  })
+                );
+              }}
             />
           </div>
         ))}
