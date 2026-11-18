@@ -380,7 +380,7 @@ export function FilesPane({
                 className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors mr-0.5"
                 onClick={() => setShowTree(true)}
               >
-                <PanelLeftOpen className="h-3.5 w-3.5 text-primary" />
+                <PanelRightOpen className="h-3.5 w-3.5 text-primary" />
               </button>
             )}
             <span className="truncate font-mono text-[11px] text-foreground font-medium">
@@ -531,7 +531,7 @@ export function FilesPane({
     );
 
   const treeSurface = (
-    <div className="flex h-full w-full min-w-0 flex-col border-r border-border bg-card/60 backdrop-blur-xs overflow-hidden">
+    <div className="flex h-full w-full min-w-0 flex-col border-l border-border bg-card/60 backdrop-blur-xs overflow-hidden">
         <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 bg-card/80">
           <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold" title={root}>
             {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
@@ -603,7 +603,7 @@ export function FilesPane({
               className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors ml-0.5"
               onClick={() => setShowTree(false)}
             >
-              <PanelLeftClose className="h-3.5 w-3.5" />
+              <PanelRightClose className="h-3.5 w-3.5" />
             </button>
 
             <button
@@ -664,12 +664,12 @@ export function FilesPane({
     <div className="h-full w-full min-h-0 bg-background text-foreground">
       {showTree ? (
         <PanelGroup orientation="horizontal" className="h-full w-full">
-          <Panel defaultSize={22} minSize={12} maxSize={60} className="min-w-0">
-            {treeSurface}
+          <Panel id="files-editor-surface" defaultSize="72%" minSize="35%" className="min-w-0">
+            {editorSurface}
           </Panel>
           <PanelResizeHandle className="relative w-[4px] bg-border transition-colors hover:bg-primary cursor-col-resize active:bg-primary before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:z-20" />
-          <Panel defaultSize={78} minSize={30} className="min-w-0">
-            {editorSurface}
+          <Panel id="files-tree-surface" defaultSize="28%" minSize="200px" maxSize="55%" className="min-w-0">
+            {treeSurface}
           </Panel>
         </PanelGroup>
       ) : (

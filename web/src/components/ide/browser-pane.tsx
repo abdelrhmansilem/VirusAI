@@ -40,12 +40,12 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
   const createdRef = React.useRef(false);
 
-  const startUrl = initialUrl || "http://127.0.0.1:8791";
+  const startUrl = initialUrl || "https://www.google.com";
   const [address, setAddress] = React.useState(startUrl);
   const [url, setUrl] = React.useState(startUrl);
   const [loading, setLoading] = React.useState(false);
   const [title, setTitle] = React.useState("");
-  const [proxied, setProxied] = React.useState(true);
+  const [proxied, setProxied] = React.useState(false);
   const [error, setError] = React.useState("");
   const [shot, setShot] = React.useState("");
 
@@ -124,6 +124,12 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     return off;
   }, [api, isDesktopMode, tabId, onUrlChange]);
 
+  const getProxyUrl = React.useCallback((targetUrl: string, useProxy: boolean) => {
+    if (!targetUrl || targetUrl === "about:blank") return "about:blank";
+    if (targetUrl.startsWith("/api/")) return targetUrl;
+    return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}`;
+  }, []);
+
   const go = (targetInput: string) => {
     let target = targetInput.trim();
     if (!target) return;
@@ -141,6 +147,9 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       setWebHistory((prev) => [...prev.slice(0, historyIndex + 1), target]);
       setHistoryIndex((prev) => prev + 1);
       setLoading(true);
+      if (iframeRef.current) {
+        iframeRef.current.src = getProxyUrl(target, proxied);
+      }
     }
   };
 
@@ -173,7 +182,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       void api.browser.reload(tabId);
     } else if (iframeRef.current) {
       setLoading(true);
-      iframeRef.current.src = url;
+      iframeRef.current.src = getProxyUrl(url, proxied);
     }
   };
 
@@ -241,6 +250,9 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
             setProxied(next);
             if (isDesktopMode && api) {
               void api.browser.setProxy(next, 8791);
+            } else if (iframeRef.current && url) {
+              setLoading(true);
+              iframeRef.current.src = getProxyUrl(url, next);
             }
           }}
         >
@@ -311,18 +323,18 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           // In Desktop mode, Electron positions its native WebContentsView over hostRef
           <div ref={hostRef} className="absolute inset-0" />
         ) : (
-          // In Web mode, render sandboxed iframe viewer with direct fallback notice if blocked
+          // In Web mode, render sandboxed iframe backed by the VirusAI proxy view
           <div className="relative w-full h-full flex flex-col">
             <iframe
               ref={iframeRef}
-              src={url}
+              src={getProxyUrl(url, proxied)}
               title="VirusAI Proxied Web View"
               sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals"
               className="w-full h-full border-0 bg-white dark:bg-[#0B0B0C]"
               onLoad={() => setLoading(false)}
               onError={() => {
                 setLoading(false);
-                setError("Page denied framing (X-Frame-Options or CSP). Use external tab routed via proxy :8791.");
+                setError("Page failed to load. Use 'Launch Tab ↗' to browse in external tab.");
               }}
             />
           </div>

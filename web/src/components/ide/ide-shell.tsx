@@ -471,8 +471,8 @@ export function IdeShell() {
   ].filter(Boolean) as { id: string; pane: React.ReactNode }[];
 
   const paneCount = activePanes.length;
-  const defaultSize = Math.floor(100 / Math.max(1, paneCount));
-  const minSize = Math.max(15, Math.floor(80 / Math.max(1, paneCount)));
+  const defaultSize = `${Math.floor(100 / Math.max(1, paneCount))}%`;
+  const minSize = `${Math.max(15, Math.floor(80 / Math.max(1, paneCount)))}%`;
 
   return (
     <div className="flex h-full w-full flex-col bg-background text-foreground transition-colors duration-150">
