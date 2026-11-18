@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Autumn-27/norma/skill"
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/virusboda/virusai/agent"
 	"github.com/virusboda/virusai/db"
 	"github.com/virusboda/virusai/traffic"
-	"github.com/Autumn-27/norma/skill"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // mcpUntrustedNote is appended to every MCP tool description: a one-line
@@ -104,6 +104,21 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 				}
 				_ = pg.UpdateMCPHealth(m.ID, true, "")
 				for _, t := range ts {
+					// D3b per-tool gate: an explicit enabled=false row for
+					// (agent, this server, this tool) hides ONLY that tool. The
+					// server-level gates above (m.Enabled + AgentVisible + skill
+					// gating) still decide whether the server is connected at all.
+					// toolName is the full mcp__server__tool name — the same one
+					// cached in mcp_tools_cache and shown in the UI — so toggling
+					// off what the operator sees removes exactly that tool.
+					vis, err := pg.AgentMCPToolVisible(a.ID, m.ID, t.Name())
+					if err != nil {
+						log.Printf("[mcp] %s tool %s visibility read failed, hiding it: %v", m.Name, t.Name(), err)
+						continue // fail closed: unreadable visibility -> do not expose
+					}
+					if !vis {
+						continue
+					}
 					// MCP tools return target-influenced content (browser pages, remote
 					// analyses). Flag it in the description (cached prompt + on-demand
 					// schema) so the model treats their output as data, not instructions.

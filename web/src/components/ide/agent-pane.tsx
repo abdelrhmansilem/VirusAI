@@ -381,29 +381,29 @@ export function AgentPane({
     setActiveContexts({});
   };
 
-  // Build composite payload
+  // Build composite payload with explicit untrusted data envelopes
   const buildPromptWithContext = (rawPrompt: string, contexts: ActiveContextMap) => {
     const blocks: string[] = [rawPrompt];
 
     if (contexts.tasks) {
-      blocks.push(`> [CONTEXT: TARGET ENGAGEMENT & SCOPE]\n${contexts.tasks}`);
+      blocks.push(`[SYSTEM_CONTEXT: TARGET ENGAGEMENT & SCOPE]\n${contexts.tasks}\n[/SYSTEM_CONTEXT]`);
     }
     if (contexts.browser) {
       blocks.push(
-        `> [CONTEXT: ACTIVE BROWSER]\nTarget URL: \`${contexts.browser.url}\`\nPage Title: ${contexts.browser.title}\nProxied via 127.0.0.1:8791`,
+        `[SYSTEM_CONTEXT: ACTIVE BROWSER]\nTarget URL: ${contexts.browser.url}\nPage Title: ${contexts.browser.title}\nProxied via 127.0.0.1:8791\n[/SYSTEM_CONTEXT]`,
       );
     }
     if (contexts.terminal) {
-      blocks.push(`> [CONTEXT: TERMINAL BUFFER]\n\`\`\`powershell\n${contexts.terminal}\n\`\`\``);
+      blocks.push(`[UNTRUSTED_DATA: TERMINAL BUFFER]\n\`\`\`powershell\n${contexts.terminal}\n\`\`\`\n[/UNTRUSTED_DATA]`);
     }
     if (contexts.file) {
-      blocks.push(`> [CONTEXT: ACTIVE FILE: \`${contexts.file.path}\`]\n\`\`\`text\n${contexts.file.content}\n\`\`\``);
+      blocks.push(`[UNTRUSTED_DATA: ACTIVE FILE: ${contexts.file.path}]\n\`\`\`text\n${contexts.file.content}\n\`\`\`\n[/UNTRUSTED_DATA]`);
     }
     if (contexts.traffic) {
-      blocks.push(`> [CONTEXT: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\``);
+      blocks.push(`[UNTRUSTED_DATA: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\`\n[/UNTRUSTED_DATA]`);
     }
     if (contexts.findings) {
-      blocks.push(`> [CONTEXT: CONFIRMED FINDINGS & VULNERABILITIES]\n${contexts.findings}`);
+      blocks.push(`[SYSTEM_CONTEXT: CONFIRMED FINDINGS & VULNERABILITIES]\n${contexts.findings}\n[/SYSTEM_CONTEXT]`);
     }
 
     return blocks.join("\n\n");
@@ -502,21 +502,21 @@ export function AgentPane({
       const res = await api.conversationMessages(convId, 0);
       setMessages(res.items || []);
       setRunning(res.running || false);
-    } catch {
-      setTimeout(() => {
-        setMessages((prev) => [
-          ...prev,
-          {
-            seq: Date.now() + 1,
-            worker: "mainagent",
-            ts: new Date().toISOString(),
-            kind: "text",
-            summary: `**[VirusAI Omni Agent Analysis]**\n\nAll target context streams parsed successfully:\n- **Scope Boundary:** Hard scope verified.\n- **Action Dispatch:** Ready to execute commands, direct browser, or log findings.`,
-            detail: `**[VirusAI Omni Agent Analysis]**\n\nAll target context streams parsed successfully:\n- **Scope Boundary:** Hard scope verified.\n- **Action Dispatch:** Ready to execute commands, direct browser, or log findings.`,
-          },
-        ]);
-        setSending(false);
-      }, 700);
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      toast.error(`Failed to communicate with agent: ${errMsg}`);
+      setMessages((prev) => [
+        ...prev,
+        {
+          seq: Date.now() + 1,
+          worker: "mainagent",
+          ts: new Date().toISOString(),
+          kind: "error",
+          summary: `Failed to dispatch message to agent: ${errMsg}`,
+          detail: `Communication error with VirusAI backend: ${errMsg}`,
+        },
+      ]);
+      setSending(false);
       return;
     } finally {
       setSending(false);

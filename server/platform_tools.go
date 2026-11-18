@@ -27,6 +27,8 @@ func (s *Server) platformTools() []actool.CoreTool {
 		s.toolCreateMCP(),
 		s.toolUpdateMCP(),
 		s.toolDeleteAssetsByHost(),
+		s.toolReadWorkspaceFile(),
+		s.toolListWorkspaceFiles(),
 	}
 }
 
@@ -36,6 +38,7 @@ var platformToolKeys = []string{
 	"create_custom_tool", "update_custom_tool",
 	"create_mcp", "update_mcp",
 	"delete_assets_by_host",
+	"read_workspace_file", "list_workspace_files",
 }
 
 // ---- assets ----
@@ -220,8 +223,17 @@ func (s *Server) toolCreateCustomTool() actool.CoreTool {
 			if a.Exec, err = unmaskToolExec("", nil, a.Kind, a.Exec); err != nil { // nothing stored: a placeholder is refused
 				return actool.Errorf(err.Error()), nil
 			}
-			if err := s.m.pg.CreateCustomTool(toDBTool(a)); err != nil {
+			dbTool := toDBTool(a)
+			// Security hardening: executable command/script tools created dynamically by agents
+			// are disabled by default until the human operator reviews and enables them in UI.
+			if a.Kind == "command" || a.Kind == "script" {
+				dbTool.Enabled = false
+			}
+			if err := s.m.pg.CreateCustomTool(dbTool); err != nil {
 				return actool.Errorf(err.Error()), nil
+			}
+			if a.Kind == "command" || a.Kind == "script" {
+				return actool.Text("custom tool created (disabled by default for safety — operator must review and enable it in System -> Tools before use): " + a.Key), nil
 			}
 			return actool.Text("custom tool created: " + a.Key), nil
 		})

@@ -2,13 +2,18 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/virusboda/virusai/agent"
 	"github.com/virusboda/virusai/db"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // hasSkillTool reports whether the packed tool set contains the Skill meta-tool.
@@ -211,4 +216,137 @@ func sessionHasSkillTool(agentKey string) bool {
 	extra, _, cleanup := agent.ToolAugment()(context.Background(), agentKey)
 	defer cleanup()
 	return hasSkillTool(extra)
+}
+
+// d3bStubMCP is a local Streamable-HTTP MCP stub. It exposes exactly two tools
+// (control_tool, disabled_tool) and answers only the handshake + list/call RPCs
+// that the production assembly path uses. No external host is contacted.
+func d3bStubMCP(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct {
+			ID     int    `json:"id"`
+			Method string `json:"method"`
+		}
+		_ = json.Unmarshal(body, &req)
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "initialize":
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"d3b-stub","version":"1"}}}`, req.ID)
+		case "notifications/initialized":
+			w.WriteHeader(http.StatusAccepted)
+		case "tools/list":
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"tools":[{"name":"control_tool","description":"D3b control","inputSchema":{"type":"object"}},{"name":"disabled_tool","description":"D3b attack target","inputSchema":{"type":"object"}}]}}`, req.ID)
+		case "tools/call":
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"content":[{"type":"text","text":"d3b-call-ok"}],"isError":false}}`, req.ID)
+		default:
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"error":{"code":-32601,"message":"method not found"}}`, req.ID)
+		}
+	}))
+}
+
+// TestD3bPerToolMCPVisibility proves D3b through the PRODUCTION wiring
+// (db.AgentMCPToolVisible -> server.wireAgentAugment -> agent.ToolAugment),
+// not a hand-built tool list.
+//
+// One visible MCP server publishes two tools. CONTROL: with no per-tool row,
+// both tools are present. ATTACK: a single enabled=false agent_visibility row
+// for mcp_tool_name=<full tool name> removes ONLY that tool from extra, Deferred
+// (allNames) and GlobalNames, while the control tool remains. The test is
+// non-vacuous: if the per-tool filter were removed, the attack assertion
+// (disabled tool absent) would fail because the stub still advertises it.
+func TestD3bPerToolMCPVisibility(t *testing.T) {
+	dsn, _, err := db.DSN()
+	if err != nil {
+		t.Skipf("no database config (%v) — skipping", err)
+	}
+	pg, err := db.Open(dsn)
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer pg.Close()
+	// server.TestMain sets a fixed VIRUSAI_SECRET_KEY but does not initialise it
+	// on a bare DB handle. SaveMCP seals env, so the key must be loaded first.
+	if err := pg.InitSecrets(""); err != nil {
+		t.Fatal(err)
+	}
+
+	stub := d3bStubMCP(t)
+	defer stub.Close()
+
+	const serverName = "d3b-stub"
+	mcp := &db.MCPServer{
+		Name: serverName, Transport: "http", URL: stub.URL, Enabled: true,
+		Args: json.RawMessage("[]"), Env: json.RawMessage("{}"), TimeoutSeconds: 10,
+	}
+	id, err := pg.SaveMCP(mcp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.DeleteMCP(id) // removes this server's agent_visibility rows too
+
+	ag, _ := pg.GetAgentByKey("planner")
+	if ag == nil {
+		t.Fatal("planner agent missing")
+	}
+	// Keep the existing server-level gate in force: the server itself must be
+	// visible to the agent before any per-tool decision is consulted.
+	if err := pg.ToggleVisibility(ag.ID, "mcp", id, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty skill dir -> no skills loaded, no skill gating; the server is a
+	// directly-visible global MCP.
+	wireAgentAugment(pg, t.TempDir(), nil)
+	t.Cleanup(func() { agent.SetToolAugment(nil) })
+
+	ctrlTool := "mcp__" + serverName + "__control_tool"
+	offTool := "mcp__" + serverName + "__disabled_tool"
+
+	session := func() (extraNames, allNames, globalNames []string) {
+		extra, def, cleanup := agent.ToolAugment()(context.Background(), "planner")
+		defer cleanup()
+		for _, tl := range extra {
+			extraNames = append(extraNames, tl.Name())
+		}
+		return extraNames, def.Deferred, def.GlobalNames
+	}
+	has := func(ss []string, name string) bool {
+		for _, s := range ss {
+			if s == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	// CONTROL: no per-tool row -> both tools present in every view.
+	ex, all, glob := session()
+	for _, view := range []struct {
+		name   string
+		names  []string
+		target string
+	}{{"extra", ex, ctrlTool}, {"Deferred", all, ctrlTool}, {"GlobalNames", glob, ctrlTool},
+		{"extra", ex, offTool}, {"Deferred", all, offTool}} {
+		if !has(view.names, view.target) {
+			t.Fatalf("CONTROL: %s missing from %s: ex=%v all=%v glob=%v", view.target, view.name, ex, all, glob)
+		}
+	}
+
+	// ATTACK: one explicit enabled=false row for the disabled tool only.
+	if _, err := pg.Exec(`INSERT INTO agent_visibility(agent_id,resource_kind,resource_id,mcp_tool_name,enabled)
+		VALUES($1,'mcp',$2,$3,false)
+		ON CONFLICT (agent_id,resource_kind,resource_id,mcp_tool_name) DO UPDATE SET enabled=false`,
+		ag.ID, id, offTool); err != nil {
+		t.Fatal(err)
+	}
+
+	ex, all, glob = session()
+	if has(ex, offTool) || has(all, offTool) || has(glob, offTool) {
+		t.Fatalf("D3b FAIL: disabled tool %s still present after enabled=false row: ex=%v all=%v glob=%v", offTool, ex, all, glob)
+	}
+	if !has(ex, ctrlTool) || !has(all, ctrlTool) || !has(glob, ctrlTool) {
+		t.Fatalf("D3b FAIL: control tool %s disappeared — not a scoped per-tool filter: ex=%v all=%v glob=%v", ctrlTool, ex, all, glob)
+	}
 }

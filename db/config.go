@@ -1132,6 +1132,34 @@ func (d *DB) AgentVisible(agentID int64, kind string) ([]int64, error) {
 	return out, rows.Err()
 }
 
+// AgentMCPToolVisible reports whether one MCP tool is visible to an agent.
+//
+// D3b per-tool gate. It reads the agent_visibility row keyed by
+// (agent_id, resource_kind='mcp', resource_id=<server>, mcp_tool_name=<tool>).
+// Semantics mirror the existing AgentVisible convention but at tool granularity:
+//
+//   - explicit enabled=false row  -> that one tool is hidden;
+//   - enabled=true row            -> visible;
+//   - no row at all               -> visible (default-show, e.g. a freshly
+//     discovered tool nobody has toggled off yet).
+//
+// The server-level gate (AgentVisible on resource_id, with mcp_tool_name=”)
+// stays in force separately in wireAgentAugment: this helper only decides
+// individual tools of a server that is already connected for the agent.
+func (d *DB) AgentMCPToolVisible(agentID int64, serverID int64, toolName string) (bool, error) {
+	var enabled bool
+	err := d.QueryRow(`SELECT enabled FROM agent_visibility
+		WHERE agent_id=$1 AND resource_kind='mcp' AND resource_id=$2 AND mcp_tool_name=$3`,
+		agentID, serverID, toolName).Scan(&enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil // no explicit per-tool decision -> visible
+	}
+	if err != nil {
+		return false, err
+	}
+	return enabled, nil
+}
+
 // ResourceAgents returns the agent ids that can see a resource.
 func (d *DB) ResourceAgents(kind string, resourceID int64) ([]int64, error) {
 	rows, err := d.Query(`SELECT agent_id FROM agent_visibility WHERE resource_kind=$1 AND resource_id=$2 AND enabled`, kind, resourceID)

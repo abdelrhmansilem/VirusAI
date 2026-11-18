@@ -272,6 +272,9 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			if strings.TrimSpace(a.Goal) == "" {
 				return actool.Errorf("goal is required"), nil
 			}
+			if err := goalGateCheck(a.Goal); err != nil {
+				return actool.Errorf("goal validation failed: %v", err), nil
+			}
 			if a.TimeoutSeconds < 0 {
 				a.TimeoutSeconds = 0
 			}
@@ -547,6 +550,9 @@ func (s *Server) seedOrchestrationTools() {
 		if t.Name() == "ask_operator" {
 			// operator input requests are an executor concern (captcha/OTP walls)
 			bindings = json.RawMessage(`["worker","pentest"]`)
+		}
+		if t.Name() == "read_workspace_file" || t.Name() == "list_workspace_files" {
+			bindings = json.RawMessage(`["auto","mainagent","worker","pentest"]`)
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
@@ -1079,6 +1085,9 @@ func (s *Server) seedAutoDefaultBindings() {
 	if err := s.m.pg.AddAgentToToolBinding("auto", keys); err != nil {
 		log.Printf("[auto] default binding failed: %v", err)
 		return
+	}
+	for _, agentKey := range []string{"auto", "mainagent", "worker", "pentest"} {
+		_ = s.m.pg.AddAgentToToolBinding(agentKey, []string{"read_workspace_file", "list_workspace_files"})
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
 }
