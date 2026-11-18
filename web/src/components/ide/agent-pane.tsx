@@ -30,6 +30,7 @@ import {
   Zap,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 import type { Activity, Agent, Conversation, LLMProfile } from "@/lib/types";
 import { MarkdownPreview } from "@/components/ide/markdown-preview";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
@@ -511,7 +512,8 @@ export function AgentPane({
           seq: Date.now() + 1,
           worker: "mainagent",
           ts: new Date().toISOString(),
-          kind: "error",
+          kind: "text",
+          is_error: true,
           summary: `Failed to dispatch message to agent: ${errMsg}`,
           detail: `Communication error with VirusAI backend: ${errMsg}`,
         },
