@@ -27,9 +27,9 @@ func skillRowState(t *testing.T, d *DB, agentID int64, skill string) (exists, en
 // TestSkillVisibilityOffIsNotResurrectedBySeed pins the behaviour the seed policy
 // comment already claims: a toggle-off survives the next startup.
 //
-// The seeded map is api-recon -> {auto, pentest, worker}; the agents it names are
-// restored in cleanup so running this suite against a live dev database leaves no
-// changed tool surface behind.
+// The seed binds all ten curated skills to {auto, pentest, worker}; the agents it
+// names are restored in cleanup so running this suite against a dev database leaves
+// no changed tool surface behind. This test exercises one of them (api-recon).
 func TestSkillVisibilityOffIsNotResurrectedBySeed(t *testing.T) {
 	const skill = "api-recon"
 	d, err := Open(testDSN(t))
@@ -139,5 +139,90 @@ func TestSkillVisibilityOffIsNotResurrectedBySeed(t *testing.T) {
 	}
 	if names, _ := d.AgentSkillNames(worker.ID); !slices.Contains(names, skill) {
 		t.Fatalf("a deleted-then-seeded %s should be visible again, got %v", skill, names)
+	}
+}
+
+// curatedSkillNames are the ten curated skills D1a (locked) seeds by default.
+// They must match builtinSkillVisibility in db.go and the directories under skills/.
+var curatedSkillNames = []string{
+	"api-recon", "api-security", "bbot-recon", "codeaudit", "edr-bypass-re",
+	"patch-diff", "php2shell", "playwright-cli", "rea", "scopesentry",
+}
+
+// TestSkillVisibilitySeedAllTenCurated proves D1a: all ten curated skills are
+// seeded to a default agent (insert-if-absent), and an explicit toggle-off of one
+// of them survives a re-seed while the other nine stay visible. The test is
+// non-vacuous: it first deletes worker's rows for the ten skills (simulating a
+// fresh install / re-install), so if builtinSkillVisibility were empty or missing
+// a name, the seed would not restore it and the assertions would fail.
+func TestSkillVisibilitySeedAllTenCurated(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+
+	worker, err := d.GetAgentByKey("worker")
+	if err != nil || worker == nil {
+		t.Fatalf("worker agent missing: %v", err)
+	}
+
+	// Restore worker's visible set on the way out; Close is registered in the
+	// same cleanup so it runs only after the restore (LIFO).
+	orig, err := d.AgentSkillNames(worker.ID)
+	if err != nil {
+		t.Fatalf("read original visibility for worker: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := d.SetAgentSkillVisibility(worker.ID, orig); err != nil {
+			t.Errorf("restore skill visibility for worker: %v", err)
+		}
+		d.Close()
+	})
+
+	// Reset to "never seeded" for exactly these ten skills on this agent, then
+	// seed. ON CONFLICT DO NOTHING only resurrects rows that are absent — so the
+	// delete is what makes the ten-seed assertion meaningful.
+	if _, err := d.Exec(`DELETE FROM agent_skill_visibility WHERE agent_id=$1 AND skill_name = ANY($2)`,
+		worker.ID, curatedSkillNames); err != nil {
+		t.Fatalf("reset curated rows for worker: %v", err)
+	}
+	if err := d.seedBuiltinSkillVisibility(); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// Control: all ten curated skills are now visible to worker.
+	names, err := d.AgentSkillNames(worker.ID)
+	if err != nil {
+		t.Fatalf("read seeded visibility: %v", err)
+	}
+	for _, skill := range curatedSkillNames {
+		if !slices.Contains(names, skill) {
+			t.Fatalf("curated skill %q not seeded for worker: got %v", skill, names)
+		}
+	}
+
+	// Attack: one explicit toggle-off must survive a re-seed (insert-if-absent).
+	const off = "playwright-cli"
+	if err := d.ToggleSkillVisibility(worker.ID, off, false); err != nil {
+		t.Fatal(err)
+	}
+	if exists, enabled := skillRowState(t, d, worker.ID, off); !exists || enabled {
+		t.Fatalf("toggle-off must leave a disabled row for %s: exists=%v enabled=%v", off, exists, enabled)
+	}
+	if err := d.seedBuiltinSkillVisibility(); err != nil {
+		t.Fatalf("re-seed after toggle-off: %v", err)
+	}
+	names, _ = d.AgentSkillNames(worker.ID)
+	if slices.Contains(names, off) {
+		t.Fatalf("re-seed resurrected %q for worker after explicit toggle-off: %v", off, names)
+	}
+	// The other nine are unaffected by the re-seed.
+	for _, skill := range curatedSkillNames {
+		if skill == off {
+			continue
+		}
+		if !slices.Contains(names, skill) {
+			t.Fatalf("re-seed dropped %q: got %v", skill, names)
+		}
 	}
 }

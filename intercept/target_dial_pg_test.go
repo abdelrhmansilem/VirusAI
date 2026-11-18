@@ -51,7 +51,7 @@ func TestPinAddressChangedBetweenCheckAndDialNotReachable(t *testing.T) {
 	rec.route("203.0.113.7:"+port, srv.Listener.Addr().String())
 	rec.route("203.0.113.9:"+port, srv.Listener.Addr().String())
 	res.set("app.example.com", "203.0.113.7")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	ctx := WithTargetScope(t.Context(), scope)
 	u := "http://app.example.com:" + port + "/"
 	pinURL(t, d, ic, scope, u)
@@ -94,7 +94,7 @@ func TestPinnedDialPartialOverlapNotReachable(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res, rec := pgDialGate(t, d)
 	res.set("app.example.com", "203.0.113.7")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	pinURL(t, d, ic, scope, "https://app.example.com/")
 	res.set("app.example.com", "203.0.113.7", "203.0.113.8")
 	_, err := PinnedDialer("WebFetch", true)(WithTargetScope(t.Context(), scope), "tcp", "app.example.com:443")
@@ -111,7 +111,7 @@ func TestPinnedDialRevokedBetweenCheckAndDial(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res, rec := pgDialGate(t, d)
 	res.set("app.example.com", "203.0.113.7")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	pinURL(t, d, ic, scope, "https://app.example.com/")
 	mustPass(t, "the check", ic, scope, "https://app.example.com/")
 	ps := pins(t, d, scope)
@@ -164,7 +164,7 @@ func TestPinnedDialIPLiteralPin(t *testing.T) {
 	ic, res, rec := pgDialGate(t, d)
 	srv, _, port := pinnedServer(t, "literal")
 	rec.route("198.51.100.7:"+port, srv.Listener.Addr().String())
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "198.51.100.7")
 	ctx := WithTargetScope(t.Context(), scope)
 	pinURL(t, d, ic, scope, "http://198.51.100.7:"+port+"/")
 	if body, err := get(ctx, pinnedClient(true), "http://198.51.100.7:"+port+"/"); err != nil || body != "literal" {
@@ -191,7 +191,7 @@ func TestPinnedDialPortPrecedence(t *testing.T) {
 	rec.route("203.0.113.7:8443", srv.Listener.Addr().String())
 	res.set("app.example.com", "203.0.113.7")
 	res.set("web.example.com", "203.0.113.8")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com", "web.example.com")
 	ctx := WithTargetScope(t.Context(), scope)
 
 	// A URL of a scheme without a default port declares no port: its pin is (host, 0).
@@ -232,7 +232,7 @@ func TestRedirectHopDialledAgainstHopPinNotOrigin(t *testing.T) {
 		rec.route("203.0.113.1:"+finalPort, final.Listener.Addr().String())
 		res.set("a.example", "203.0.113.1")
 		res.set("b.example", "203.0.113.2")
-		scope := taskScope(t, d, ic, time.Minute)
+		scope := taskScope(t, d, ic, time.Minute, "a.example", "b.example")
 		pinURL(t, d, ic, scope, aURL)
 		if pinB {
 			pinURL(t, d, ic, scope, bURL)
@@ -298,7 +298,7 @@ func TestDialMismatchOpensOneNewIPRequest(t *testing.T) {
 	srv, _, port := pinnedServer(t, "shared")
 	rec.route("203.0.113.9:"+port, srv.Listener.Addr().String())
 	res.set("app.example.com", "203.0.113.7")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	ctx := WithTargetScope(t.Context(), scope)
 	u := "http://app.example.com:" + port + "/"
 	pinURL(t, d, ic, scope, u)

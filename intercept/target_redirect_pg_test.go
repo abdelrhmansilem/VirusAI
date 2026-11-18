@@ -18,7 +18,8 @@ import (
 func TestRedirectToUnpinnedHostNotFollowed(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res := pgGate(t, d)
-	scope := taskScope(t, d, ic, 5*time.Minute)
+	// httptest servers listen on 127.0.0.1; the approved hop is an IP literal.
+	scope := taskScope(t, d, ic, 5*time.Minute, "127.0.0.1")
 	ctx := WithTargetScope(t.Context(), scope)
 	final, finalHits, finalKey := hopServer(t, "")
 	start, startHits, startKey := hopServer(t, final.URL+"/final")
@@ -73,7 +74,7 @@ func TestRedirectHTTPToHTTPSAsksAgain(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res := pgGate(t, d)
 	res.set("app.example.com", "203.0.113.7")
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	pinURL(t, d, ic, scope, "http://app.example.com/")
 	ctx := WithTargetScope(t.Context(), scope)
 

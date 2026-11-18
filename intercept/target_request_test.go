@@ -3,6 +3,7 @@ package intercept
 import (
 	"context"
 	"fmt"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,12 +67,25 @@ func targetTestDB(t *testing.T) *db.DB {
 }
 
 // taskScope creates a task and returns its target scope on ic, with the gate
-// on and the given wait bound.
-func taskScope(t *testing.T, d *db.DB, ic *Interceptor, wait time.Duration) TargetScope {
+// on and the given wait bound. When hosts are supplied, each is declared in the
+// task's own scope so that a human-approved pin for that host is admitted by the
+// literal scope check in dbTargetStore.ActivePins (FR-007). Names are recorded as
+// root_domain rows, IP literals as ip rows. Callers that omit hosts keep a
+// deliberately scope-less task — used by the "empty scope => deny" assertions.
+func taskScope(t *testing.T, d *db.DB, ic *Interceptor, wait time.Duration, hosts ...string) TargetScope {
 	t.Helper()
 	task, err := d.CreateTaskWithOptions("target requests", "request, wait, decide", db.TaskCreateOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, host := range hosts {
+		kind := "root_domain"
+		if net.ParseIP(host) != nil {
+			kind = "ip"
+		}
+		if _, err := d.Assets().AddAgentScope(task.ID, kind, host, "target scope test fixture", "manual"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	id := strconv.FormatInt(task.ID, 10)
 	t.Cleanup(func() {

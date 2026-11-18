@@ -265,7 +265,9 @@ func TestSeededExemptionIsVoidOnPrivateAddress(t *testing.T) {
 func TestAllowRuleDoesNotSatisfyGate(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res := pgGate(t, d)
-	scope := taskScope(t, d, ic, time.Minute)
+	// other.example.com is pinned below and must pass; it needs a declared scope
+	// so the pin survives the literal scope check (the allow rule is the variable).
+	scope := taskScope(t, d, ic, time.Minute, "other.example.com")
 	ref := scope.dbRef(t)
 	res.set("app.example.com", "203.0.113.7")
 	res.set("other.example.com", "203.0.113.9")
@@ -332,7 +334,7 @@ func TestProxyTurnedOnAfterApprovalMakesPinNameOnly(t *testing.T) {
 	ic, res := pgGate(t, d)
 	proxied := false
 	ic.SetUpstreamProxyCheck(func() bool { return proxied })
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	res.set("app.example.com", "203.0.113.7")
 	pinURL(t, d, ic, scope, "https://app.example.com/")
 	approved := pins(t, d, scope)
@@ -471,5 +473,60 @@ func TestTargetBlockIsLoggedForConversation(t *testing.T) {
 	if row.Status != "denied" || row.ConversationID == nil || *row.ConversationID != conv.ID || row.TaskID != nil ||
 		row.Audit.Targets[0].Outcome != "resolve_failed" || row.Audit.InputDigest == "" {
 		t.Fatalf("row = %+v audit=%+v", row.InterceptApprovalRow, row.Audit)
+	}
+}
+
+// TestActivePinsScopeSource proves the AI gate uses the same scope source as
+// the proxy gate (db/task_scope.go ScopeAllowsHost) on BOTH kinds of task.
+//
+// On a task with NO direct scope rows the proxy gate denies every host (empty
+// scope fails closed). ActivePins must therefore ignore a human-approved pin
+// on such a task, or the two gates would read different scope sources. On the
+// pre-fix code the scope filter was conditional on len(direct) > 0, so a pin
+// on a scope-less task was honoured by the AI gate while the proxy denied it;
+// this test fails there and passes once the guard is removed.
+//
+// Control: a task WITH direct scope for the host still admits its approved
+// pin, so the fix is not an over-broad "deny all pins".
+func TestActivePinsScopeSource(t *testing.T) {
+	d := targetTestDB(t)
+	ic, res := pgGate(t, d)
+	res.set("app.example.com", "203.0.113.7")
+
+	// --- scope-less task: the pin exists but must not be honoured ---
+	bare := taskScope(t, d, ic, time.Minute) // no scope rows added
+	bareRef := bare.dbRef(t)
+	pinURL(t, d, ic, bare, "https://app.example.com/") // human approval creates the pin
+	if n := len(pins(t, d, bare)); n != 1 {
+		t.Fatalf("scope-less task: %d pins, want the one approved pin", n)
+	}
+	// The proxy side of the same source denies this host on empty scope.
+	if allowed, err := d.Assets().ScopeAllowsHost(bareRef.TaskID, "app.example.com"); err != nil || allowed {
+		t.Fatalf("proxy scope source on empty scope: allowed=%v err=%v, want (false,nil)", allowed, err)
+	}
+	got, err := (dbTargetStore{d: d}).ActivePins(bareRef, "app.example.com", 443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("scope-less task: ActivePins returned %d pins (%+v), want none: a pin must not cross an empty scope", len(got), got)
+	}
+
+	// --- control: a task with direct scope for the host admits its pin ---
+	scoped := taskScope(t, d, ic, time.Minute)
+	scopedRef := scoped.dbRef(t)
+	if _, err := d.Assets().AddAgentScope(scopedRef.TaskID, "root_domain", "example.com", "FR-007 regression", "agent"); err != nil {
+		t.Fatal(err)
+	}
+	pinURL(t, d, ic, scoped, "https://app.example.com/")
+	if n := len(pins(t, d, scoped)); n != 1 {
+		t.Fatalf("scoped task: %d pins, want the one approved pin", n)
+	}
+	got, err = (dbTargetStore{d: d}).ActivePins(scopedRef, "app.example.com", 443)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Host != "app.example.com" {
+		t.Fatalf("scoped task: ActivePins returned %+v, want the approved pin on app.example.com", got)
 	}
 }

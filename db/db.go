@@ -380,12 +380,24 @@ ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
 // builtinSkillVisibility maps a shipped skill's directory name → the built-in
 // agent keys that should see it by default. The skill FILES themselves live on the
 // filesystem (SkillDir, loaded by norma at runtime); DB only carries this visibility
-// binding. Skills omitted here (e.g. playwright-cli, scopesentry) ship invisible by
-// default — the user turns them on per-agent when needed. scopesentry additionally
-// declares `mcps: ScopeSentry`, which only takes effect once it's made visible and
-// that MCP is enabled/configured.
+// binding. Decision D1a (locked): all ten curated skills in skills/ are seeded to
+// the default agent set {auto, pentest, worker}, insert-if-absent, so an explicit
+// toggle-off is never resurrected on restart (FR-004 "defaulting to the ten curated
+// skills"). Skills the operator adds later are not in this map and ship invisible
+// until made visible per-agent. A skill's `mcps:` declaration (e.g. scopesentry →
+// ScopeSentry, rea → rea) only takes effect once the skill is visible and that MCP
+// is enabled/configured.
 var builtinSkillVisibility = map[string][]string{
-	"api-recon": {"auto", "pentest", "worker"},
+	"api-recon":      {"auto", "pentest", "worker"},
+	"api-security":   {"auto", "pentest", "worker"},
+	"bbot-recon":     {"auto", "pentest", "worker"},
+	"codeaudit":      {"auto", "pentest", "worker"},
+	"edr-bypass-re":  {"auto", "pentest", "worker"},
+	"patch-diff":     {"auto", "pentest", "worker"},
+	"php2shell":      {"auto", "pentest", "worker"},
+	"playwright-cli": {"auto", "pentest", "worker"},
+	"rea":            {"auto", "pentest", "worker"},
+	"scopesentry":    {"auto", "pentest", "worker"},
 }
 
 // seedBuiltinSkillVisibility binds the shipped built-in skills to their default
