@@ -345,6 +345,9 @@ ON CONFLICT (name) DO NOTHING`,
 	if err := d.seedTargetGateExemptions(); err != nil {
 		return fmt.Errorf("seed target-gate exemptions: %w", err)
 	}
+	if err := d.seedUsers(); err != nil {
+		return fmt.Errorf("seed users: %w", err)
+	}
 	return nil
 }
 
@@ -695,4 +698,75 @@ WHERE NOT EXISTS (SELECT 1 FROM intercept_rules WHERE name = $1)`,
 		return fmt.Errorf("rule %q: %w", name, err)
 	}
 	return d.SetSetting("intercept_default_rules_v3", "done")
+}
+
+// User represents an authenticated operator in VirusAI (Spec 012).
+type User struct {
+	ID           string    `json:"id"`
+	Username     string    `json:"username"`
+	PasswordHash string    `json:"-"`
+	Role         string    `json:"role"`
+	IsActive     bool      `json:"is_active"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// seedUsers guarantees at least one admin user exists by migrating the legacy
+// auth.password_hash if users table is empty.
+func (d *DB) seedUsers() error {
+	var count int
+	if err := d.QueryRow(`SELECT count(*) FROM users`).Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		hash, ok, err := d.GetSetting("auth.password_hash")
+		if err == nil && ok && hash != "" {
+			_, err = d.Exec(`
+				INSERT INTO users (id, username, password_hash, role, is_active)
+				VALUES ('usr_admin', 'VirusAI', $1, 'admin', true)
+				ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+				hash,
+			)
+			if err != nil {
+				return fmt.Errorf("migrate legacy password to users table: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// GetUserByUsername retrieves an active user record by case-insensitive username.
+func (d *DB) GetUserByUsername(ctx context.Context, username string) (*User, error) {
+	row := d.QueryRowContext(ctx, `
+		SELECT id, username, password_hash, role, is_active, created_at, updated_at
+		FROM users
+		WHERE LOWER(username) = LOWER($1) AND is_active = true`,
+		username,
+	)
+	var u User
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt); err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// UpsertUser inserts or updates a user credential record in the users table.
+func (d *DB) UpsertUser(ctx context.Context, id, username, passwordHash, role string) error {
+	if id == "" {
+		id = "usr_" + strings.ToLower(username)
+	}
+	if role == "" {
+		role = "admin"
+	}
+	_, err := d.ExecContext(ctx, `
+		INSERT INTO users (id, username, password_hash, role, is_active, updated_at)
+		VALUES ($1, $2, $3, $4, true, now())
+		ON CONFLICT (username) DO UPDATE
+		SET password_hash = EXCLUDED.password_hash,
+		    role = EXCLUDED.role,
+		    is_active = true,
+		    updated_at = now()`,
+		id, username, passwordHash, role,
+	)
+	return err
 }

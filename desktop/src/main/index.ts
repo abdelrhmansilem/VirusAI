@@ -16,6 +16,8 @@ import { Backend } from "./backend";
 import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import { resolveBackendPort, resolvePort } from "./portfinder";
+import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 
 const isDev = process.argv.includes("--dev");
 const devUi = process.env.VIRUSAI_DEV_UI ?? "";
@@ -200,9 +202,17 @@ async function boot(window: BrowserWindow): Promise<void> {
     return;
   }
 
-  // The setup token only exists until an admin password is set. Copy it so the
-  // first run does not depend on a terminal the operator no longer has open.
-  if (state.setupToken) clipboard.writeText(state.setupToken);
+  // The setup token only exists until an admin password is set. Copy it to clipboard
+  // and navigate directly to /setup?token=... for zero-friction desktop onboarding.
+  if (state.setupToken) {
+    clipboard.writeText(state.setupToken);
+    try {
+      await window.loadURL(appUrl(`/setup?token=${encodeURIComponent(state.setupToken)}`));
+      return;
+    } catch (err) {
+      console.warn("[desktop] direct setup navigation failed, falling back to /ide", err);
+    }
+  }
 
   try {
     await window.loadURL(appUrl("/ide"));
@@ -234,6 +244,7 @@ function guard(event: Electron.IpcMainInvokeEvent): void {
 }
 
 function registerIpc(): void {
+  registerUpdaterIpc();
   ipcMain.handle("app:info", (event) => {
     guard(event);
     return {
@@ -425,6 +436,16 @@ app.on("second-instance", () => {
 
 app.whenReady().then(async () => {
   settings = loadSettings();
+
+  // Dynamic Free Port Discovery: avoid conflicts with existing services
+  const backendPort = await resolveBackendPort(settings.backendPort || 8790);
+  const proxyPort = await resolvePort(settings.proxyPort || 8791, [backendPort]);
+  const pgPort = await resolvePort(settings.pgPort || 8792, [backendPort, proxyPort]);
+
+  if (backendPort !== settings.backendPort || proxyPort !== settings.proxyPort || pgPort !== settings.pgPort) {
+    settings = saveSettings({ ...settings, backendPort, proxyPort, pgPort });
+  }
+
   backend = new Backend(settings);
   files = new FsBridge(settings.workspaceRoot);
   const splash = `data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("starting the engine…"))}`;
@@ -470,6 +491,7 @@ app.whenReady().then(async () => {
   });
 
   registerIpc();
+  initAutoUpdater();
   try {
     await boot(win);
   } catch (err) {

@@ -102,6 +102,8 @@ export class Backend extends EventEmitter {
       `127.0.0.1:${this.settings.backendPort}`,
       "-proxy",
       `127.0.0.1:${this.settings.proxyPort}`,
+      "-pg-port",
+      String(this.settings.pgPort || 8792),
       "-data",
       dataDir,
     ];

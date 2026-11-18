@@ -38,7 +38,7 @@ func TestProxyEnvSetsAllProxyForSocks5(t *testing.T) {
 }
 
 func TestProxyEnvInjectsCAWhenRecording(t *testing.T) {
-	env := proxyEnv("http://127.0.0.1:8788", "/data/ca.pem", "task-42")
+	env := proxyEnv("http://127.0.0.1:8791", "/data/ca.pem", "task-42")
 	has := func(prefix string) bool {
 		for _, e := range env {
 			if strings.HasPrefix(e, prefix) {
@@ -75,7 +75,7 @@ func TestProxyEnvMarksOnlyTheRecordingProxy(t *testing.T) {
 			t.Errorf("%s: %d proxy variables, want 6", what, n)
 		}
 	}
-	check(proxyEnv("http://127.0.0.1:8788", "/data/ca.pem", "task-42"), "http://virusai-pace:task-42@127.0.0.1:8788", "capture on")
+	check(proxyEnv("http://127.0.0.1:8791", "/data/ca.pem", "task-42"), "http://virusai-pace:task-42@127.0.0.1:8791", "capture on")
 	check(proxyEnv("http://u:p@10.0.0.1:3128", "", ""), "http://u:p@10.0.0.1:3128", "capture off")
 }
 
@@ -84,7 +84,7 @@ func TestProxyEnvMarksOnlyTheRecordingProxy(t *testing.T) {
 // not a hand-injected header). Bash sends the proxy URL's userinfo as
 // Proxy-Authorization; decoding it must yield the producing task ID.
 func TestProxyEnvBashMarkerCarriesTaskID(t *testing.T) {
-	env := proxyEnv("http://127.0.0.1:8788", "/data/ca.pem", "task-77")
+	env := proxyEnv("http://127.0.0.1:8791", "/data/ca.pem", "task-77")
 	for _, e := range env {
 		if !strings.HasPrefix(e, "HTTP_PROXY=") {
 			continue

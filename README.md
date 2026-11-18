@@ -1,4 +1,4 @@
-﻿# VirusAI
+# VirusAI
 
 A private offensive-security workspace for Windows. One desktop application with a terminal, an
 instrumented browser and a file editor in the same window, backed by an engine that owns its own
@@ -77,9 +77,10 @@ The build phases are specified in [`specs/`](specs/README.md). Product principle
 
 ## Licence and provenance
 
-VirusAI is a derivative of [ARTEX](https://github.com/BaaRai/ARTEX), licensed under AGPL-3.0.
-The upstream copyright is not transferred; see [NOTICE](NOTICE) for the full attribution, the
-PostgreSQL licence and the brand reservation. The VirusAI name and visual identity are the
-author's and are not licensed for reuse by a fork.
+VirusAI is proudly built and developed on top of the [ARTEX](https://github.com/BaaRai/ARTEX) offensive security architecture, licensed under GNU AGPL-3.0, introducing major enhancements in self-contained Desktop distribution, dynamic port routing, LLM orchestration, EDR evasion capabilities, and streamlined zero-friction UX.
+
+> *"VirusAI مبني ومطور على محرك ARTEX الأمني، مع إضافة تحسينات هائلة في الـ Desktop والـ LLM Orchestration وتجاوز الـ EDR وتسهيل الاستخدام للمستخدم النهائي."*
+
+The upstream copyright is not transferred; see [NOTICE](NOTICE) for the full attribution, the PostgreSQL licence and the brand reservation. The VirusAI name and visual identity are the author's and are not licensed for reuse by a fork.
 
 `LICENSE` contains the GNU Affero General Public License v3.0.

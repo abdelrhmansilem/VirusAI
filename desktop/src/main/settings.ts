@@ -9,6 +9,8 @@ export interface Settings {
   backendPort: number;
   /** Port of the recording proxy inside the engine. */
   proxyPort: number;
+  /** Port of the embedded Postgres cluster. */
+  pgPort: number;
   /** Postgres DSN. Empty means the engine falls back to its own env/default. */
   pgDsn: string;
   /** Shell profile id used when a terminal tab opens. */
@@ -21,6 +23,7 @@ const DEFAULTS: Settings = {
   workspaceRoot: "",
   backendPort: 8790,
   proxyPort: 8791,
+  pgPort: 8792,
   pgDsn: "",
   defaultProfile: "powershell",
   browserViaProxy: true,

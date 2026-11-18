@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { AlertTriangle, KeyRound, Lock, ShieldAlert, Sparkles, Terminal } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertTriangle, CheckCircle2, KeyRound, Lock, ShieldAlert, Sparkles, Terminal } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,17 +11,32 @@ import { VirusAiLogo } from "@/components/brand/logo";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/auth";
 
-export default function SetupPage() {
+function SetupForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [setupToken, setSetupToken] = useState("");
+  const [manualTokenMode, setManualTokenMode] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
+    // 1. Check if token was passed via URL query parameter (Desktop auto-redirect)
+    const tokenParam = searchParams.get("token");
+    if (tokenParam) {
+      setSetupToken(tokenParam);
+    } else if (typeof window !== "undefined" && (window as any).virusai?.getInitialState) {
+      // 2. Or from Electron preload bridge
+      (window as any).virusai.getInitialState().then((state: any) => {
+        if (state?.setupToken) {
+          setSetupToken(state.setupToken);
+        }
+      }).catch(() => undefined);
+    }
+
     api
       .authStatus()
       .then(({ initialized }) => {
@@ -32,7 +47,7 @@ export default function SetupPage() {
         setUnavailable(true);
       })
       .finally(() => setChecking(false));
-  }, [router]);
+  }, [router, searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -67,6 +82,8 @@ export default function SetupPage() {
       </div>
     );
   }
+
+  const hasAutoToken = Boolean(setupToken && !manualTokenMode);
 
   return (
     <div className="relative flex min-h-dvh w-full items-center justify-center bg-[#0B0B0C] px-4 py-8 font-sans overflow-hidden selection:bg-[#C8102E]/30 selection:text-white">
@@ -132,23 +149,41 @@ export default function SetupPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="setup-token" className="text-xs font-mono uppercase tracking-wider text-[#8A8D93]">
-                Server Setup Token
-              </Label>
-              <div className="relative">
-                <Input
-                  id="setup-token"
-                  value={setupToken}
-                  onChange={(e) => setSetupToken(e.target.value)}
-                  placeholder="Paste token from console / clipboard"
-                  autoFocus
-                  autoComplete="off"
-                  className="h-11 border-white/10 bg-black/60 pl-10 text-xs text-white placeholder-[#8A8D93]/40 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E] font-mono"
-                />
-                <KeyRound className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
+            {hasAutoToken ? (
+              <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-400">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-emerald-400" />
+                  <span className="font-mono text-[11px] font-medium tracking-wide">
+                    Desktop Setup Token Verified
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManualTokenMode(true)}
+                  className="text-[10px] text-[#8A8D93] hover:text-white underline transition-colors"
+                >
+                  Manual Entry
+                </button>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label htmlFor="setup-token" className="text-xs font-mono uppercase tracking-wider text-[#8A8D93]">
+                  Server Setup Token
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="setup-token"
+                    value={setupToken}
+                    onChange={(e) => setSetupToken(e.target.value)}
+                    placeholder="Paste token from console / clipboard"
+                    autoFocus
+                    autoComplete="off"
+                    className="h-11 border-white/10 bg-black/60 pl-10 text-xs text-white placeholder-[#8A8D93]/40 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E] font-mono"
+                  />
+                  <KeyRound className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="password" className="text-xs font-mono uppercase tracking-wider text-[#8A8D93]">
@@ -162,6 +197,7 @@ export default function SetupPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 12 characters"
                   autoComplete="new-password"
+                  autoFocus={hasAutoToken}
                   className="h-11 border-white/10 bg-black/60 pl-10 text-xs text-white placeholder-[#8A8D93]/40 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E]"
                 />
                 <Lock className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
@@ -178,7 +214,7 @@ export default function SetupPage() {
                   type="password"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  placeholder="Re-enter password"
+                  placeholder="Repeat master password"
                   autoComplete="new-password"
                   className="h-11 border-white/10 bg-black/60 pl-10 text-xs text-white placeholder-[#8A8D93]/40 focus-visible:border-[#C8102E] focus-visible:ring-1 focus-visible:ring-[#C8102E]"
                 />
@@ -195,28 +231,48 @@ export default function SetupPage() {
 
             <Button
               type="submit"
-              className="mt-2 h-11 w-full bg-[#C8102E] hover:bg-[#a00d24] text-white font-medium text-xs shadow-[0_0_20px_rgba(200,16,46,0.3)] transition-all disabled:opacity-50"
-              disabled={loading || !setupToken.trim() || !password || !confirm}
+              disabled={loading || !password || !confirm || (!setupToken && !hasAutoToken)}
+              className="mt-2 h-11 w-full bg-[#C8102E] hover:bg-[#a00d24] text-white font-medium text-xs tracking-wider uppercase shadow-[0_0_20px_rgba(200,16,46,0.35)] transition-all disabled:opacity-50"
             >
               {loading ? (
-                <span className="flex items-center gap-2">
-                  <span className="size-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                <div className="flex items-center gap-2">
+                  <span className="size-2 rounded-full bg-white animate-ping" />
                   INITIALIZING WORKSPACE...
-                </span>
+                </div>
               ) : (
-                "INITIALIZE & SECURE WORKSPACE"
+                <div className="flex items-center gap-2">
+                  <Sparkles className="size-3.5" />
+                  INITIALIZE VIRUSAI WORKSPACE
+                </div>
               )}
             </Button>
           </form>
         )}
 
-        {/* Footer info */}
-        <div className="mt-6 border-t border-white/5 pt-4 text-center">
-          <p className="text-[11px] font-mono text-[#8A8D93]/70">
-            LOCAL ENGINE // NO CLOUD TELEMETRY // HARD ISOLATION
-          </p>
+        <div className="mt-8 border-t border-white/5 pt-4 text-center">
+          <div className="flex items-center justify-center gap-2 text-[10px] font-mono text-[#8A8D93]/60">
+            <Terminal className="size-3 text-[#C8102E]" />
+            <span>VIRUSAI ZERO-TRUST SECURITY ENGINE</span>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SetupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-dvh items-center justify-center bg-[#0B0B0C] text-[#8A8D93] font-mono text-xs">
+          <div className="flex items-center gap-3">
+            <span className="size-2 rounded-full bg-[#C8102E] animate-ping" />
+            <span>LOADING SETUP ENVIRONMENT...</span>
+          </div>
+        </div>
+      }
+    >
+      <SetupForm />
+    </Suspense>
   );
 }

@@ -350,6 +350,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "Password is already set")
 		return
 	}
+	_ = pg.UpsertUser(r.Context(), "usr_admin", "VirusAI", string(hash), "admin")
 	s.setupMu.Lock()
 	s.setupToken = ""
 	s.setupMu.Unlock()
@@ -411,6 +412,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
 	}
+	_ = pg.UpsertUser(r.Context(), "usr_admin", "VirusAI", string(newHash), "admin")
 	newTok, err := s.rotateJWTKey()
 	if err != nil {
 		writeErr(w, 500, "Token rotation failed: "+err.Error())
@@ -448,20 +450,34 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		writeErr(w, 400, "Invalid request format")
 		return
 	}
-	// Accept VirusAI username only
-	validUser := strings.EqualFold(req.Username, "VirusAI")
-	if !validUser {
-		writeErr(w, 401, "Incorrect username or password")
-		return
+	// Check users table if PostgreSQL is available
+	var hash string
+	var foundUser bool
+	if s.m != nil && s.m.pg != nil {
+		if u, err := s.m.pg.GetUserByUsername(r.Context(), req.Username); err == nil && u != nil {
+			hash = u.PasswordHash
+			foundUser = true
+		}
 	}
-	hash, ok, err := getSetting(authPassKey)
-	if err != nil {
-		writeErr(w, 503, errDataSourceUnavailable)
-		return
-	}
-	if !ok || hash == "" {
-		writeErr(w, 403, "Password not initialized; set a password first")
-		return
+
+	if !foundUser {
+		// Fallback to legacy VirusAI settings credentials
+		validUser := strings.EqualFold(req.Username, "VirusAI")
+		if !validUser {
+			writeErr(w, 401, "Incorrect username or password")
+			return
+		}
+		var ok bool
+		var err error
+		hash, ok, err = getSetting(authPassKey)
+		if err != nil {
+			writeErr(w, 503, errDataSourceUnavailable)
+			return
+		}
+		if !ok || hash == "" {
+			writeErr(w, 403, "Password not initialized; set a password first")
+			return
+		}
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
 		writeErr(w, 401, "Incorrect username or password")

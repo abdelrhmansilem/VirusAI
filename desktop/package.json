@@ -23,19 +23,44 @@
   "build": {
     "appId": "security.virusai.desktop",
     "productName": "VirusAI",
-    "directories": { "output": "release" },
+    "directories": {
+      "output": "release"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "abdelrhmansilem",
+      "repo": "VirusAI"
+    },
     "files": [
       "dist/**/*",
       "package.json"
     ],
     "extraResources": [
-      { "from": "../virusai.exe", "to": "backend/virusai.exe" },
-      { "from": "../pgsql", "to": "backend/pgsql", "filter": ["**/*"] },
-      { "from": "../skills", "to": "backend/skills", "filter": ["**/*"] }
+      {
+        "from": "../virusai.exe",
+        "to": "backend/virusai.exe"
+      },
+      {
+        "from": "../pgsql",
+        "to": "backend/pgsql",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../skills",
+        "to": "backend/skills",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "win": {
       "icon": "assets/icon.ico",
-      "target": ["portable", "nsis"]
+      "target": [
+        "portable",
+        "nsis"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -44,5 +69,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "VirusAI"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

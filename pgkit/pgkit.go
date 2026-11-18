@@ -210,15 +210,45 @@ func (c *Cluster) ensureConfig() error {
 		return nil
 	}
 	content := string(b)
-	if strings.Contains(content, "fsync = off") {
+
+	fastUnsafe := os.Getenv("VIRUSAI_PG_FAST_UNSAFE") == "1"
+	fsyncVal := "on"
+	syncCommitVal := "on"
+	fullPageVal := "on"
+	walDelay := "200ms"
+	checkpointTimeout := "15min"
+	if fastUnsafe {
+		fsyncVal = "off"
+		syncCommitVal = "off"
+		fullPageVal = "off"
+		walDelay = "1000ms"
+		checkpointTimeout = "30min"
+	}
+
+	// Auto-migrate legacy unsafe configurations (fsync = off) to crash-safe durable settings
+	if strings.Contains(content, "fsync = off") && !fastUnsafe {
+		migrated := strings.ReplaceAll(content, "fsync = off", "fsync = on")
+		migrated = strings.ReplaceAll(migrated, "synchronous_commit = off", "synchronous_commit = on")
+		migrated = strings.ReplaceAll(migrated, "full_page_writes = off", "full_page_writes = on")
+		migrated = strings.ReplaceAll(migrated, "# VirusAI Performance & Instant-Start Settings", "# VirusAI Performance & Data Durability Settings")
+		if err := os.WriteFile(conf, []byte(migrated), 0o644); err != nil {
+			return fmt.Errorf("pgkit: migrate postgresql.conf to durable settings: %w", err)
+		}
 		return nil
 	}
+
+	if strings.Contains(content, "# VirusAI Performance & Data Durability Settings") ||
+		(fastUnsafe && strings.Contains(content, "fsync = off")) {
+		return nil
+	}
+
 	f, err := os.OpenFile(conf, os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return fmt.Errorf("pgkit: open postgresql.conf: %w", err)
 	}
 	defer f.Close()
-	_, werr := fmt.Fprintf(f, "\n# VirusAI Performance & Instant-Start Settings\nport = %d\nlisten_addresses = '127.0.0.1'\nmax_connections = 100\nfsync = off\nsynchronous_commit = off\nfull_page_writes = off\nshared_buffers = 128MB\nwal_writer_delay = 1000ms\ncheckpoint_timeout = 30min\n", c.cfg.Port)
+	_, werr := fmt.Fprintf(f, "\n# VirusAI Performance & Data Durability Settings\nport = %d\nlisten_addresses = '127.0.0.1'\nmax_connections = 100\nfsync = %s\nsynchronous_commit = %s\nfull_page_writes = %s\nshared_buffers = 128MB\nwal_writer_delay = %s\ncheckpoint_timeout = %s\n",
+		c.cfg.Port, fsyncVal, syncCommitVal, fullPageVal, walDelay, checkpointTimeout)
 	if werr != nil {
 		return fmt.Errorf("pgkit: write postgresql.conf: %w", werr)
 	}
