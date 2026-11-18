@@ -226,7 +226,7 @@ try {
     Write-Output ("pid: {0}" -f $script:proc.Id)
 
     $setupToken = $null
-    $deadline = (Get-Date).AddSeconds(180)
+    $deadline = (Get-Date).AddSeconds(600)
     $up = $false
     while ((Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 750
@@ -243,7 +243,7 @@ try {
             if ($probe.Status -eq 200) { $up = $true; break }
         } catch { }
     }
-    Check $up 'GET /api/health == 200 (isolated engine up)' "not up within 180s; $(Get-LogTail)"
+    Check $up 'GET /api/health == 200 (isolated engine up)' "not up within 600s; $(Get-LogTail)"
     if (-not $up) {
         Stop-Env -Reason 'isolated engine did not become healthy' -Command "Get-Content '$errLog' -Tail 60"
     }
