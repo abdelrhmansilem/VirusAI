@@ -1,23 +1,36 @@
 package server
 
 import (
+	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // browserProxyView proxies an arbitrary target URL for the web app's Security Browser iframe.
 // It strips framing blockers (X-Frame-Options, Content-Security-Policy frame-ancestors, COOP)
 // and injects a <base href="..."> tag + client-side request interceptors so relative assets,
 // fonts, APIs, and links load seamlessly without CORS or navigation crashes.
+//
+// Security hardening (FR-SH-001..FR-SH-007):
+//   - JWT tokens are NEVER embedded in proxied HTML, injected scripts, or iframe URLs.
+//   - Strict scheme enforcement (http/https only).
+//   - SSRF protection via intercept.IsBlockedOrPrivate (RFC1918, loopback, link-local, cloud metadata).
+//   - DNS pre-resolution validation + net.Dialer.Control IP check preventing DNS rebinding.
+//   - All redirect hops are validated.
+//   - TLS validation enforced; proxy CA loaded into RootCAs when proxied=1; InsecureSkipVerify removed.
 func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
-	tok := extractToken(r)
 	serverScheme := "http"
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 		serverScheme = "https"
@@ -28,10 +41,6 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 	if rawTarget == "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		tokParam := ""
-		if tok != "" {
-			tokParam = "&token=" + url.QueryEscape(tok)
-		}
 		fmt.Fprint(w, `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -75,19 +84,18 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
   <h2>VirusAI Security Browser</h2>
   <p>Enter a target URL or select a shortcut to begin inspection.</p>
 `)
-		fmt.Fprintf(w, `  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\\/\\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='%s/api/browser/proxy-view?url='+encodeURIComponent(v)+'%s'; }">
+		fmt.Fprintf(w, `  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\\/\\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='%s/api/browser/proxy-view?url='+encodeURIComponent(v); }">
     <input id="target" type="text" placeholder="https://example.com or domain.com" autofocus autocomplete="off" />
     <button type="submit">Browse</button>
   </form>
   <div class="shortcuts">
-    <a class="chip" href="%s/api/browser/proxy-view?url=http%%3A%%2F%%2F127.0.0.1:8790%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'http://127.0.0.1:8790'},'*');}catch(e){}">Local Target (8790)</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin (Testing)</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fowasp.org%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://owasp.org'},'*');}catch(e){}">OWASP</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fportswigger.net%s" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://portswigger.net'},'*');}catch(e){}">PortSwigger</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin (Testing)</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fowasp.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://owasp.org'},'*');}catch(e){}">OWASP</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fportswigger.net" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://portswigger.net'},'*');}catch(e){}">PortSwigger</a>
   </div>
 </div>
 </body>
-</html>`, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam, proxyRoot, tokParam)
+</html>`, proxyRoot, proxyRoot, proxyRoot, proxyRoot)
 		return
 	}
 
@@ -101,21 +109,56 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Security: Prevent SSRF to internal loopback and cloud metadata
-	isProxied := r.URL.Query().Get("proxied") == "1" || r.URL.Query().Get("proxied") == "true"
-	hostname := parsed.Hostname()
-	if isBlockedHost(hostname) {
-		writeErr(w, http.StatusForbidden, "access to loopback, link-local, or cloud metadata addresses is forbidden")
+	// Security: Only http and https schemes are permitted (FR-SH-006)
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		writeErr(w, http.StatusBadRequest, "scheme must be http or https")
 		return
 	}
 
-	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+	// Security: Validate target host and prevent SSRF to loopback, private RFC1918, and cloud metadata (FR-SH-004, FR-SH-005)
+	if err := validateTargetHost(r.Context(), parsed.Hostname()); err != nil {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
 	}
+
+	isProxied := r.URL.Query().Get("proxied") == "1" || r.URL.Query().Get("proxied") == "true"
+
+	// Dialer with Control callback ensuring the actual socket connects to an allowed IP (FR-SH-005)
+	dialer := &net.Dialer{
+		Timeout: 10 * time.Second,
+		Control: func(network, address string, c syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				host = address
+			}
+			if intercept.IsBlockedOrPrivate(host) {
+				return fmt.Errorf("connection to forbidden address %s is refused", host)
+			}
+			return nil
+		},
+	}
+
+	transport := &http.Transport{
+		DialContext: dialer.DialContext,
+	}
+
+	// TLS Configuration: InsecureSkipVerify removed (FR-SH-007).
+	// When using recording proxy, trust proxy CA cert.
 	if isProxied {
 		proxyURL, err := url.Parse("http://127.0.0.1:8791")
 		if err == nil {
 			transport.Proxy = http.ProxyURL(proxyURL)
+		}
+		if s.m != nil {
+			caFile := s.m.ProxyCACert()
+			if caFile != "" {
+				if pem, err := os.ReadFile(caFile); err == nil {
+					pool := x509.NewCertPool()
+					if pool.AppendCertsFromPEM(pem) {
+						transport.TLSClientConfig = &tls.Config{RootCAs: pool}
+					}
+				}
+			}
 		}
 	}
 
@@ -126,8 +169,11 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")
 			}
-			if isBlockedHost(req.URL.Hostname()) {
-				return fmt.Errorf("redirect to forbidden address %s", req.URL.Hostname())
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("redirect to forbidden scheme %s", req.URL.Scheme)
+			}
+			if err := validateTargetHost(req.Context(), req.URL.Hostname()); err != nil {
+				return fmt.Errorf("redirect to forbidden address %s: %w", req.URL.Hostname(), err)
 			}
 			return nil
 		},
@@ -187,6 +233,9 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 
 	// Strip framing blocker to allow preview within VirusAI
 	w.Header().Del("X-Frame-Options")
+	// Security hardening (FR-SH-003): no-referrer and nosniff on all proxied responses
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	contentType := resp.Header.Get("Content-Type")
 	isHTML := strings.Contains(strings.ToLower(contentType), "text/html")
@@ -199,17 +248,13 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		}
 
 		targetOrigin := parsed.Scheme + "://" + parsed.Host
-		tokQuery := ""
-		if tok != "" {
-			tokQuery = "token=" + url.QueryEscape(tok) + "&"
-		}
 		interceptor := fmt.Sprintf(`
 <base href="%s/">
 <script>
 (function() {
   var targetOrigin = "%s";
   var proxyRoot = "%s";
-  var proxyBase = proxyRoot + "/api/browser/proxy-view?%surl=";
+  var proxyBase = proxyRoot + "/api/browser/proxy-view?url=";
 
   function toProxy(u) {
     if (!u || typeof u !== 'string') return u;
@@ -292,7 +337,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
   }, 700);
 })();
 </script>
-`, targetOrigin, targetOrigin, proxyRoot, tokQuery)
+`, targetOrigin, targetOrigin, proxyRoot)
 
 		bodyStr := string(bodyBytes)
 
@@ -339,15 +384,43 @@ func safeHTML(s string) string {
 	return s
 }
 
-func isBlockedHost(host string) bool {
-	h := strings.ToLower(strings.TrimSpace(host))
-	if h == "localhost" || h == "127.0.0.1" || h == "::1" || h == "0.0.0.0" || strings.HasPrefix(h, "127.") || h == "169.254.169.254" {
-		return true
+// validateTargetHost verifies that a target host is safe to connect to (FR-SH-004, FR-SH-005).
+// It rejects loopback, RFC1918 private subnets, link-local metadata, unspecified, multicast,
+// and cloud provider metadata addresses. For domain names, it resolves DNS and validates all
+// returned IP addresses before dial.
+func validateTargetHost(ctx context.Context, host string) error {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return fmt.Errorf("target host cannot be empty")
 	}
+	if err := intercept.ValidateExemptionHost(h); err != nil {
+		return err
+	}
+	if intercept.IsBlockedOrPrivate(h) {
+		return fmt.Errorf("access to loopback, link-local, private RFC1918, or cloud metadata addresses is forbidden (%s)", h)
+	}
+
+	// If host is an IP literal, it has already passed IsBlockedOrPrivate.
 	if ip := net.ParseIP(h); ip != nil {
-		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
-			return true
+		return nil
+	}
+
+	// Resolve domain name and check all returned IP addresses
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", h)
+	if err != nil {
+		return fmt.Errorf("resolve target host %s: %w", h, err)
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("target host %s resolved to no IP addresses", h)
+	}
+	for _, ip := range ips {
+		if intercept.IsBlockedOrPrivate(ip.String()) {
+			return fmt.Errorf("target host %s resolves to forbidden private or internal address %s", h, ip.String())
 		}
 	}
-	return false
+	return nil
+}
+
+func isBlockedHost(host string) bool {
+	return validateTargetHost(context.Background(), host) != nil
 }

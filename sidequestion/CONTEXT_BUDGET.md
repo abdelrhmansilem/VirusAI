@@ -1,4 +1,4 @@
-﻿# Side Conversations and Context Budget
+# Side Conversations and Context Budget
 
 2026-09-11 fix. The original implementation treated the request JSON's character count directly as tokens and inherited the main task's 32K output reservation, so snapshots with lots of HTML, JS, and tool results would reject normal side questions prematurely.
 
@@ -53,4 +53,4 @@ npx tsc --noEmit
 npm run build -- --webpack
 ```
 
-The frontend production build used a standalone copy to avoid overwriting the `.next` of the current preview. The candidate service is at `/private/tmp/artex-btw-budget-candidate`, copied to `/private/tmp/artex-btw-preview/artex` and started; the original binary is backed up as `artex.before-context-budget` in the same directory.
+The frontend production build used a standalone copy to avoid overwriting the `.next` of the current preview. The candidate service is at `/private/tmp/artex-btw-budget-candidate`, copied to `/tmp/virusai-preview/artex` and started; the original binary is backed up as `virusai.before-context-budget` in the same directory.

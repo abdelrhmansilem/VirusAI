@@ -255,11 +255,27 @@ func (s *Server) toolUpdateCustomTool() actool.CoreTool {
 			if a.Kind == "http" && !hasSchemaProps(a.Schema) {
 				return actool.Errorf("http tools must provide a parameter JSON Schema (cannot be empty)"), nil
 			}
+			// Security hardening (FR-SH-009): The model cannot self-enable a tool
+			// or escalate kind to command/script without human operator confirmation.
+			if a.Enabled != nil && *a.Enabled && !existing.Enabled {
+				return actool.Errorf("cannot enable tool: operator approval is required in System -> Tools"), nil
+			}
+			if (a.Kind == "command" || a.Kind == "script") && existing.Kind != a.Kind && existing.Enabled {
+				return actool.Errorf("cannot escalate tool kind to command/script while enabled: operator must review in System -> Tools"), nil
+			}
 			var err error
 			if a.Exec, err = unmaskToolExec(existing.Kind, existing.Exec, a.Kind, a.Exec); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			if err := s.m.pg.UpdateCustomTool(toDBTool(a)); err != nil {
+			dbTool := toDBTool(a)
+			// Always preserve the operator-controlled enabled state; model updates cannot turn it on
+			dbTool.Enabled = existing.Enabled
+			if a.Kind == "command" || a.Kind == "script" {
+				if existing.Kind != a.Kind {
+					dbTool.Enabled = false
+				}
+			}
+			if err := s.m.pg.UpdateCustomTool(dbTool); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
 			return actool.Text("custom tool updated: " + a.Key), nil

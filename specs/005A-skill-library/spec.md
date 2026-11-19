@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Draft - awaiting owner sign-off
+**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
 
 **Input**: bring the useful skills from `D:\skills` into VirusAI, with a proper system, not a folder copy.
 

@@ -16,6 +16,9 @@ import (
 	"github.com/abdelrhmansilem/virusai/agent"
 	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/server/ptysession"
+	"github.com/abdelrhmansilem/virusai/server/toolaudit"
+	"github.com/abdelrhmansilem/virusai/server/tools_fs"
 )
 
 // jsonResult marshals v to a JSON tool result.
@@ -41,9 +44,14 @@ func jsonResult(v any) (actool.Result, error) {
 //
 //nolint:unused // used as the hostTools provider in wireAgentAugment
 func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
+	// Install this run's Bash cwd decorator. assembly.go's ToolResolve applies it
+	// to the SDK Bash tool (FR-003): Bash and fs_* share one absolute root.
+	setBashCwdDecorator(s.bashWithWorkspaceRoot)
 	tools := append(s.m.HostTools(), s.orchestrationTools()...)
 	tools = append(tools, s.findingRetestTools()...)
 	tools = append(tools, s.platformTools()...) // platform operation tools (create/edit skills/tools/MCP, for Auto)
+	tools = append(tools, s.fsTools()...)       // fs_* (phase 014 S1), audited via toolaudit
+	tools = append(tools, s.termTools()...)     // term_* (phase 014 T-02), shared PTY manager, audited
 	custom, err := s.customTools()
 	if err != nil {
 		log.Printf("[custom-tool] load failed: %v", err)
@@ -61,6 +69,59 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 		}
 	}
 	return tools, deferred
+}
+
+// fsTools builds the six fs_* tools. Every path goes through s.failClosedJoin
+// (workspaceRootFor → safeJoin); every call is wrapped by the one auditor.
+func (s *Server) fsTools() []actool.CoreTool {
+	deps := tools_fs.Deps{
+		Resolve: s.failClosedJoin,
+		Root:    func(taskID string) string { return s.workspaceRootFor(taskID).Path },
+		TaskID:  taskIDFromContext,
+	}
+	audit := toolaudit.Deps{
+		Actor:  "model",
+		TaskID: taskIDFromContext,
+		Writer: serverToolAuditWriter{server: s},
+	}
+	out := make([]actool.CoreTool, 0, 6)
+	for _, t := range tools_fs.Tools(deps) {
+		out = append(out, toolaudit.Wrap(t, audit))
+	}
+	return out
+}
+
+// termTools builds the five term_* tools. Every session is opened through the
+// SAME ptyManager the /api/pty pane drives (one implementation), every cwd goes
+// through s.failClosedJoin (workspaceRootFor → safeJoin), and every call is
+// wrapped by the one auditor (FR-010).
+func (s *Server) termTools() []actool.CoreTool {
+	deps := ptysession.Deps{
+		Manager: ptyManager,
+		Resolve: s.failClosedJoin,
+		TaskID:  taskIDFromContext,
+	}
+	audit := toolaudit.Deps{
+		Actor:  "model",
+		TaskID: taskIDFromContext,
+		Writer: serverToolAuditWriter{server: s},
+	}
+	out := make([]actool.CoreTool, 0, 5)
+	for _, t := range ptysession.Tools(deps) {
+		out = append(out, toolaudit.Wrap(t, audit))
+	}
+	return out
+}
+
+// serverToolAuditWriter maps an audit Record onto the task's activity row.
+type serverToolAuditWriter struct{ server *Server }
+
+func (w serverToolAuditWriter) WriteAudit(ctx context.Context, rec toolaudit.Record) error {
+	t, ok := w.server.m.Task(rec.TaskID)
+	if !ok || t.Store == nil {
+		return fmt.Errorf("no exploration store for task %q", rec.TaskID)
+	}
+	return toolaudit.NewDBWriter(t.Store).WriteAudit(ctx, rec)
 }
 
 // orchestrationTools returns the cross-task tool set. Bound per-agent via the
@@ -556,6 +617,8 @@ func (s *Server) seedOrchestrationTools() {
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
+	s.seedFSTools()
+	s.seedTermTools()
 	s.refreshBuiltinToolSchemas()
 	s.seedAutoDefaultBindings()
 	s.seedPlannerDefaultBindings()
@@ -582,6 +645,26 @@ func (s *Server) seedOrchestrationTools() {
 	// Note: pentest's default tool bindings need no migration — BuiltinToolSeeds already seeds
 	// list_assets/insert_assets/report_finding/list_findings/list_companies together with
 	// pentest at fresh initialization (no old DBs exist in this project, so no migration).
+}
+
+// seedFSTools seeds the fs_* family into the tools table so it is bound
+// per-agent like every other host tool. First-insert only; operator edits win.
+func (s *Server) seedFSTools() {
+	bindings, _ := json.Marshal([]string{"auto", "mainagent", "worker", "pentest"})
+	for _, t := range s.fsTools() {
+		schema, _ := json.Marshal(t.InputSchema())
+		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
+	}
+}
+
+// seedTermTools seeds the term_* family so it is bound per-agent (FR-011).
+// First-insert only, exactly like seedFSTools; operator edits win.
+func (s *Server) seedTermTools() {
+	bindings, _ := json.Marshal([]string{"auto", "mainagent", "worker", "pentest"})
+	for _, t := range s.termTools() {
+		schema, _ := json.Marshal(t.InputSchema())
+		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
+	}
 }
 
 // seedFactSourceSchema adds the source property (closed enum) to the record_fact

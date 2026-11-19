@@ -45,6 +45,23 @@ var noTargetTools = toolSet(
 	"ask_operator",
 	// recorded traffic
 	"traffic_search", "traffic_get", "traffic_blob", "traffic_messages",
+	// workspace-path platform tools: the argument is a file path, not a
+	// connection (same class as fs_*), so a URL-looking path is just data.
+	"read_workspace_file", "list_workspace_files",
+	// phase 014 platform-control-plane (2026-11-19): these tools take a
+	// workspace path, a session id, a selector, or platform state — never a
+	// network target. A URL/IP in such an argument is data (e.g. a file named
+	// "https://app.example.com/"), not a connection. Deliberately ABSENT here:
+	// proxy_send, proxy_replay, browser_navigate and term_run can dial a target,
+	// so they stay scanned and their own handlers call CheckTargets.
+	"fs_list", "fs_read", "fs_grep", "fs_glob", "fs_write", "fs_edit",
+	"term_open", "term_read", "term_resize", "term_close",
+	"ide_open_file", "ide_show_diff",
+	"proxy_pending", "proxy_inspect", "proxy_decide", "proxy_rules_list",
+	"proxy_rules_add", "proxy_rules_remove",
+	"browser_click", "browser_type", "browser_key", "browser_scroll",
+	"browser_wait", "browser_dom", "browser_text", "browser_console",
+	"browser_network", "browser_screenshot", "browser_tabs",
 )
 
 func toolSet(names ...string) map[string]bool {

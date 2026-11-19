@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Draft - awaiting owner sign-off
+**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
 
 **Input**: the AI must see and control everything in the platform - browser, terminal, IDE, proxy - not only the Workspace files.
 

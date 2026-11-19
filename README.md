@@ -233,7 +233,7 @@ VirusAI enforces defense-in-depth across the entire stack:
 ## Building from Source
 
 ### Prerequisites
-- **Go 1.22+**
+- **Go 1.26+**
 - **Node.js 20+** and **npm**
 
 ### Build Commands

@@ -283,6 +283,12 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		}
 		out := tools[:0:0]
 		for _, t := range tools {
+			// Phase 014 FR-003: the SDK Bash tool keeps its handler, but its
+			// ToolContext.WorkingDir becomes the single workspace root. The
+			// decorator is installed by hostTools() next to the resolver.
+			if t.Name() == "Bash" {
+				t = withBashCwd(t)
+			}
 			row, known := byKey[t.Name()]
 			if !known { // MCP/skill/host tool: no row → untouched
 				out = append(out, t)

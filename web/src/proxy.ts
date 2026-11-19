@@ -6,8 +6,10 @@ import { authCookieNames } from "@/lib/auth-cookie";
 const AUTH_PAGES = ["/login", "/setup"];
 
 export function proxy(request: NextRequest) {
-  // Mock demo: no real login; allow every page (the client-side auth guard also allows through).
-  if (process.env.NEXT_PUBLIC_MOCK === "1") return NextResponse.next();
+  // Mock demo: allowed in development only; production builds strictly enforce authentication (FR-SH-012).
+  if (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_MOCK === "1") {
+    return NextResponse.next();
+  }
 
   const { pathname } = request.nextUrl;
   const token = authCookieNames()

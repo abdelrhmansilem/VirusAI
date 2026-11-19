@@ -350,6 +350,13 @@ func TestHostToolsDeclareNoTarget(t *testing.T) {
 	// the model's choosing. They are scanned like any unknown tool: that
 	// endpoint is a target.
 	scanned := map[string]bool{"create_custom_tool": true, "update_custom_tool": true, "create_mcp": true, "update_mcp": true, "mcp_status": true}
+	// Phase 014 host tools that can dial a target (raw HTTP, replay, browser
+	// navigation, a shell command). Some are still being wired in parallel; if
+	// one is present it MUST be scanned — never folded into the gate's
+	// no-target set. Its own handler calls CheckTargets. Absence is tolerated
+	// only because those tools are not implemented yet, not because they are
+	// exempt.
+	mayScan := map[string]bool{"term_run": true, "proxy_send": true, "proxy_replay": true, "browser_navigate": true}
 	input := []byte(`{"task_id":1,"description":"test https://app.example.com/ and 203.0.113.7:8443","command":"curl https://app.example.com/","q":"host:app.example.com:443"}`)
 	for _, tool := range tools {
 		targets := intercept.ExtractTargets(tool.Name(), input)
@@ -358,6 +365,11 @@ func TestHostToolsDeclareNoTarget(t *testing.T) {
 				t.Errorf("%s: no target read", tool.Name())
 			}
 			delete(scanned, tool.Name())
+		} else if mayScan[tool.Name()] {
+			if len(targets) == 0 {
+				t.Errorf("%s: the gate is disarmed — no target read from a target-declaring host tool", tool.Name())
+			}
+			delete(mayScan, tool.Name())
 		} else if len(targets) != 0 {
 			t.Errorf("%s: the gate reads targets %+v from a platform tool", tool.Name(), targets)
 		}

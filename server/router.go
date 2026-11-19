@@ -106,6 +106,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 
 	// workspace file manager (over workDir)
 	handleRoute(mux, "GET /api/workspace/pick-local-folder", s.wsPickLocalFolder)
+	handleRoute(mux, "GET /api/workspace/root", s.wsRoot)
 	handleRoute(mux, "GET /api/workspace/list", s.wsList)
 	handleRoute(mux, "GET /api/workspace/read", s.wsRead)
 	handleRoute(mux, "POST /api/workspace/write", s.wsWrite)
@@ -114,6 +115,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "GET /api/workspace/download", s.wsDownload)
 	handleRoute(mux, "POST /api/workspace/upload", s.wsUpload)
 	handleRoute(mux, "GET /api/browser/proxy-view", s.browserProxyView)
+	// Phase 014 T-04: loopback bridge from the Electron main process. It carries
+	// its own per-run Bearer token, not the operator JWT, so requireAuth exempts
+	// this path and desktopBridge performs loopback + constant-time token checks.
+	handleRoute(mux, "GET /api/desktop-bridge", s.desktopBridge)
 	handleRoute(mux, "GET /api/tasks/{id}/scope", s.taskScopeList)
 	handleRoute(mux, "POST /api/tasks/{id}/scope", s.taskScopeAdd)
 	handleRoute(mux, "DELETE /api/tasks/{id}/scope/{sid}", s.taskScopeDelete)

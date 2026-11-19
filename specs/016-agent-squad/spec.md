@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Draft - awaiting owner sign-off
+**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
 
 **Input**: the main agent must be a manager with sub-agents, each with its own job, all able to use every platform capability for a full security test from planning through reporting.
 

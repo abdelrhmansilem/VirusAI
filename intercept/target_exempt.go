@@ -165,16 +165,20 @@ func (i *Interceptor) loadExemptions() (exemptions, error) {
 	return ex, nil
 }
 
-// voidsExemption reports whether one resolved address voids a stored
-// exemption on a name: a private address (10/8, 172.16/12, 192.168/16, the
-// unique local range fc00::/7), or one that is never exempt as a literal
-// either (loopback, link-local 169.254.0.0/16 and fe80::/10, unspecified,
-// multicast, instance metadata). One such address is enough.
-func voidsExemption(ip string) bool {
+// IsBlockedOrPrivate reports whether an IP address is blocked or private:
+// private address (10/8, 172.16/12, 192.168/16, fc00::/7), loopback (127/8, ::1),
+// link-local (169.254/16, fe80::/10), unspecified, multicast, or cloud instance metadata.
+func IsBlockedOrPrivate(ip string) bool {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
 		return true
 	}
 	a = a.Unmap().WithZone("")
 	return a.IsPrivate() || ValidateExemptionHost(a.String()) != nil
+}
+
+// voidsExemption reports whether one resolved address voids a stored
+// exemption on a name.
+func voidsExemption(ip string) bool {
+	return IsBlockedOrPrivate(ip)
 }

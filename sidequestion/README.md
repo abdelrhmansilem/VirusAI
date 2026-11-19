@@ -1,4 +1,4 @@
-# ARTEX `/btw`
+# VirusAI — Side Questions (`/btw`)
 
 Regular chats, task MainAgents, and the current task's own Workers support independent side questions. Type `/btw question` in the main input box to submit; an empty `/btw` or the "Side questions" button opens the history. Desktop uses a resizable sidebar; mobile uses a Drawer.
 

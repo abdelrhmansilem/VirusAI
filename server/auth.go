@@ -232,7 +232,7 @@ func (s *Server) approver(r *http.Request) string {
 }
 
 // extractToken reads the JWT from Authorization: Bearer header,
-// __Host-virusai_token / virusai_token cookie, or ?token= query param (for SSE connections).
+// __Host-virusai_token / virusai_token cookie, or ?token= query param (restricted to SSE / WebSocket routes).
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
@@ -243,7 +243,23 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("virusai_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
-	return r.URL.Query().Get("token")
+	// Security hardening (FR-SH-015): ?token= query parameter is accepted ONLY
+	// on streaming and websocket endpoints (SSE / WS). All other endpoints require
+	// an Authorization header or session cookie to prevent token leakage in URLs and logs.
+	if isStreamingOrWSRoute(r.URL.Path) {
+		return r.URL.Query().Get("token")
+	}
+	return ""
+}
+
+func isStreamingOrWSRoute(path string) bool {
+	p := strings.ToLower(path)
+	return strings.HasSuffix(p, "/events") ||
+		strings.HasSuffix(p, "/stream") ||
+		strings.HasSuffix(p, "/ws") ||
+		strings.HasPrefix(p, "/api/pty") ||
+		strings.HasPrefix(p, "/api/terminal/ws") ||
+		strings.HasPrefix(p, "/api/events")
 }
 
 // tokenCookieSecure reports whether the request arrived over TLS. Secure is set
@@ -341,6 +357,11 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 		p := r.URL.Path
 		if strings.HasPrefix(p, "/api/auth/") ||
 			strings.HasPrefix(p, "/api/v1/auth/") ||
+			// Phase 014 T-04: the desktop bridge authenticates with its own
+			// per-run Bearer token (constant-time compared, loopback only), not
+			// an operator JWT. See server/bridge.go.
+			p == "/api/desktop-bridge" ||
+			p == "/api/v1/desktop-bridge" ||
 			p == "/api/health" ||
 			p == "/api/v1/health" ||
 			p == "/metrics" ||

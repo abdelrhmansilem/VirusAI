@@ -15,7 +15,7 @@ export interface CurrentUser {
 export const auth = {
   getToken(): string | null {
     if (memoryToken) return memoryToken;
-    return process.env.NEXT_PUBLIC_MOCK === "1" ? "mock-demo" : null;
+    return process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_MOCK === "1" ? "mock-demo" : null;
   },
 
   setToken(token: string): void {

@@ -119,6 +119,70 @@ func BuiltinToolSeeds() []ToolSeed {
 			Agents: agents,
 		})
 	}
+	// Phase 014 platform-control-plane families. They are seeded as DB rows so
+	// per-agent visibility comes from the binding table (FR-011), not from prompt
+	// text. The real handlers live in server/{tools_fs,tools_proxy,...} and are
+	// registered by server/assembly.go; a seed only needs a name, description
+	// and schema, so a no-op CoreTool is enough to construct it here (the agent
+	// package cannot import the server packages that own those tools).
+	out = append(out, platform014Seeds()...)
+	return out
+}
+
+// Agent binding sets of plan §6. A denied family is simply absent from the
+// set, so the resolver drops it from that agent's runtime tool list.
+var (
+	agents014Full       = []string{"mainagent", "worker"}
+	agents014ReadOnly   = []string{"mainagent", "planner", "worker", "reporter"}
+	agents014Screenshot = []string{"mainagent", "worker", "reporter"}
+)
+
+// The exact 014 tool names. Kept here (not derived from constructors) so the
+// catalog can be seeded before the families are wired, and so the per-agent
+// manifest has one authoritative source.
+var (
+	fsReadOnly014  = []string{"fs_list", "fs_read", "fs_grep", "fs_glob"}
+	fsWrite014     = []string{"fs_write", "fs_edit"}
+	term014        = []string{"term_open", "term_run", "term_read", "term_resize", "term_close"}
+	proxyReadOnly  = []string{"proxy_pending", "proxy_inspect", "proxy_rules_list"}
+	proxyWrite     = []string{"proxy_decide", "proxy_rules_add", "proxy_rules_remove", "proxy_replay", "proxy_send"}
+	browserFull014 = []string{"browser_navigate", "browser_click", "browser_type", "browser_key", "browser_scroll", "browser_wait", "browser_dom", "browser_text", "browser_console", "browser_network", "browser_tabs"}
+	ide014         = []string{"ide_open_file", "ide_show_diff"}
+)
+
+// tool014Seed builds one seed record from a name/description/binding. The
+// embedded CoreTool is a no-op: only Description()/InputSchema() are read when
+// seeding, and the DB row can override both afterwards.
+func tool014Seed(name, desc string, agents []string) ToolSeed {
+	t := actool.Build(actool.Spec{
+		Name: name, Description: desc,
+		Schema: map[string]any{"type": "object", "properties": map[string]any{}},
+	})
+	return ToolSeed{Key: name, Desc: t.Description(), Schema: t.InputSchema(), Agents: agents}
+}
+
+// platform014Seeds returns the new family seeds with the plan §6 default
+// bindings:
+//
+//	mainagent: all families
+//	planner:   read-only fs, read-only proxy
+//	worker:    all families
+//	reporter:  read-only fs, read-only proxy, screenshot-only browser, ide
+func platform014Seeds() []ToolSeed {
+	var out []ToolSeed
+	add := func(names []string, desc string, agents []string) {
+		for _, n := range names {
+			out = append(out, tool014Seed(n, desc+" ("+n+")", agents))
+		}
+	}
+	add(fsReadOnly014, "Read-only workspace file tool inside the resolved project root", agents014ReadOnly)
+	add(fsWrite014, "Write workspace file tool inside the resolved project root", agents014Full)
+	add(term014, "Drive the operator-visible PTY session bound to this task", agents014Full)
+	add(proxyReadOnly, "Read proxy state: queue, exchange detail and intercept rules", agents014ReadOnly)
+	add(proxyWrite, "Change proxy state or send a request through the gated client path", agents014Full)
+	add(browserFull014, "Drive the operator-visible browser through the desktop bridge", agents014Full)
+	add([]string{"browser_screenshot"}, "Capture a downscaled screenshot of the active tab", agents014Screenshot)
+	add(ide014, "Open a file or show a diff in the IDE for a path inside the project root", agents014Screenshot)
 	return out
 }
 

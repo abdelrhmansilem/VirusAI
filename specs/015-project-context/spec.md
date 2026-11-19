@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Draft - awaiting owner sign-off
+**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
 
 **Input**: the dashboard must follow the active project; the AI must see the project files; the Workspace page must move into the IDE.
 

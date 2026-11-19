@@ -1,3 +1,8 @@
+> [!CAUTION]
+> **SUPERSEDED — DO NOT APPLY**  
+> This is an older review (v1, 2026-11-18). Its recommendation to delete `web/src/proxy.ts` is **incorrect** — that file is the production auth gateway; removing it would strip all authentication from the web app.  
+> The current authoritative review is `VirusAI_CODE_REVIEW_2026-11-19_R2.md` at the repo root.
+
 # 🛡️ تقرير المراجعة الشاملة لمشروع VirusAI (Desktop & Web Apps & Backend)
 
 > **تاريخ الفحص:** 18 نوفمبر 2026  

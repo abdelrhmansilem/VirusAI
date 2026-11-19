@@ -149,17 +149,13 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   }, [api, isDesktopMode, tabId, onUrlChange]);
 
   const getProxyUrl = React.useCallback((targetUrl: string, useProxy: boolean) => {
-    const token = typeof window !== "undefined" ? auth.getToken() : null;
-    const tokenParam = token ? `&token=${encodeURIComponent(token)}` : "";
     if (!targetUrl || targetUrl === "about:blank") {
-      return `/api/browser/proxy-view${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+      return `/api/browser/proxy-view`;
     }
     if (targetUrl.startsWith("/api/")) {
-      return token && !targetUrl.includes("token=")
-        ? `${targetUrl}${targetUrl.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`
-        : targetUrl;
+      return targetUrl;
     }
-    return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}${tokenParam}`;
+    return `/api/browser/proxy-view?url=${encodeURIComponent(targetUrl)}${useProxy ? "&proxied=1" : ""}`;
   }, []);
 
   const go = (targetInput: string) => {

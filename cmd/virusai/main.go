@@ -148,6 +148,25 @@ func run() int {
 		log.Printf("[config] trusted proxies: %v", trusted)
 	}
 	srv := server.New(ctx, mgr, skillDir, *dataDir, keyDir, server.WithSecretScrub(), server.WithTrustedProxies(trusted))
+
+	// Phase 014 T-04: per-run desktop bridge token. 32 crypto-random bytes,
+	// shared with the Electron main process only through a 0600 file. It is
+	// never logged and never placed in an activity row or an error message.
+	bridgeToken, err := server.MintBridgeToken()
+	if err != nil {
+		log.Fatalf("[bridge] mint run token: %v", err)
+	}
+	bridgePath := filepath.Join(*dataDir, "bridge.json")
+	if err := server.WriteBridgeTokenFile(bridgePath, bridgeToken); err != nil {
+		log.Fatalf("[bridge] write token file: %v", err)
+	}
+	defer func() {
+		if err := server.RemoveBridgeTokenFile(bridgePath); err != nil {
+			log.Printf("[bridge] remove token file: %v", err)
+		}
+	}()
+	srv.SetBridgeToken(bridgeToken)
+
 	httpSrv := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),
