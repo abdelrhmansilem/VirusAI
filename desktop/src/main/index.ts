@@ -11,9 +11,8 @@ import {
   shell,
 } from "electron";
 import path from "node:path";
-import fs from "node:fs";
-import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { BROWSER_PARTITION, installCertPinning } from "./certpin";
 import { Backend } from "./backend";
 import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
@@ -468,51 +467,10 @@ app.whenReady().then(async () => {
   win = createWindow(splash);
   tabsFor(win);
 
-  // The browser pane looks at targets through the local recording proxy. That
-  // proxy MITMs TLS and re-signs each leaf with its own CA, which is not in the
-  // system trust store. Pin that CA instead of trusting every certificate:
-  // go-mitmproxy writes it once under the engine's -data dir (backend.ts passes
-  // <userData>/data, traffic.Open appends traffic/_ca/mitmproxy-ca-cert.pem) and
-  // reuses it across restarts, so a leaf signed by its key is the expected proxy
-  // path. Everything else is judged by Chromium's own verdict: this proc accepts
-  // only chains Chromium already trusts (verificationResult === "OK") and rejects
-  // the rest, so real bad certs fail and passthrough browsing still works.
-  // Loaded lazily because on first launch the file does not exist yet when this
-  // proc is registered (fail-closed until the engine has created it).
-  const mitmCaPath = path.join(app.getPath("userData"), "data", "traffic", "_ca", "mitmproxy-ca-cert.pem");
-  let mitmCaKey: crypto.KeyObject | null | undefined; // undefined = not loaded yet
-  const mitmCaPublicKey = (): crypto.KeyObject | null => {
-    if (mitmCaKey === undefined) {
-      try {
-        mitmCaKey = new crypto.X509Certificate(fs.readFileSync(mitmCaPath)).publicKey;
-      } catch {
-        mitmCaKey = null;
-      }
-    }
-    return mitmCaKey;
-  };
-  session.fromPartition("persist:virusai-browser").setCertificateVerifyProc((request, callback) => {
-    const caKey = mitmCaPublicKey();
-    if (caKey) {
-      try {
-        if (new crypto.X509Certificate(request.certificate.data).verify(caKey)) {
-          callback(0); // issued by our own recording-proxy CA
-          return;
-        }
-      } catch {
-        // unparseable leaf: skip the CA-pin check; the verificationResult gate below decides
-      }
-    }
-    // The proc overrides Chromium entirely — there is no "defer" result code.
-    // If Chromium already trusts the chain (proxy disabled / passthrough TLS),
-    // accept it so normal browsing keeps working; otherwise reject.
-    if (request.verificationResult === "OK") {
-      callback(0);
-      return;
-    }
-    callback(-2); // neither our proxy CA nor a chain Chromium trusts
-  });
-  console.warn("[desktop] browser partition accepts the local recording-proxy CA plus chains Chromium already trusts, and rejects everything else");
+  // The browser pane pins the local recording-proxy CA (specs/002 FR-012..FR-014).
+  // certpin.ts owns the verify proc: DER-identity against the pinned CA,
+  // Chromium-OK passthrough, retrying CA reads, and logged reason codes.
+  installCertPinning(session.fromPartition(BROWSER_PARTITION));
 
   // Strict CSP for the main application shell to defend against renderer exploitation
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

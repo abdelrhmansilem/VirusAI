@@ -1,6 +1,7 @@
 import { BrowserWindow, WebContentsView, session } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import { BROWSER_PARTITION, lastCertReject } from "./certpin";
 
 export interface Bounds {
   x: number;
@@ -27,7 +28,7 @@ export class BrowserTabs {
   constructor(private readonly win: BrowserWindow) {}
 
   private ses() {
-    return session.fromPartition("persist:virusai-browser");
+    return session.fromPartition(BROWSER_PARTITION);
   }
 
   async setProxy(enabled: boolean, proxyPort: number): Promise<void> {
@@ -56,7 +57,7 @@ export class BrowserTabs {
     if (this.views.has(tabId)) return;
     const view = new WebContentsView({
       webPreferences: {
-        partition: "persist:virusai-browser",
+        partition: BROWSER_PARTITION,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -85,7 +86,21 @@ export class BrowserTabs {
     wc.on("did-navigate", (_e, url) => send({ type: "navigate", url, canGoBack: wc.navigationHistory.canGoBack() }));
     wc.on("did-navigate-in-page", (_e, url) => send({ type: "navigate", url }));
     wc.on("page-title-updated", (_e, title) => send({ type: "title", title }));
-    wc.on("did-fail-load", (_e, code, desc, url) => send({ type: "error", code, desc, url }));
+    wc.on("did-fail-load", (_e, code, desc, url) => {
+      // FR-015: surface the certpin reason code instead of a bare ERR_FAILED.
+      // Only a recent pin rejection for this host qualifies; other -2 causes
+      // (offline, DNS) keep the plain Chromium description.
+      let detail = desc;
+      if (code === -2 && url) {
+        try {
+          const reason = lastCertReject(new URL(url).hostname);
+          if (reason) detail = `${desc} (cert-reject: ${reason.reason})`;
+        } catch {
+          // unparseable url: nothing to enrich
+        }
+      }
+      send({ type: "error", code, desc: detail, url });
+    });
     wc.on("render-process-gone", (_e, details) => send({ type: "gone", reason: details.reason }));
     // New windows open in the same tab: a popup would escape the pane's bounds
     // and, worse, the visible area the operator is watching.

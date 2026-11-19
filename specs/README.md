@@ -6,7 +6,7 @@ before it is built and is only closed when its gate evidence is written down.
 | # | Phase | Purpose | Status |
 |---|-------|---------|--------|
 | 001 | `001-engine-baseline` | Fork, decouple, owner of its own database, desktop shell that starts it | Implemented â€” gates G-build / G-run / G-auth green |
-| 002 | `002-ide-workspace` | Terminal (PowerShell + WSL), proxied browser, file tree/editor, splits and detachable tabs | In progress |
+| 002 | `002-ide-workspace` | Terminal (PowerShell + WSL), proxied browser, file tree/editor, splits and detachable tabs | In progress — browser cert-pin defect fixed (G-build green; SC-006 live run pending, see `002-ide-workspace/verify-2026-11-19-certpin.md`) |
 | 003 | `003-interceptor` | Burp-like proxy inside the app: capture, pause, edit, forward, replay, hard scope gate | Implemented + verified â€” fail-closed gate built, 12/12 tests + live e2e (allow + deny); G-scope GREEN |
 | 004 | `004-memory-projects` | Projects, sessions, notes with images, durable memory across runs | 004A implemented + verified at `ce77af5` (projects/sessions/memory/recall); UI (notes/IDE) in flight in `web/` (Gemini, uncommitted); 004B per-project roots deferred |
 | 005 | `005-providers-skills` | AI providers, the important skills from `D:\skills`, MCP servers | Complete - providers, MCP registry, skill loader, visibility and platform CRUD shipped; 10 bundled skills. Content curation continues in 005A |

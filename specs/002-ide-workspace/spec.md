@@ -146,6 +146,8 @@ to the same layout.
 
 ## Known defect - browser shows ERR_FAILED on every page (2026-11-19)
 
+**Status update (2026-11-19, later)**: fix implemented — FR-012..FR-016 land in `desktop/src/main/certpin.ts` (+ `browser.ts`, `browser-pane.tsx`); evidence and the one recorded deviation (Electron 45 has no `Certificate.fingerprint256`; DER byte equality used instead) are in `verify-2026-11-19-certpin.md`. G-build green on desktop tsc / web tsc / `go build`. SC-006 still needs the live GUI run and is **not** claimed.
+
 **Observed**: the desktop browser pane returns `ERR_FAILED (-2)` for `https://google.com`, before any proxy response is stored.
 
 **Diagnosis**: Chromium error `-2` is `net::ERR_FAILED`, and the app itself returns `-2` from the certificate verify proc in `desktop/src/main/index.ts:513`. The path is: `WebContentsView` session proxy set to `127.0.0.1:8791`, every certificate checked against the mitmproxy CA. The CA on disk is valid (`CN=mitmproxy`, 2026-11-14 to 2029-11-15), self-verifies with `X509Certificate.verify()`, and a synthetic leaf chains to it under openssl. The chain is not the problem; the check is. Two concrete faults:

@@ -314,6 +314,17 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           <span className="hidden sm:inline">Launch Tab ↗</span>
         </button>
 
+        {!isDesktopMode && (
+          // FR-016: the iframe rewriter is not the same capability as the
+          // desktop pane — label it honestly.
+          <span
+            title="Preview over the proxy rewriter: no POST bodies, WebSockets, or origin semantics. A test that needs them is a desktop-only test."
+            className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-200"
+          >
+            PREVIEW
+          </span>
+        )}
+
         {isDesktopMode && (
           <>
             <button
@@ -368,7 +379,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
             <iframe
               ref={iframeRef}
               src={getProxyUrl(url, proxied)}
-              title="VirusAI Proxied Web View"
+              title="VirusAI Preview (proxied web view)"
               sandbox="allow-scripts allow-forms allow-popups allow-modals"
               className="w-full h-full border-0 bg-white dark:bg-[#0B0B0C]"
               onLoad={() => setLoading(false)}
@@ -390,7 +401,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
         <div className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/80 px-2.5 py-0.5 font-mono text-[10px] text-zinc-400 border-t border-white/5 flex items-center justify-between">
           <span className="truncate">{title || url || "about:blank"}</span>
           <span className="text-zinc-500 text-[9px] shrink-0 ml-2">
-            {isDesktopMode ? "Native Electron View" : "Web Sandbox Engine"}
+            {isDesktopMode ? "Native Electron View" : "Preview"}
           </span>
         </div>
       </div>
