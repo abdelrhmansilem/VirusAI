@@ -470,7 +470,14 @@ app.whenReady().then(async () => {
   // The browser pane pins the local recording-proxy CA (specs/002 FR-012..FR-014).
   // certpin.ts owns the verify proc: DER-identity against the pinned CA,
   // Chromium-OK passthrough, retrying CA reads, and logged reason codes.
-  installCertPinning(session.fromPartition(BROWSER_PARTITION));
+  // FR-014: every [certpin] line must survive in a packaged build, where there
+  // is no console. Route the injected logger through Backend.writeLog() so the
+  // lines land in <userData>/engine.log; keep console visibility in dev only.
+  const certLog = backend.writeLog.bind(backend);
+  installCertPinning(session.fromPartition(BROWSER_PARTITION), (line) => {
+    if (isDev) console.warn(line);
+    certLog(line);
+  });
 
   // Strict CSP for the main application shell to defend against renderer exploitation
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

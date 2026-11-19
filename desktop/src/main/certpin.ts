@@ -16,18 +16,31 @@ import path from "node:path";
  *      passthrough browsing keeps working when the proxy is off or the
  *      connection bypasses the MITM.
  *
+ * These are OR-ed, not AND-ed. A leaf minted by our own proxy CA is *expected*
+ * to fail Chromium's public trust check; requiring "OK" AND a pin match would
+ * reject every captured page. See the deviations in the 002 verify note.
+ *
  * Everything else is rejected with a logged reason code so a failure is
  * diagnosable from the log alone: `no-ca` (CA file unreadable), `parse-error`
  * (no usable issuer certificate in the presented chain), `issuer-mismatch`
  * (issuer is not the pinned CA), `verify-failed` (defensive fallback).
  *
+ * FR-014 requires those lines to survive in a packaged build, where there is
+ * no console. The proc therefore writes through an injected `CertPinLogger`;
+ * index.ts supplies a logger that delegates to Backend.writeLog(), which
+ * appends to <userData>/engine.log. The default (console.warn) keeps existing
+ * callers and dev runs unchanged.
+ *
  * Electron 45's `Certificate` carries no `fingerprint256` field, so the
- * FR-012 comparison is realised as DER byte equality against the pinned CA —
+ * FR-012 comparison is realised as DER byte equality against the pinned CA:
  * identical bytes imply identical fingerprints, and it never parses the leaf
  * `data` bundle as a single X509Certificate (that was the ERR_FAILED defect).
  */
 
 export const BROWSER_PARTITION = "persist:virusai-browser";
+
+/** Sink for certpin diagnostics. Injected so lines reach <userData>/engine.log. */
+export type CertPinLogger = (line: string) => void;
 
 /** Rejection reasons a did-fail-load handler can surface to the operator. */
 export type CertRejectReason = "no-ca" | "parse-error" | "issuer-mismatch" | "verify-failed";
@@ -81,7 +94,7 @@ function pemBlocksToDer(pem: string): Buffer[] {
   return out;
 }
 
-interface PinnedCa {
+export interface PinnedCa {
   der: Buffer;
   fingerprint256: string;
 }
@@ -91,11 +104,11 @@ let pinned: PinnedCa | undefined;
 let caFailed = false;
 
 /**
- * FR-013: a failed CA read is never cached — the next verify call retries.
+ * FR-013: a failed CA read is never cached - the next verify call retries.
  * A successful read is cached (the engine writes the file once and reuses it).
  * Each failure state change logs one line with the resolved path and the error.
  */
-function readPinnedCa(): PinnedCa | undefined {
+function readPinnedCa(log: CertPinLogger): PinnedCa | undefined {
   if (pinned) return pinned;
   try {
     const pem = fs.readFileSync(caPath);
@@ -103,59 +116,105 @@ function readPinnedCa(): PinnedCa | undefined {
     if (blocks.length === 0) throw new Error("no PEM certificate block in file");
     const cert = new crypto.X509Certificate(blocks[0]);
     pinned = { der: blocks[0], fingerprint256: cert.fingerprint256 };
-    if (caFailed) console.warn(`[certpin] ca recovered at ${caPath}`);
+    if (caFailed) log(`[certpin] ca recovered at ${caPath}`);
     caFailed = false;
-    console.warn(`[certpin] pinned proxy ca path=${caPath} fp256=${pinned.fingerprint256}`);
+    log(`[certpin] pinned proxy ca path=${caPath} fp256=${pinned.fingerprint256}`);
     return pinned;
   } catch (err) {
     if (!caFailed) {
       caFailed = true;
-      console.warn(`[certpin] ca unavailable path=${caPath} error=${String(err)}`);
+      log(`[certpin] ca unavailable path=${caPath} error=${String(err)}`);
     }
     return undefined;
   }
+}
+
+/** Pure accept/reject decision for one certificate check. */
+export interface CertPinDecision {
+  accept: boolean;
+  reason: CertRejectReason | null;
+}
+
+/**
+ * The decision logic of the verify proc, extracted with no I/O so it can be
+ * unit-tested directly. `issuerData` is Electron's PEM-encoded issuerCert.data.
+ */
+export function decideCertPin(
+  ca: PinnedCa | undefined,
+  issuerData: string | undefined,
+  verificationResult: string,
+): CertPinDecision {
+  let reason: CertRejectReason | null = null;
+  if (ca && issuerData) {
+    const issuerDer = pemBlocksToDer(String(issuerData));
+    if (issuerDer.length === 0) {
+      reason = "parse-error";
+    } else if (!issuerDer.some((der) => der.equals(ca.der))) {
+      reason = "issuer-mismatch";
+    } else {
+      return { accept: true, reason: null }; // issued by our own recording-proxy CA
+    }
+  } else {
+    reason = ca ? "parse-error" : "no-ca";
+  }
+  // The proc overrides Chromium entirely - there is no "defer" result code.
+  // If Chromium already trusts the chain (proxy disabled / passthrough TLS),
+  // accept it even when the pin did not match, so normal browsing works.
+  if (verificationResult === "OK") {
+    return { accept: true, reason: null };
+  }
+  return { accept: false, reason: finalRejectReason(reason) };
+}
+
+/** Defensive final fallback when no specific pin reason was recorded. */
+export function finalRejectReason(reason: CertRejectReason | null): CertRejectReason {
+  return reason ?? "verify-failed";
 }
 
 /**
  * Install the pinning proc on the browser partition. Resolves the CA path once
  * per session (FR-012) from the same directory traffic.Open writes it to:
  * <userData>/data + traffic/_ca/mitmproxy-ca-cert.pem.
+ *
+ * `log` is where every [certpin] diagnostic is written; in a packaged build
+ * index.ts passes Backend.writeLog() so the lines reach engine.log.
  */
-export function installCertPinning(ses: Electron.Session): void {
-  caPath = path.join(app.getPath("userData"), "data", "traffic", "_ca", "mitmproxy-ca-cert.pem");
+export function installCertPinning(ses: Electron.Session, log: CertPinLogger = console.warn): void {
+  const resolved = path.join(app.getPath("userData"), "data", "traffic", "_ca", "mitmproxy-ca-cert.pem");
+  installCertPinningAt(ses, resolved, log);
+}
+
+/**
+ * Testable seam: same proc, but with an explicit CA path so unit tests can
+ * exercise the logger and decision logic without booting Electron.
+ */
+export function installCertPinningAt(
+  ses: Electron.Session,
+  caFilePath: string,
+  log: CertPinLogger = console.warn,
+): void {
+  caPath = caFilePath;
+  pinned = undefined;
+  caFailed = false;
+  rejects.clear();
 
   ses.setCertificateVerifyProc((request, callback) => {
-    const ca = readPinnedCa();
-    let reason: CertRejectReason | null = null;
-    if (!ca) {
-      reason = "no-ca";
-    } else if (!request.certificate?.issuerCert?.data) {
-      reason = "parse-error";
-    } else {
-      const issuerDer = pemBlocksToDer(String(request.certificate.issuerCert.data));
-      if (issuerDer.length === 0) {
-        reason = "parse-error";
-      } else if (!issuerDer.some((der) => der.equals(ca.der))) {
-        reason = "issuer-mismatch";
-      } else {
-        callback(0); // issued by our own recording-proxy CA
-        return;
-      }
-    }
-    // The proc overrides Chromium entirely — there is no "defer" result code.
-    // If Chromium already trusts the chain (proxy disabled / passthrough TLS),
-    // accept it so normal browsing keeps working; otherwise reject and say why.
-    if (request.verificationResult === "OK") {
+    const decision = decideCertPin(
+      readPinnedCa(log),
+      request.certificate?.issuerCert?.data,
+      request.verificationResult,
+    );
+    if (decision.accept) {
       callback(0);
       return;
     }
-    const final = reason ?? "verify-failed";
-    recordReject(request.hostname, final);
-    console.warn(`[certpin] reject host=${request.hostname} reason=${final}`);
+    const reason = finalRejectReason(decision.reason);
+    recordReject(request.hostname, reason);
+    log(`[certpin] reject host=${request.hostname} reason=${reason}`);
     callback(-2);
   });
 
-  console.warn(
+  log(
     "[certpin] browser partition accepts the local recording-proxy CA plus chains Chromium already trusts, and rejects everything else",
   );
 }

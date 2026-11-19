@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "outDir": "../.test-dist",
+    "sourceMap": false,
+    "noEmit": false
+  },
+  "include": ["../src/main/certpin.ts", "./**/*.ts"]
+}

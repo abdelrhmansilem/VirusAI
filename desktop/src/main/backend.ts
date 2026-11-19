@@ -242,6 +242,14 @@ export class Backend extends EventEmitter {
     }
   }
 
+  /**
+   * Public log seam for main-process diagnostics (certpin) that must be
+   * persisted in a packaged build, where there is no console to write to.
+   */
+  writeLog(line: string): void {
+    this.pushLog(line);
+  }
+
   private pushLog(line: string): void {
     this.logRing.push(line);
     if (this.logRing.length > 2000) this.logRing.shift();

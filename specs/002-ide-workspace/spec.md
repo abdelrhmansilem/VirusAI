@@ -121,6 +121,8 @@ to the same layout.
   command history.
 - **FR-011**: A pane that fails to start MUST report why in place, without taking the window down.
 
+- **FR-012 - FR-016**: Browser certificate pinning and failure surfacing. The normative wording, including both FR-012 deviations and the FR-014 engine.log logging path, is in the "Known defect" section below; it is authoritative over the original one-line requirement text.
+
 ### Key Entities
 
 - **Pane**: type, profile or URL or path, size, detach state.
@@ -146,7 +148,7 @@ to the same layout.
 
 ## Known defect - browser shows ERR_FAILED on every page (2026-11-19)
 
-**Status update (2026-11-19, later)**: fix implemented — FR-012..FR-016 land in `desktop/src/main/certpin.ts` (+ `browser.ts`, `browser-pane.tsx`); evidence and the one recorded deviation (Electron 45 has no `Certificate.fingerprint256`; DER byte equality used instead) are in `verify-2026-11-19-certpin.md`. G-build green on desktop tsc / web tsc / `go build`. SC-006 still needs the live GUI run and is **not** claimed.
+**Status update (2026-11-19, later)**: fix implemented — FR-012..FR-016 land in `desktop/src/main/certpin.ts` (+ `browser.ts`, `browser-pane.tsx`); evidence and both recorded deviations (see below) are in `verify-2026-11-19-certpin.md`. G-build green on desktop tsc / web tsc / `go build`. FR-014 now logs through the injected logger into `engine.log` (unit test in `desktop/test/certpin.test.ts`). There are TWO recorded FR-012 deviations (no `Certificate.fingerprint256`; accept condition is OR, not AND) - see below. SC-006 still needs the live GUI run and is **not** claimed.
 
 **Observed**: the desktop browser pane returns `ERR_FAILED (-2)` for `https://google.com`, before any proxy response is stored.
 
@@ -158,11 +160,11 @@ to the same layout.
 
 **Required fix**:
 
-- **FR-012**: The verify proc MUST compare `request.certificate.issuerCert.fingerprint256` with the fingerprint of the CA at a path resolved once per session, and MUST accept when `verificationResult === "OK"` and the fingerprint matches. It MUST NOT parse a PEM bundle built from `data`.
+- **FR-012**: The verify proc MUST compare the presented issuer certificate against the recording-proxy CA whose path is resolved once per session, and MUST accept when EITHER (a) the issuer is byte-identical (DER) to that pinned CA OR (b) `verificationResult === "OK"` (Chromium already trusts the chain, e.g. proxy off or passthrough TLS). It MUST NOT parse a PEM bundle built from `data`. Requiring BOTH conditions would reject every proxy-MITM leaf, because a leaf signed by our own CA legitimately fails public trust; the OR is the correct, recorded interpretation. Electron 45 has no `Certificate.fingerprint256`, so the identity check is DER byte equality - a second recorded deviation.
 
 - **FR-013**: A failed CA read MUST NOT be cached. The proc MUST retry on the next call and MUST log one line with the resolved path and the error.
 
-- **FR-014**: Every rejection MUST log a reason code (`no-ca`, `issuer-mismatch`, `verify-failed`, `parse-error`) so a failure is diagnosable from the engine log alone.
+- **FR-014**: Every rejection MUST log a reason code (`no-ca`, `issuer-mismatch`, `verify-failed`, `parse-error`) through the logger injected into `installCertPinning(ses, log)`. A packaged build has no console, so the injected logger MUST delegate to `Backend.writeLog()` and every `[certpin]` line MUST be appended to `<userData>/engine.log`; a failure must be diagnosable from that log alone.
 
 - **FR-015**: The browser pane MUST show the reason code, not a bare `ERR_FAILED`.
 
@@ -171,3 +173,13 @@ to the same layout.
 **Success criterion**:
 
 - **SC-006**: With the engine running and capture on, `https://example.com` loads in the desktop pane, appears in proxy history, and the log shows no rejection reason. A deliberate mismatch (wrong CA) is rejected with `issuer-mismatch`.
+
+## Deviations from the literal spec (FR-012)
+
+1. **No `Certificate.fingerprint256` in Electron 45.** `electron.d.ts` @ 45.3.3 exposes `fingerprint`, `issuerCert`, and friends but no `fingerprint256`. The pin comparison is DER byte equality against the pinned CA; identical DER implies identical fingerprints. Node's `X509Certificate.fingerprint256` is still computed for the log line.
+2. **Accept condition is OR, not AND.** FR-012 as originally written required `verificationResult === "OK"` AND a fingerprint match. The implementation accepts when the issuer DER matches the pinned CA OR when `verificationResult === "OK"` (`callback(0)` at `desktop/src/main/certpin.ts:208`; reject line at `:213`). A leaf re-signed by the recording-proxy CA is intentionally not trusted by Chromium, so requiring both would reject all captured traffic and break the feature. The OR is the correct interpretation and the FR-012 text above has been amended to agree with the code. The pinned-CA branch is unchanged and remains the strong check; the passthrough branch only accepts chains Chromium already trusts.
+
+## Gap close (2026-11-19, post-implementation review)
+
+- **FR-014 logging fixed.** `installCertPinning(ses, log = console.warn)` now takes an injected logger (`desktop/src/main/certpin.ts:182`). `desktop/src/main/index.ts:476-480` passes a logger that keeps console visibility in dev and calls `Backend.writeLog()`, which delegates to `pushLog()` (`desktop/src/main/backend.ts:249`) and appends to `<userData>/engine.log`. All `[certpin]` diagnostics, not only rejects, use this sink. Proven by the unit test `FR-014: injected logger receives the reject line with the reason code` in `desktop/test/certpin.test.ts`.
+- **SC-006 remains pending.** The live desktop-pane run needs GUI interaction on the owner's machine; no reliable GUI automation is available here and driving the desktop with synthetic input is prohibited. The exact run sheet is in `verify-2026-11-19-certpin.md`. The criterion is not claimed as passed.

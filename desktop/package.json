@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "dev": "npm run build && electron . --dev",
+    "test": "tsc -p test/tsconfig.json && node --test .test-dist/test/certpin.test.js",
     "dist": "npm run build && electron-builder --win portable",
     "dist:nsis": "npm run build && electron-builder --win nsis"
   },
