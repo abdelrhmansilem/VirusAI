@@ -99,11 +99,68 @@ func (d *DB) AddFinding(taskID, nodeID int64, vulnclass, name, severity, summary
 	}
 	var id int64
 	err := d.QueryRow(
-		`INSERT INTO findings (task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-		tid, nid, vulnclass, name, severity, summary, evidence, worker, string(aidsJSON),
+		`INSERT INTO findings (task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		tid, nid, vulnclass, name, severity, summary, evidence, worker, string(aidsJSON), worker,
 	).Scan(&id)
 	return id, err
+}
+
+// ToolFinding is the row-backed input for a deterministic tool/scanner hit.
+type ToolFinding struct {
+	TaskID, NodeID                               int64
+	VulnClass, Name, Severity, Summary, Evidence string
+	ArtifactRef                                  string
+	AssetIDs                                     []int64
+}
+
+// AddToolFinding registers a deterministic tool finding directly at candidate
+// with found_by='tool' and one evidence artifact, in one transaction. The
+// general AddFinding still defaults to draft. Afterwards the finding follows
+// the SAME review path: no bypass flag, and no lifecycle_state UPDATE here
+// (candidate is the INSERT value, not a transition).
+//
+// QA FR-010 note: this auto-entry helper is provided but currently UNBOUND:
+// no production scanner calls it yet; deterministic hits enter via report_finding at draft.
+func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) {
+	ref := strings.TrimSpace(in.ArtifactRef)
+	if ref == "" {
+		ref = in.Evidence
+	}
+	ev, _ := json.Marshal([]map[string]string{{"kind": "tool", "ref": ref}})
+	assets, _ := json.Marshal(in.AssetIDs)
+	if in.AssetIDs == nil {
+		assets = []byte("[]")
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var tid, nid *int64
+	if in.TaskID > 0 {
+		tid = &in.TaskID
+	}
+	if in.NodeID > 0 {
+		nid = &in.NodeID
+	}
+	var id int64
+	if err := tx.QueryRowContext(ctx, `
+INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate') RETURNING id`,
+		tid, nid, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, string(assets)).Scan(&id); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO finding_events(finding_id, from_state, to_state, actor, role, reason, event_type, evidence)
+VALUES ($1, 'candidate', 'candidate', 'tool', 'tool', 'deterministic tool finding', 'evidence', $2)`,
+		id, string(ev)); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
 // findingSelectCols is the column list (with task_description join) every finding
