@@ -133,12 +133,24 @@ func assertEmbeddedApplied(t *testing.T, d *DB) []appliedMigration {
 		}
 	}
 	applied := readApplied(t, d)
-	want := []struct {
+	// Derive the expectation from the embedded set so adding a migration does
+	// not require editing this assertion.
+	embedded, err := loadMigrations(migrationsFS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]struct {
 		version int
 		name    string
-	}{{1, llmRecordsMigration}, {2, llmUsageMigration}, {3, "0003_task_scope_icp_index.sql"}, {4, "0004_llm_usage_ts_index.sql"}}
+	}, 0, len(embedded))
+	for _, m := range embedded {
+		want = append(want, struct {
+			version int
+			name    string
+		}{m.version, m.name})
+	}
 	if len(applied) != len(want) {
-		t.Fatalf("schema_migrations = %+v, want versions 1 to 4", applied)
+		t.Fatalf("schema_migrations = %+v, want %d embedded migrations", applied, len(want))
 	}
 	for i, w := range want {
 		content, err := fs.ReadFile(migrationsFS(), w.name)

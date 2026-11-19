@@ -72,6 +72,15 @@ func taskInfoFromCtx(ctx context.Context) (taskID, agentName string) {
 	return "", ""
 }
 
+// TaskActorFromContext exposes the one run-context identity already stored by
+// WithTaskContext. Tool handlers that need the calling actor (phase-016 review
+// and delegation tools) must read it here — never from a model-supplied tool
+// argument, and never from a second identity mechanism. taskID is the string
+// form of the PG task id ("" when absent); agentName is the run's agent label.
+func TaskActorFromContext(ctx context.Context) (taskID, agentName string) {
+	return taskInfoFromCtx(ctx)
+}
+
 func taskEmitFromCtx(ctx context.Context) func(db.Activity) {
 	f, _ := ctx.Value(taskEmitCtxKey).(func(db.Activity))
 	return f

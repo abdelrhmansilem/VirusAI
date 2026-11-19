@@ -131,6 +131,7 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolListTasks(),
 		s.toolListLLMProfiles(),
 		s.toolSpawnTask(),
+		s.toolDelegate(),
 		s.toolPauseTask(),
 		s.toolGetTaskGraph(),
 		s.toolListTaskFindings(),
@@ -140,6 +141,10 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolSearchWorkerTraces(),
 		s.toolGetTaskNodeDetail(),
 		s.toolUpdateFindingReport(),
+		s.toolCritiqueFinding(),
+		s.toolValidateFinding(),
+		s.toolAttachEvidence(),
+		s.toolRecordCoverage(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
 	}
@@ -549,6 +554,42 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
+			// FR-007 report guard. A report may only be written for a finding in
+			// the validated state, and its body must cite a validation review marker
+			// (which makes B1b HasReportRef true when the transition runs).
+			view, err := s.m.pg.GetFindingView(ctx, findingID)
+			if err != nil {
+				return actool.Errorf(fmt.Sprintf("report guard: load finding %d: %v", findingID, err)), nil
+			}
+			if view.LifecycleState != db.LifecycleValidated {
+				return actool.Errorf(fmt.Sprintf("report refused: finding %d is in state %q; it must be validated before a report is written (FR-007)", findingID, view.LifecycleState)), nil
+			}
+			reviews, err := s.m.pg.ListFindingReviews(ctx, findingID)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			// FR-007 citation uses the same structured marker as the DB gate:
+			// "review:<id>" with a non-digit boundary, not a bare decimal substring.
+			validationIDs := []int64{}
+			for _, rv := range reviews {
+				if rv.Stage == "validation" {
+					validationIDs = append(validationIDs, rv.ID)
+				}
+			}
+			cited := false
+			for _, id := range validationIDs {
+				if db.HasReviewRef(a.Report, id) {
+					cited = true
+					break
+				}
+			}
+			if !cited {
+				markers := make([]string, 0, len(validationIDs))
+				for _, id := range validationIDs {
+					markers = append(markers, db.ReviewRef(id))
+				}
+				return actool.Errorf(fmt.Sprintf("report refused: the report body must cite a validation review marker (%s) (FR-007)", strings.Join(markers, ", "))), nil
+			}
 			n, err := s.m.pg.SetFindingReportVersionByNodeID(ctx, nodeID, a.Report, a.EvidenceVersion)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -567,6 +608,20 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 				msg += fmt.Sprintf(" (POE L%d)", poe)
 			} else {
 				msg += " - " + note + "\nwarning: the report is saved but the finding is not verified. To reach verified, declare poe_level 3 or 4 and pass exact quotes copied from a bound proof/verification response body."
+			}
+			// Move to reported with actor/role from the run context, never from
+			// arguments. If the shared gate refuses, the report stays saved and
+			// the finding honestly remains validated.
+			_, actor, role := reviewActor(ctx, s.m.pg)
+			ok, refusal, terr := s.m.pg.Transition(ctx, findingID, actor, role, db.LifecycleReported,
+				"report written citing validation review", "[]")
+			if terr != nil {
+				return actool.Errorf("report saved, but lifecycle transition failed: " + terr.Error()), nil
+			}
+			if ok {
+				msg += "\nlifecycle: reported"
+			} else {
+				msg += fmt.Sprintf("\nwarning: report saved but finding remains %s (transition refused: %s)", view.LifecycleState, refusal)
 			}
 			return actool.Text(msg), nil
 		})

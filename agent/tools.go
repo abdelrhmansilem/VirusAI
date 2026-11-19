@@ -11,6 +11,7 @@ import (
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/abdelrhmansilem/virusai/identities"
+	"github.com/abdelrhmansilem/virusai/intercept"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -1401,6 +1402,20 @@ func (t *ToolSet) goalMet() actool.CoreTool {
 
 // --- worker write tools ---
 
+// findingWorker returns the identity recorded as found_by on a new finding. It
+// MUST be the same per-intent label the review tools read from
+// intercept.TaskActorFromContext; otherwise FR-004 compares the worker pool
+// name ("work#N") against a per-intent label ("work#N · #123") and never fires.
+// The pool name is kept only as a fallback for legacy/test contexts with no
+// task identity. t.worker itself is unchanged for activity attribution.
+func findingWorker(ctx context.Context, poolWorker string) string {
+	_, label := intercept.TaskActorFromContext(ctx)
+	if label = strings.TrimSpace(label); label != "" {
+		return label
+	}
+	return poolWorker
+}
+
 func (t *ToolSet) addFinding() actool.CoreTool {
 	return writeTool("report_finding", "Record a confirmed finding, with evidence providing verifiable proof such as command output and logs. In a task context, pass the current intent_id. The returned finding_id is the standalone finding record ID; finding_node_id is the exploration node ID (the first line keeps that node number).", obj(map[string]any{
 		"vulnclass": str("vulnerability class"), "name": str("vulnerability name"), "severity": str("critical|high|medium|low"), "summary": str("finding summary"),
@@ -1443,7 +1458,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
+		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
 			recorded, err = t.findingRecorder.Record(ctx, input, refs)

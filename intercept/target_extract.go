@@ -35,6 +35,9 @@ var noTargetTools = toolSet(
 	"identity_create", "identity_wait", "identity_messages", "identity_detail",
 	"identity_release", "identity_bind_finding", "identity_providers",
 	// cross-task orchestration, findings and retests (server)
+	// delegate validates its own scope subset with ScopeAllowsHost and dials
+	// nothing itself, so it declares no network target to the approval gate.
+	"delegate",
 	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
 	"list_task_findings", "add_task_hint", "get_task_worker_trace",
 	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail",

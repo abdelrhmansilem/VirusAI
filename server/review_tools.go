@@ -1,0 +1,312 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
+)
+
+// Phase 016 review tools (US2/US3, FR-004..FR-006, FR-009). Identity is NEVER
+// taken from a model argument: the actor is the run's agent label from the
+// intercept task context, and the role is read from the task row in the DB.
+// The HTTP path supplies the authenticated username as actor and reads the
+// same task DB role, so FR-004 holds on both paths via one shared db writer.
+
+// reviewActor resolves (taskID, actor, role) from the run context only.
+func reviewActor(ctx context.Context, pg *db.DB) (taskID int64, actor, role string) {
+	taskIDStr, agentName := intercept.TaskActorFromContext(ctx)
+	taskID, _ = strconv.ParseInt(strings.TrimSpace(taskIDStr), 10, 64)
+	if taskID <= 0 {
+		if scope, ok := intercept.TargetScopeFromContext(ctx); ok {
+			taskID, _ = strconv.ParseInt(strings.TrimSpace(scope.TaskID), 10, 64)
+		}
+	}
+	actor = agentName
+	if taskID > 0 {
+		var r sql.NullString
+		if err := pg.QueryRow(`SELECT COALESCE(role, '') FROM tasks WHERE id=$1 AND deleted_at IS NULL`, taskID).Scan(&r); err == nil && r.Valid {
+			role = strings.TrimSpace(r.String)
+		}
+	}
+	return taskID, actor, role
+}
+
+// roleForFindingTask reads the review role from the finding's own task row.
+// Used by the HTTP path, where there is no run context.
+func roleForFindingTask(ctx context.Context, pg *db.DB, findingID int64) (taskID int64, role string) {
+	var r sql.NullString
+	err := pg.QueryRowContext(ctx, `SELECT COALESCE(f.task_id, 0), COALESCE(t.role, '') FROM findings f LEFT JOIN tasks t ON t.id=f.task_id WHERE f.id=$1`, findingID).Scan(&taskID, &r)
+	if err != nil {
+		return 0, ""
+	}
+	if r.Valid {
+		role = strings.TrimSpace(r.String)
+	}
+	return taskID, role
+}
+
+// roleHas reviews a role's capabilities from its DB row, the same source the
+// tool manifest uses. The state machine applies the seed-catalog check again
+// at transition time, so a DB edit cannot escalate past the shared gate.
+func roleHas(ctx context.Context, pg *db.DB, role, cap string) bool {
+	caps, _, err := manifestForRole(ctx, pg, role)
+	return err == nil && hasCapability(caps, cap)
+}
+
+// doCritique is the shared critique core used by both the tool and HTTP paths.
+func doCritique(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
+	killsRaw json.RawMessage, verdict, notes string, evidenceRaw json.RawMessage) (map[string]any, error) {
+	var kills []json.RawMessage
+	if len(killsRaw) == 0 || json.Unmarshal(killsRaw, &kills) != nil || len(kills) == 0 {
+		return nil, fmt.Errorf("critique refused: at least one kill condition is required (FR-005)")
+	}
+	if verdict != "survives" && verdict != "broken" {
+		return nil, fmt.Errorf("critique refused: verdict must be survives or broken (FR-005)")
+	}
+	if role == "" || !roleHas(ctx, pg, role, db.CapabilityValidate) {
+		return nil, fmt.Errorf("critique refused: role %q lacks %q capability", role, db.CapabilityValidate)
+	}
+	killsJSON, _ := json.Marshal(kills)
+	evidence := strings.TrimSpace(string(evidenceRaw))
+	if evidence == "" || evidence == "null" {
+		evidence = "[]"
+	}
+	reason := "critique verdict " + verdict
+	if strings.TrimSpace(notes) != "" {
+		reason += ": " + notes
+	}
+	ok, refusal, err := pg.WriteReviewAndTransition(ctx, db.ReviewWrite{
+		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict,
+		KillConditions: string(killsJSON), Evidence: evidence,
+		Target: db.LifecycleCritiqued, Reason: reason,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("critique refused: %s", refusal)
+	}
+	return map[string]any{"finding_id": findingID, "stage": "critique", "verdict": verdict,
+		"state": db.LifecycleCritiqued, "actor": actor, "role": role}, nil
+}
+
+type reviewGateArg struct {
+	Name   string `json:"name"`
+	Result string `json:"result"`
+}
+
+// doValidate is the shared validation core used by both the tool and HTTP paths.
+func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
+	gatesRaw json.RawMessage, replayArtifact, verdict, notes string) (map[string]any, error) {
+	if strings.TrimSpace(replayArtifact) == "" {
+		return nil, fmt.Errorf("validation refused: replay_artifact is required (FR-006)")
+	}
+	var gates []reviewGateArg
+	if len(gatesRaw) == 0 || json.Unmarshal(gatesRaw, &gates) != nil {
+		return nil, fmt.Errorf("validation refused: gates must be an array of {name,result} (FR-006)")
+	}
+	names := map[string]bool{}
+	for _, g := range gates {
+		names[strings.ToLower(strings.TrimSpace(g.Name))] = true
+	}
+	for _, required := range []string{"replay", "impact"} {
+		if !names[required] {
+			return nil, fmt.Errorf("validation refused: missing required gate %q (FR-006)", required)
+		}
+	}
+	if role == "" || !roleHas(ctx, pg, role, db.CapabilityValidate) {
+		return nil, fmt.Errorf("validation refused: role %q lacks %q capability", role, db.CapabilityValidate)
+	}
+	gatesJSON, _ := json.Marshal(gates)
+	evidence, _ := json.Marshal([]map[string]string{{"kind": "replay", "ref": replayArtifact}})
+	reason := "validation verdict " + verdict
+	if strings.TrimSpace(notes) != "" {
+		reason += ": " + notes
+	}
+	ok, refusal, err := pg.WriteReviewAndTransition(ctx, db.ReviewWrite{
+		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict,
+		Gates: string(gatesJSON), Evidence: string(evidence),
+		Target: db.LifecycleValidated, Reason: reason, ValidatedBy: actor,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("validation refused: %s", refusal)
+	}
+	return map[string]any{"finding_id": findingID, "stage": "validation", "verdict": verdict,
+		"state": db.LifecycleValidated, "actor": actor, "role": role}, nil
+}
+
+// doAttachEvidence is the shared evidence-attach core. Any role that can see
+// the finding may attach; no capability gate, but the finding must exist.
+func doAttachEvidence(ctx context.Context, pg *db.DB, findingID int64, actor, role, kind, ref string) (map[string]any, error) {
+	if strings.TrimSpace(kind) == "" || strings.TrimSpace(ref) == "" {
+		return nil, fmt.Errorf("attach_evidence refused: kind and ref are required")
+	}
+	exists, err := pg.FindingExists(ctx, findingID)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, fmt.Errorf("attach_evidence refused: finding %d not found", findingID)
+	}
+	v, err := pg.GetFindingView(ctx, findingID)
+	if err != nil {
+		return nil, err
+	}
+	if err := pg.AttachFindingEvidence(ctx, findingID, actor, role, kind, ref, v.LifecycleState); err != nil {
+		return nil, err
+	}
+	return map[string]any{"finding_id": findingID, "event_type": "evidence", "kind": kind,
+		"ref": ref, "actor": actor, "role": role}, nil
+}
+
+// doRecordCoverage is the shared coverage core. Only find OR validate roles may
+// record; a blocked cell requires a reason (plan.md section 7, FR-009).
+func doRecordCoverage(ctx context.Context, pg *db.DB, taskID int64, role, asset, class, state, reason string) (map[string]any, error) {
+	if taskID <= 0 {
+		return nil, fmt.Errorf("record_coverage refused: no task in run context")
+	}
+	if role == "" || (!roleHas(ctx, pg, role, db.CapabilityFind) && !roleHas(ctx, pg, role, db.CapabilityValidate)) {
+		return nil, fmt.Errorf("record_coverage refused: role %q lacks find or validate capability", role)
+	}
+	if strings.TrimSpace(asset) == "" || strings.TrimSpace(class) == "" {
+		return nil, fmt.Errorf("record_coverage refused: asset and class are required")
+	}
+	if !db.ValidCoverageState(state) {
+		return nil, fmt.Errorf("record_coverage refused: unknown state %q", state)
+	}
+	if state == db.CoverageBlocked && strings.TrimSpace(reason) == "" {
+		return nil, fmt.Errorf("record_coverage refused: blocked requires a reason")
+	}
+	if err := pg.UpsertCoverage(taskID, asset, class, state, reason); err != nil {
+		return nil, err
+	}
+	return map[string]any{"task_id": taskID, "asset": asset, "class": class, "state": state,
+		"reason": reason, "role": role}, nil
+}
+
+// ---- tool wrappers ----------------------------------------------------------
+
+func (s *Server) toolCritiqueFinding() actool.CoreTool {
+	return wrTool("critique_finding",
+		"Critique a candidate finding as a second agent. Requires a role with validate capability, at least one kill condition and a verdict of survives or broken. Actor and role come from the run context, never from arguments.",
+		objSchema(map[string]any{
+			"finding_id":      map[string]any{"type": "integer", "description": "id of the finding to critique"},
+			"kill_conditions": map[string]any{"type": "array", "description": "at least one what-would-kill-it condition", "items": map[string]any{"type": "object"}},
+			"verdict":         strParam("survives or broken"),
+			"notes":           strParam("optional critique notes"),
+			"evidence":        map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+		}, "finding_id", "kill_conditions", "verdict"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				FindingID      json.RawMessage `json:"finding_id"`
+				KillConditions json.RawMessage `json:"kill_conditions"`
+				Verdict        string          `json:"verdict"`
+				Notes          string          `json:"notes"`
+				Evidence       json.RawMessage `json:"evidence"`
+			}
+			_ = json.Unmarshal(in, &a)
+			findingID := parseProfileID(a.FindingID)
+			if findingID <= 0 {
+				return actool.Errorf("critique refused: finding_id is required"), nil
+			}
+			_, actor, role := reviewActor(ctx, s.m.PG())
+			out, err := doCritique(ctx, s.m.PG(), findingID, actor, role, a.KillConditions, a.Verdict, a.Notes, a.Evidence)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			return jsonResult(out)
+		})
+}
+func (s *Server) toolValidateFinding() actool.CoreTool {
+	return wrTool("validate_finding",
+		"Validate a critiqued finding as a second agent. Requires a role with validate capability, a replay artifact and two named gates (replay and impact); an optional control_diff gate is recorded when present. Actor and role come from the run context.",
+		objSchema(map[string]any{
+			"finding_id":      map[string]any{"type": "integer", "description": "id of the finding to validate"},
+			"gates":           map[string]any{"type": "array", "description": "gates with name and result; must include replay and impact", "items": map[string]any{"type": "object"}},
+			"replay_artifact": strParam("required: artifact proving the finding reproduces from a clean session"),
+			"verdict":         strParam("validation verdict, e.g. reproduced or remediated"),
+			"notes":           strParam("optional validation notes"),
+		}, "finding_id", "gates", "replay_artifact"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				FindingID      json.RawMessage `json:"finding_id"`
+				Gates          json.RawMessage `json:"gates"`
+				ReplayArtifact string          `json:"replay_artifact"`
+				Verdict        string          `json:"verdict"`
+				Notes          string          `json:"notes"`
+			}
+			_ = json.Unmarshal(in, &a)
+			findingID := parseProfileID(a.FindingID)
+			if findingID <= 0 {
+				return actool.Errorf("validate refused: finding_id is required"), nil
+			}
+			_, actor, role := reviewActor(ctx, s.m.PG())
+			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.ReplayArtifact, a.Verdict, a.Notes)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			return jsonResult(out)
+		})
+}
+func (s *Server) toolAttachEvidence() actool.CoreTool {
+	return wrTool("attach_evidence",
+		"Attach an evidence artifact (kind and ref) to a finding. Any role that can see the finding may attach; the artifact is recorded as an evidence event and counts toward the candidate prerequisite.",
+		objSchema(map[string]any{
+			"finding_id": strParam("id of the finding"),
+			"kind":       strParam("artifact kind, e.g. path, traffic, tool_call, replay"),
+			"ref":        strParam("artifact reference"),
+		}, "finding_id", "kind", "ref"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				FindingID json.RawMessage `json:"finding_id"`
+				Kind      string          `json:"kind"`
+				Ref       string          `json:"ref"`
+			}
+			_ = json.Unmarshal(in, &a)
+			findingID := parseProfileID(a.FindingID)
+			if findingID <= 0 {
+				return actool.Errorf("attach_evidence refused: finding_id is required"), nil
+			}
+			_, actor, role := reviewActor(ctx, s.m.PG())
+			out, err := doAttachEvidence(ctx, s.m.PG(), findingID, actor, role, a.Kind, a.Ref)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			return jsonResult(out)
+		})
+}
+func (s *Server) toolRecordCoverage() actool.CoreTool {
+	return wrTool("record_coverage",
+		"Record one coverage cell for this task as (asset, class, state, reason). State is tested, not_applicable, blocked or untested; blocked requires a reason. Only roles with find or validate capability may record coverage. The task comes from the run context.",
+		objSchema(map[string]any{
+			"asset":  strParam("in-scope asset name"),
+			"class":  strParam("planned vulnerability class"),
+			"state":  strParam("tested, not_applicable, blocked or untested"),
+			"reason": strParam("required when state is blocked"),
+		}, "asset", "class", "state"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				Asset  string `json:"asset"`
+				Class  string `json:"class"`
+				State  string `json:"state"`
+				Reason string `json:"reason"`
+			}
+			_ = json.Unmarshal(in, &a)
+			taskID, _, role := reviewActor(ctx, s.m.PG())
+			out, err := doRecordCoverage(ctx, s.m.PG(), taskID, role, a.Asset, a.Class, a.State, a.Reason)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			return jsonResult(out)
+		})
+}
