@@ -143,3 +143,29 @@ to the same layout.
 - The engine serves the UI; the shell does not host its own copy.
 - The recording proxy is the same component the interceptor phase (003) will drive; this phase only
   consumes it.
+
+## Known defect - browser shows ERR_FAILED on every page (2026-11-19)
+
+**Observed**: the desktop browser pane returns `ERR_FAILED (-2)` for `https://google.com`, before any proxy response is stored.
+
+**Diagnosis**: Chromium error `-2` is `net::ERR_FAILED`, and the app itself returns `-2` from the certificate verify proc in `desktop/src/main/index.ts:513`. The path is: `WebContentsView` session proxy set to `127.0.0.1:8791`, every certificate checked against the mitmproxy CA. The CA on disk is valid (`CN=mitmproxy`, 2026-11-14 to 2029-11-15), self-verifies with `X509Certificate.verify()`, and a synthetic leaf chains to it under openssl. The chain is not the problem; the check is. Two concrete faults:
+
+1. `mitmCaKey` caches a `null` result permanently. If the first call happens before the engine writes the CA file, every later call reads `null` and rejects.
+
+2. The leaf is reconstructed from `request.certificate.data` and parsed as a single `X509Certificate`. When the buffer is not exactly one DER leaf, parsing fails and the proc rejects a legitimate chain.
+
+**Required fix**:
+
+- **FR-012**: The verify proc MUST compare `request.certificate.issuerCert.fingerprint256` with the fingerprint of the CA at a path resolved once per session, and MUST accept when `verificationResult === "OK"` and the fingerprint matches. It MUST NOT parse a PEM bundle built from `data`.
+
+- **FR-013**: A failed CA read MUST NOT be cached. The proc MUST retry on the next call and MUST log one line with the resolved path and the error.
+
+- **FR-014**: Every rejection MUST log a reason code (`no-ca`, `issuer-mismatch`, `verify-failed`, `parse-error`) so a failure is diagnosable from the engine log alone.
+
+- **FR-015**: The browser pane MUST show the reason code, not a bare `ERR_FAILED`.
+
+- **FR-016**: The web-mode browser (iframe over `/api/browser/proxy-view`) MUST be labelled `Preview` in the UI and MUST NOT be presented as the same capability. It cannot carry POST bodies, WebSockets or origin semantics, so a test that needs them is a desktop-only test.
+
+**Success criterion**:
+
+- **SC-006**: With the engine running and capture on, `https://example.com` loads in the desktop pane, appears in proxy history, and the log shows no rejection reason. A deliberate mismatch (wrong CA) is rejected with `issuer-mismatch`.
