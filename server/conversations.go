@@ -79,7 +79,10 @@ func (s *Server) pgCreateConversation(w http.ResponseWriter, r *http.Request) {
 		AgentKey     string `json:"agent_key"`
 		Title        string `json:"title"`
 		LLMProfileID *int64 `json:"llm_profile_id"`
-		TargetGate   bool   `json:"target_gate"` // approval gate for asset targets, opt-in
+		// Approval gate for asset targets. Omitted/null = on (fail-closed, as
+		// docs/SECURITY-MODEL documents): every new conversation starts gated
+		// and an explicit false opts out.
+		TargetGate *bool `json:"target_gate"`
 	}
 	if !decodeConversationRequest(w, r, &req) {
 		return
@@ -116,7 +119,11 @@ func (s *Server) pgCreateConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, fmt.Sprintf("Title must be at most %d characters", maxConversationTitleRunes))
 		return
 	}
-	c, err := pg.CreateConversationGated(req.AgentKey, title, req.LLMProfileID, req.TargetGate)
+	gate := true
+	if req.TargetGate != nil {
+		gate = *req.TargetGate
+	}
+	c, err := pg.CreateConversationGated(req.AgentKey, title, req.LLMProfileID, gate)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return

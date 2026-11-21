@@ -17,6 +17,7 @@ is subjected to the **Scope Gate** (`traffic/scope_gate.go` & `intercept/target_
 1. **Explicit Scope Allowlist:** Outbound connections are only permitted to domains/IPs explicitly pinned in the active Task Scope or Project Configuration.
 2. **Fail-Closed on Unbound Egress:** Any connection to an unapproved host is terminated with `403 Forbidden` and logged as an out-of-scope violation.
 3. **Task-Attributed Scoping:** When multiple tasks run simultaneously, each network request carries task attribution (`X-VirusAI-Task`), preventing cross-task scope pollution.
+4. **Human Target Approvals (default on):** The proxy scope gate and the agent **target approval gate** are two distinct controls. The approval gate (`intercept/target_gate.go`) holds every agent tool call that names a target no pin covers until a human approves it; the approval pins the resolved addresses for the task until revoked. New tasks and conversations start with the gate **on** — an explicit opt-out is logged as an audited waiver. A task that declares its own scope rows keeps them authoritative: an approval click cannot widen a declared scope.
 
 ---
 

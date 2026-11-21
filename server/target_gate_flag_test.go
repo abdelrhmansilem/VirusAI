@@ -150,7 +150,8 @@ func TestTargetGateLiveSwitch(t *testing.T) {
 
 const gateTestGoal = "Probe the lab target at http://127.0.0.1:9/v1 for unauthenticated data exposure; record one record as evidence and stop."
 
-// The flag is set on the existing create path. Omitted means off, and a task
+// The flag is set on the existing create path. Omitted means on (fail-closed,
+// as docs/SECURITY-MODEL documents), an explicit false opts out, and a task
 // loaded from the database keeps what was stored.
 func TestCreateTaskAcceptsTargetGate(t *testing.T) {
 	g := newGateServer(t)
@@ -160,7 +161,7 @@ func TestCreateTaskAcceptsTargetGate(t *testing.T) {
 	}{
 		{`,"target_gate":true`, true},
 		{`,"target_gate":false`, false},
-		{``, false},
+		{``, true},
 	} {
 		code, body := g.do(t, "POST", "/api/tasks", `{"description":"gate create","goal":"`+gateTestGoal+`"`+tc.field+`}`)
 		id, _ := body["id"].(string)
@@ -474,9 +475,13 @@ func TestConversationTargetGateOverHTTP(t *testing.T) {
 		return int64(id)
 	}
 
-	plain := create(`{"agent_key":"auto","title":"gate off"}`)
-	if scope := turnScope(plain); scope.Enabled() {
-		t.Fatal("a conversation created without the flag runs with the gate on")
+	plain := create(`{"agent_key":"auto","title":"gate default"}`)
+	if scope := turnScope(plain); !scope.Enabled() {
+		t.Fatal("a conversation created without the flag runs with the gate off; omitted now means on (fail-closed)")
+	}
+	ungated := create(`{"agent_key":"auto","title":"gate off","target_gate":false}`)
+	if scope := turnScope(ungated); scope.Enabled() {
+		t.Fatal("a conversation created with target_gate=false runs with the gate on")
 	}
 	gated := create(`{"agent_key":"auto","title":"gate on","target_gate":true}`)
 	scope := turnScope(gated)
