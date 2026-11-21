@@ -124,6 +124,7 @@ export interface PinnedCa {
 let caPath = "";
 let pinned: PinnedCa | undefined;
 let caFailed = false;
+let acceptLogCount = 0;
 
 /**
  * FR-013: a failed CA read is never cached - the next verify call retries.
@@ -240,19 +241,28 @@ export function installCertPinningAt(
   caPath = caFilePath;
   pinned = undefined;
   caFailed = false;
+  acceptLogCount = 0;
   rejects.clear();
 
   ses.setCertificateVerifyProc((request, callback) => {
     const ca = readPinnedCa(log);
     const decision = decideCertPin(ca, request.certificate?.data, request.certificate?.issuerCert?.data, request.verificationResult);
     if (decision.accept) {
+      // Throttled evidence for accepts too: if a page still fails after the
+      // proc accepted, the failure is post-TLS (proxy/network), not the pin.
+      acceptLogCount++;
+      if (acceptLogCount <= 20 || acceptLogCount % 50 === 0) {
+        log(`[certpin] accept host=${request.hostname} verdict=${request.verificationResult} (#${acceptLogCount})`);
+      }
       callback(0);
       return;
     }
     const reason = finalRejectReason(decision.reason);
     recordReject(request.hostname, reason);
     // Evidence line: what each side actually was, so an unexpected rejection
-    // is diagnosable from engine.log alone (FR-014).
+    // is diagnosable from engine.log alone (FR-014). subject/issuer CNs and
+    // Chromium's own verdict separate a real-chain passthrough failure from a
+    // MITM-chain mismatch at a glance.
     const fpOf = (data: string | undefined): string => {
       try {
         return new crypto.X509Certificate(String(data)).fingerprint256;
@@ -260,9 +270,19 @@ export function installCertPinningAt(
         return "unparseable";
       }
     };
+    const cnOf = (data: string | undefined): string => {
+      try {
+        return new crypto.X509Certificate(String(data)).subject.split("\n")[0] ?? "?";
+      } catch {
+        return "unparseable";
+      }
+    };
     log(
-      `[certpin] reject host=${request.hostname} reason=${reason} leafFp=${fpOf(request.certificate?.data)}` +
-        ` issuerFp=${fpOf(request.certificate?.issuerCert?.data)} pinnedFp=${ca?.fingerprint256 ?? "none"}`,
+      `[certpin] reject host=${request.hostname} reason=${reason} verdict=${request.verificationResult}` +
+        ` knownRoot=${request.isIssuedByKnownRoot}` +
+        ` leafFp=${fpOf(request.certificate?.data)} leafCN=${cnOf(request.certificate?.data)}` +
+        ` issuerCN=${cnOf(request.certificate?.issuerCert?.data)} issuerFp=${fpOf(request.certificate?.issuerCert?.data)}` +
+        ` pinnedFp=${ca?.fingerprint256 ?? "none"}`,
     );
     callback(-2);
   });
