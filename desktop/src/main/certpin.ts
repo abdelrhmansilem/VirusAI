@@ -66,6 +66,27 @@ export function lastCertReject(hostname: string): CertReject | undefined {
   return hit;
 }
 
+/**
+ * Look up a fresh rejection for the host of `rawUrl`. The verify proc records
+ * under the TLS connection's hostname (the redirect target, e.g.
+ * "www.google.com"), while did-fail-load carries the URL the renderer asked
+ * for ("https://google.com/") — so both www-variants are tried before giving
+ * up; otherwise the operator sees a bare ERR_FAILED with no reason code.
+ */
+export function certRejectForUrl(rawUrl: string): CertReject | undefined {
+  let host: string;
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (!host) return undefined;
+  if (host.startsWith("www.")) {
+    return lastCertReject(host) ?? lastCertReject(host.slice(4));
+  }
+  return lastCertReject(host) ?? lastCertReject(`www.${host}`);
+}
+
 function recordReject(hostname: string, reason: CertRejectReason): void {
   const key = hostname.toLowerCase();
   if (!key) return;

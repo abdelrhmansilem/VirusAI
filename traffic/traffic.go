@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -33,9 +34,44 @@ import (
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/abdelrhmansilem/virusai/db"
+	mcert "github.com/lqqyt2423/go-mitmproxy/cert"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 	_ "modernc.org/sqlite"
 )
+
+// chainedCA wraps go-mitmproxy's self-sign CA so every minted leaf is served
+// together with its issuing certificate. The library serves the leaf alone
+// (cert.SelfSignCA.DummyCert builds a one-element chain), which leaves clients
+// that pin the CA by chain inspection — the desktop shell's certpin
+// (specs/002 FR-012..FR-014) — with no issuer to match against: the pinned
+// bytes never appear in the presented chain and Chromium's public-trust check
+// also fails, so every MITM'd page dies with net::ERR_FAILED (-2). Appending
+// RootCert.Raw mirrors mitmproxy's own leaf+chain serving and makes the
+// handshake self-contained for any pinning client.
+type chainedCA struct {
+	mcert.CA
+}
+
+func (c chainedCA) GetCert(commonName string) (*tls.Certificate, error) {
+	cert, err := c.CA.GetCert(commonName)
+	if err != nil || cert == nil || len(cert.Certificate) == 0 {
+		return cert, err
+	}
+	root := c.CA.GetRootCA()
+	if root == nil || bytes.Equal(cert.Certificate[len(cert.Certificate)-1], root.Raw) {
+		return cert, nil
+	}
+	// The inner CA caches the leaf pointer and hands the same object to
+	// concurrent handshakes, so it must never be mutated in place — appending
+	// to the shared slice would duplicate the root on every cache hit. Shallow
+	// copy the certificate and build a fresh chain per call instead.
+	chain := make([][]byte, 0, len(cert.Certificate)+1)
+	chain = append(chain, cert.Certificate...)
+	chain = append(chain, root.Raw)
+	out := *cert
+	out.Certificate = chain
+	return &out, nil
+}
 
 const indexSchema = `
 CREATE TABLE IF NOT EXISTS exchanges (
@@ -231,10 +267,20 @@ func Open(dir, addr string) (*Traffic, error) {
 		return nil, err
 	}
 
+	caRoot := filepath.Join(dir, "_ca")
 	p, err := mproxy.NewProxy(&mproxy.Options{
 		Addr:        addr,
 		SslInsecure: true,
-		CaRootPath:  filepath.Join(dir, "_ca"),
+		CaRootPath:  caRoot,
+		// Same CA the library would load on its own (persisted under _ca), but
+		// wrapped so served chains carry the issuer — see chainedCA.
+		NewCaFunc: func() (mcert.CA, error) {
+			ca, err := mcert.NewSelfSignCA(caRoot)
+			if err != nil {
+				return nil, err
+			}
+			return chainedCA{ca}, nil
+		},
 	})
 	if err != nil {
 		db.Close()

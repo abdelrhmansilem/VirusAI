@@ -1,7 +1,7 @@
 import { BrowserWindow, WebContentsView, session } from "electron";
 import fs from "node:fs";
 import path from "node:path";
-import { BROWSER_PARTITION, lastCertReject } from "./certpin";
+import { BROWSER_PARTITION, certRejectForUrl } from "./certpin";
 
 export interface Bounds {
   x: number;
@@ -92,12 +92,8 @@ export class BrowserTabs {
       // (offline, DNS) keep the plain Chromium description.
       let detail = desc;
       if (code === -2 && url) {
-        try {
-          const reason = lastCertReject(new URL(url).hostname);
-          if (reason) detail = `${desc} (cert-reject: ${reason.reason})`;
-        } catch {
-          // unparseable url: nothing to enrich
-        }
+        const reason = certRejectForUrl(url);
+        if (reason) detail = `${desc} (cert-reject: ${reason.reason})`;
       }
       send({ type: "error", code, desc: detail, url });
     });
