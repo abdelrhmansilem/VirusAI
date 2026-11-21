@@ -117,6 +117,7 @@ function pemBlocksToDer(pem: string): Buffer[] {
 
 export interface PinnedCa {
   der: Buffer;
+  pem: string;
   fingerprint256: string;
 }
 
@@ -136,7 +137,7 @@ function readPinnedCa(log: CertPinLogger): PinnedCa | undefined {
     const blocks = pemBlocksToDer(pem.toString("utf8"));
     if (blocks.length === 0) throw new Error("no PEM certificate block in file");
     const cert = new crypto.X509Certificate(blocks[0]);
-    pinned = { der: blocks[0], fingerprint256: cert.fingerprint256 };
+    pinned = { der: blocks[0], pem: pem.toString("utf8"), fingerprint256: cert.fingerprint256 };
     if (caFailed) log(`[certpin] ca recovered at ${caPath}`);
     caFailed = false;
     log(`[certpin] pinned proxy ca path=${caPath} fp256=${pinned.fingerprint256}`);
@@ -158,23 +159,45 @@ export interface CertPinDecision {
 
 /**
  * The decision logic of the verify proc, extracted with no I/O so it can be
- * unit-tested directly. `issuerData` is Electron's PEM-encoded issuerCert.data.
+ * unit-tested directly. `leafData` is Electron's PEM-encoded certificate.data
+ * (the leaf the proxy minted); `issuerData` is PEM-encoded issuerCert.data.
+ *
+ * Accept paths, in order:
+ *   1. the presented issuer certificate IS the pinned proxy CA (byte-equal DER);
+ *   2. the leaf is cryptographically SIGNED by the pinned CA. This path does
+ *      not depend on chain plumbing at all: Electron 45 documents issuerCert
+ *      as "issuer certificate (if not self-signed)" and may not surface the
+ *      served chain to the verify proc, so path 1 alone rejected leaves our
+ *      CA genuinely minted (the issuer-mismatch the 0.1.0-beta.1 browser hit
+ *      even with a byte-identical pinned file and a well-formed served chain).
  */
 export function decideCertPin(
   ca: PinnedCa | undefined,
+  leafData: string | undefined,
   issuerData: string | undefined,
   verificationResult: string,
 ): CertPinDecision {
   let reason: CertRejectReason | null = null;
-  if (ca && issuerData) {
-    const issuerDer = pemBlocksToDer(String(issuerData));
-    if (issuerDer.length === 0) {
-      reason = "parse-error";
-    } else if (!issuerDer.some((der) => der.equals(ca.der))) {
-      reason = "issuer-mismatch";
-    } else {
-      return { accept: true, reason: null }; // issued by our own recording-proxy CA
+  if (ca && (leafData || issuerData)) {
+    if (issuerData) {
+      const issuerDer = pemBlocksToDer(String(issuerData));
+      if (issuerDer.some((der) => der.equals(ca.der))) {
+        return { accept: true, reason: null }; // issued by our own recording-proxy CA
+      }
     }
+    if (leafData) {
+      try {
+        const leaf = new crypto.X509Certificate(String(leafData));
+        const caCert = new crypto.X509Certificate(ca.pem);
+        if (leaf.verify(caCert.publicKey)) {
+          return { accept: true, reason: null }; // signed by the pinned CA, whatever Electron reported as issuer
+        }
+      } catch {
+        // unparseable leaf or CA: fall through to the reject reasons below
+      }
+    }
+    const issuerParsed = issuerData ? pemBlocksToDer(String(issuerData)).length > 0 : false;
+    reason = issuerParsed || leafData ? "issuer-mismatch" : "parse-error";
   } else {
     reason = ca ? "parse-error" : "no-ca";
   }
@@ -220,18 +243,27 @@ export function installCertPinningAt(
   rejects.clear();
 
   ses.setCertificateVerifyProc((request, callback) => {
-    const decision = decideCertPin(
-      readPinnedCa(log),
-      request.certificate?.issuerCert?.data,
-      request.verificationResult,
-    );
+    const ca = readPinnedCa(log);
+    const decision = decideCertPin(ca, request.certificate?.data, request.certificate?.issuerCert?.data, request.verificationResult);
     if (decision.accept) {
       callback(0);
       return;
     }
     const reason = finalRejectReason(decision.reason);
     recordReject(request.hostname, reason);
-    log(`[certpin] reject host=${request.hostname} reason=${reason}`);
+    // Evidence line: what each side actually was, so an unexpected rejection
+    // is diagnosable from engine.log alone (FR-014).
+    const fpOf = (data: string | undefined): string => {
+      try {
+        return new crypto.X509Certificate(String(data)).fingerprint256;
+      } catch {
+        return "unparseable";
+      }
+    };
+    log(
+      `[certpin] reject host=${request.hostname} reason=${reason} leafFp=${fpOf(request.certificate?.data)}` +
+        ` issuerFp=${fpOf(request.certificate?.issuerCert?.data)} pinnedFp=${ca?.fingerprint256 ?? "none"}`,
+    );
     callback(-2);
   });
 

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -51,14 +52,14 @@ function withCa(pem: string | null): { caPath: string; cleanup: () => void } {
 
 interface FakeRequest {
   hostname: string;
-  certificate?: { issuerCert?: { data?: string } };
+  certificate?: { data?: string; issuerCert?: { data?: string } };
   verificationResult: string;
 }
 
-function req(opts: { host?: string; issuer?: string; verdict?: string }): FakeRequest {
+function req(opts: { host?: string; leaf?: string; issuer?: string; verdict?: string }): FakeRequest {
   return {
     hostname: opts.host ?? "example.com",
-    certificate: { issuerCert: { data: opts.issuer } },
+    certificate: { data: opts.leaf, issuerCert: { data: opts.issuer } },
     verificationResult: opts.verdict ?? "net::ERR_CERT_AUTHORITY_INVALID",
   };
 }
@@ -91,8 +92,10 @@ test("FR-014: injected logger receives the reject line with the reason code", (t
 
   assert.equal(invoke(req({ host: "bad.example", issuer: OTHER_CA_PEM })), -2);
   assert.ok(
-    logs.includes("[certpin] reject host=bad.example reason=issuer-mismatch"),
-    `expected reject line in injected logger; got ${JSON.stringify(logs)}`,
+    logs.some(
+      (line) => line.startsWith("[certpin] reject host=bad.example reason=issuer-mismatch") && line.includes("leafFp="),
+    ),
+    `expected the evidence reject line in injected logger; got ${JSON.stringify(logs)}`,
   );
   // Every certpin diagnostic, not only rejects, uses the injected sink, so
   // production wiring (Backend.writeLog -> engine.log) captures all of them.
@@ -124,7 +127,7 @@ test("rejects with the documented reason codes", (t) => {
   const parseInvoke = harness(good.caPath, parseLogs);
   assert.equal(parseInvoke(req({ host: "parse.example", issuer: "not a pem" })), -2);
   assert.ok(
-    parseLogs.includes("[certpin] reject host=parse.example reason=parse-error"),
+    parseLogs.some((line) => line.startsWith("[certpin] reject host=parse.example reason=parse-error")),
     `parse-error line missing: ${JSON.stringify(parseLogs)}`,
   );
 
@@ -132,7 +135,7 @@ test("rejects with the documented reason codes", (t) => {
   const noCaInvoke = harness(missing.caPath, noCaLogs);
   assert.equal(noCaInvoke(req({ host: "noca.example", issuer: OTHER_CA_PEM })), -2);
   assert.ok(
-    noCaLogs.includes("[certpin] reject host=noca.example reason=no-ca"),
+    noCaLogs.some((line) => line.startsWith("[certpin] reject host=noca.example reason=no-ca")),
     `no-ca line missing: ${JSON.stringify(noCaLogs)}`,
   );
   // FR-013: the second call retries (no cached failure) and still rejects.
@@ -140,31 +143,87 @@ test("rejects with the documented reason codes", (t) => {
 });
 test("decideCertPin: OR semantics and every reason code", () => {
   const der = Buffer.from("pinned-ca-der", "utf8");
-  const ca: PinnedCa = { der, fingerprint256: "AA:BB" };
   const pinnedPem = `-----BEGIN CERTIFICATE-----\n${der.toString("base64")}\n-----END CERTIFICATE-----`;
+  const ca: PinnedCa = { der, pem: pinnedPem, fingerprint256: "AA:BB" };
 
   // Pinned issuer with a failing Chromium verdict is still accepted.
-  assert.deepEqual(decideCertPin(ca, pinnedPem, "net::ERR_CERT_AUTHORITY_INVALID"), {
+  assert.deepEqual(decideCertPin(ca, undefined, pinnedPem, "net::ERR_CERT_AUTHORITY_INVALID"), {
     accept: true,
     reason: null,
   });
-  assert.deepEqual(decideCertPin(ca, OTHER_CA_PEM, "net::ERR_CERT_AUTHORITY_INVALID"), {
+  assert.deepEqual(decideCertPin(ca, undefined, OTHER_CA_PEM, "net::ERR_CERT_AUTHORITY_INVALID"), {
     accept: false,
     reason: "issuer-mismatch",
   });
-  assert.deepEqual(decideCertPin(ca, "garbage", "net::ERR_CERT_AUTHORITY_INVALID"), {
+  assert.deepEqual(decideCertPin(ca, undefined, "garbage", "net::ERR_CERT_AUTHORITY_INVALID"), {
     accept: false,
     reason: "parse-error",
   });
-  assert.deepEqual(decideCertPin(undefined, pinnedPem, "net::ERR_CERT_AUTHORITY_INVALID"), {
+  assert.deepEqual(decideCertPin(ca, "garbage", undefined, "net::ERR_CERT_AUTHORITY_INVALID"), {
+    accept: false,
+    reason: "issuer-mismatch",
+  });
+  assert.deepEqual(decideCertPin(undefined, pinnedPem, undefined, "net::ERR_CERT_AUTHORITY_INVALID"), {
     accept: false,
     reason: "no-ca",
   });
   // Passthrough: Chromium-OK is accepted even when the pin did not match.
-  assert.deepEqual(decideCertPin(ca, OTHER_CA_PEM, "OK"), { accept: true, reason: null });
-  assert.deepEqual(decideCertPin(undefined, pinnedPem, "OK"), { accept: true, reason: null });
+  assert.deepEqual(decideCertPin(ca, undefined, OTHER_CA_PEM, "OK"), { accept: true, reason: null });
+  assert.deepEqual(decideCertPin(undefined, pinnedPem, undefined, "OK"), { accept: true, reason: null });
   // Defensive fallback kept for the no-specific-reason case.
   assert.equal(finalRejectReason(null), "verify-failed");
+});
+
+// The 0.1.0-beta.1 browser failure: Electron 45 may not surface the served
+// chain through issuerCert, so the byte-equality path missed leaves the pinned
+// CA genuinely signed. Signature verification accepts them regardless.
+test("accepts a leaf signed by the pinned CA even when issuerCert is useless", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "virusai-certpin-sig-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const key = path.join(dir, "ca.key");
+  const caPem = path.join(dir, "ca.pem");
+  const leafPem = path.join(dir, "leaf.pem");
+  try {
+    execFileSync("openssl", ["genrsa", "-out", key, "2048"], { stdio: "ignore" });
+    execFileSync(
+      "openssl",
+      ["req", "-x509", "-new", "-key", key, "-days", "30", "-subj", "/CN=VerifyCA", "-out", caPem],
+      { stdio: "ignore" },
+    );
+    execFileSync(
+      "openssl",
+      [
+        "req", "-new", "-subj", "/CN=verify.example",
+        "-key", key, "-out", path.join(dir, "leaf.csr"),
+      ],
+      { stdio: "ignore" },
+    );
+    // The leaf is signed by the CA but re-signed serial/der differ from the CA.
+    execFileSync(
+      "openssl",
+      ["x509", "-req", "-in", path.join(dir, "leaf.csr"), "-CA", caPem, "-CAkey", key,
+        "-CAcreateserial", "-days", "30", "-out", leafPem],
+      { stdio: "ignore" },
+    );
+  } catch {
+    t.skip("openssl CLI unavailable on this host");
+    return;
+  }
+
+  const { caPath, cleanup } = withCa(fs.readFileSync(caPem, "utf8"));
+  t.after(cleanup);
+  const logs: string[] = [];
+  const invoke = harness(caPath, logs);
+
+  const leaf = fs.readFileSync(leafPem, "utf8");
+  // Electron's quirk, simulated: issuerCert reports garbage, Chromium verdict
+  // is not OK — the signature path must still accept the genuinely-pinned leaf.
+  assert.equal(
+    invoke(req({ host: "sig.example", leaf, issuer: OTHER_CA_PEM })),
+    0,
+    "a leaf signed by the pinned CA must be accepted without a usable issuerCert",
+  );
+  assert.ok(!logs.some((line) => line.startsWith("[certpin] reject host=sig.example")), `unexpected reject: ${JSON.stringify(logs)}`);
 });
 
 test("rejection registry: TTL expiry and LRU cap", (t) => {
