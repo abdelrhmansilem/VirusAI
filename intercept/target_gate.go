@@ -60,10 +60,22 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 }
 
 func (s dbTargetStore) ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error) {
+	// The pin an approval writes is the target gate's own authorization and is
+	// honored whatever the task scope holds. Only a task that declares its own
+	// direct scope rows keeps them authoritative here: a human click must not
+	// widen a declared scope. A task with no declared scope rows relies on the
+	// approval itself — ScopeAllowsHost admits nothing on zero rows (it is the
+	// proxy scope gate's fail-closed check), so calling it unconditionally
+	// would make every approval of a scope-less task a request that can never
+	// be satisfied: the call would re-open a fresh request after each decision
+	// until the wait bound (the 2026-11-19 guard gate hang).
 	if scope.TaskID > 0 && s.d != nil && s.d.Assets() != nil {
-		allowed, err := s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
-		if err == nil && !allowed {
-			return nil, nil
+		direct, err := s.d.Assets().ListTaskScope(scope.TaskID)
+		if err == nil && len(direct) > 0 {
+			allowed, err := s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
+			if err == nil && !allowed {
+				return nil, nil
+			}
 		}
 	}
 	return s.d.ActiveTargetPins(scope, host, port)

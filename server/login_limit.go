@@ -45,8 +45,13 @@ func newLoginLimiter(now func() time.Time) *loginLimiter {
 }
 
 // allow records one attempt from ip. It returns 0 when the attempt may go on,
-// otherwise how long ip must wait.
+// otherwise how long ip must wait. A nil limiter (a Server built without the
+// constructor — some tests) limits nothing rather than panicking; production
+// always constructs one.
 func (l *loginLimiter) allow(ip string) time.Duration {
+	if l == nil {
+		return 0
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -83,8 +88,12 @@ func (l *loginLimiter) allow(ip string) time.Duration {
 }
 
 // reset forgets ip, after a successful login. A blocked IP never reaches the
-// password check, so this only runs outside a block.
+// password check, so this only runs outside a block. A nil limiter resets
+// nothing rather than panicking.
 func (l *loginLimiter) reset(ip string) {
+	if l == nil {
+		return
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.entries, ip)

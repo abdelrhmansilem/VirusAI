@@ -31,6 +31,17 @@ import (
 //   - All redirect hops are validated.
 //   - TLS validation enforced; proxy CA loaded into RootCAs when proxied=1; InsecureSkipVerify removed.
 func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
+	// Security (FR-SH-003): every response of this handler is sandboxed. The CSP
+	// sandbox directive gives the document an opaque origin even when it is
+	// opened as a top-level page (window.open or a pasted proxy-view URL), so
+	// target JS can never read engine-origin credentials or reach /api/* and
+	// the PTY WebSocket same-origin. The iframe's own sandbox attribute does
+	// not cover the top-level case; the resource itself must. no-referrer and
+	// nosniff apply to the landing and error pages too, not only proxied HTML.
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+
 	serverScheme := "http"
 	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
 		serverScheme = "https"
@@ -84,18 +95,18 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
   <h2>VirusAI Security Browser</h2>
   <p>Enter a target URL or select a shortcut to begin inspection.</p>
 `)
-		fmt.Fprintf(w, `  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\\/\\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'*');}catch(e){} window.location.href='%s/api/browser/proxy-view?url='+encodeURIComponent(v); }">
+		fmt.Fprintf(w, `  <form class="form" onsubmit="event.preventDefault(); var v=document.getElementById('target').value.trim(); if(v){ if(!/^https?:\\/\\//i.test(v)) v='https://'+v; try{window.parent.postMessage({type:'virusai-browser-navigate',url:v},'%s');}catch(e){} window.location.href='%s/api/browser/proxy-view?url='+encodeURIComponent(v); }">
     <input id="target" type="text" placeholder="https://example.com or domain.com" autofocus autocomplete="off" />
     <button type="submit">Browse</button>
   </form>
   <div class="shortcuts">
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'*');}catch(e){}">HTTPBin (Testing)</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fowasp.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://owasp.org'},'*');}catch(e){}">OWASP</a>
-    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fportswigger.net" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://portswigger.net'},'*');}catch(e){}">PortSwigger</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fhttpbin.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://httpbin.org'},'%s');}catch(e){}">HTTPBin (Testing)</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fowasp.org" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://owasp.org'},'%s');}catch(e){}">OWASP</a>
+    <a class="chip" href="%s/api/browser/proxy-view?url=https%%3A%%2F%%2Fportswigger.net" onclick="try{window.parent.postMessage({type:'virusai-browser-navigate',url:'https://portswigger.net'},'%s');}catch(e){}">PortSwigger</a>
   </div>
 </div>
 </body>
-</html>`, proxyRoot, proxyRoot, proxyRoot, proxyRoot)
+</html>`, proxyRoot, proxyRoot, proxyRoot, proxyRoot, proxyRoot, proxyRoot, proxyRoot, proxyRoot)
 		return
 	}
 
@@ -143,9 +154,19 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// TLS Configuration: InsecureSkipVerify removed (FR-SH-007).
-	// When using recording proxy, trust proxy CA cert.
+	// When using recording proxy, trust proxy CA cert. The recording proxy's
+	// actual address comes from the manager (the engine's -proxy flag, which
+	// the desktop rewrites when its configured port collides) — never the
+	// default port literal, which breaks proxied browsing whenever 8791 is
+	// taken by another process (P1-1).
 	if isProxied {
-		proxyURL, err := url.Parse("http://127.0.0.1:8791")
+		proxyAddr := "127.0.0.1:8791"
+		if s.m != nil {
+			if addr := s.m.ProxyAddr(); addr != "" {
+				proxyAddr = addr
+			}
+		}
+		proxyURL, err := url.Parse("http://" + proxyAddr)
 		if err == nil {
 			transport.Proxy = http.ProxyURL(proxyURL)
 		}
@@ -233,9 +254,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 
 	// Strip framing blocker to allow preview within VirusAI
 	w.Header().Del("X-Frame-Options")
-	// Security hardening (FR-SH-003): no-referrer and nosniff on all proxied responses
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// no-referrer and nosniff are set at the top of the handler for every response
 
 	contentType := resp.Header.Get("Content-Type")
 	isHTML := strings.Contains(strings.ToLower(contentType), "text/html")
@@ -248,7 +267,66 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		}
 
 		targetOrigin := parsed.Scheme + "://" + parsed.Host
-		interceptor := fmt.Sprintf(`
+		interceptor := buildProxyInterceptor(targetOrigin, proxyRoot)
+
+		bodyStr := string(bodyBytes)
+
+		// Strip crossorigin attributes from link/preload tags so fonts/styles
+		// don't trigger cross-origin preflight errors against the proxy. The
+		// removals are attribute-shaped on purpose: a blanket replace of the
+		// bare word corrupted every script/JSON string containing it (P2-1),
+		// so "use-credentials" is removed per form instead of a catch-all.
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"\"", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"anonymous\"", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin='anonymous'", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"use-credentials\"", "")
+		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin='use-credentials'", "")
+
+		// Inject interceptor after <head> or at start of HTML
+		headIdx := strings.Index(strings.ToLower(bodyStr), "<head>")
+		if headIdx != -1 {
+			bodyStr = bodyStr[:headIdx+6] + "\n" + interceptor + "\n" + bodyStr[headIdx+6:]
+		} else {
+			headWithAttrs := strings.Index(strings.ToLower(bodyStr), "<head ")
+			if headWithAttrs != -1 {
+				endHead := strings.Index(bodyStr[headWithAttrs:], ">")
+				if endHead != -1 {
+					pos := headWithAttrs + endHead + 1
+					bodyStr = bodyStr[:pos] + "\n" + interceptor + "\n" + bodyStr[pos:]
+				} else {
+					bodyStr = interceptor + "\n" + bodyStr
+				}
+			} else {
+				bodyStr = interceptor + "\n" + bodyStr
+			}
+		}
+
+		outBytes := []byte(bodyStr)
+		w.Header().Set("Content-Length", strconv.Itoa(len(outBytes)))
+		w.WriteHeader(resp.StatusCode)
+		w.Write(outBytes)
+	} else {
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+	}
+}
+
+func safeHTML(s string) string {
+	s = strings.ReplaceAll(s, "&", "&amp;")
+	s = strings.ReplaceAll(s, "<", "&lt;")
+	s = strings.ReplaceAll(s, ">", "&gt;")
+	s = strings.ReplaceAll(s, "\"", "&quot;")
+	return s
+}
+
+// buildProxyInterceptor returns the client-side script injected into every
+// proxied HTML page. targetOrigin is the target site's origin (for rewriting
+// relative URLs) and proxyRoot is the engine's own origin — the postMessage
+// target (P0-2): messages go to the app on the engine origin only, never to a
+// wildcard listener. Extracted as a function so tests can scan the script for
+// wildcard targets and leaked secrets (017 T07 scan style).
+func buildProxyInterceptor(targetOrigin, proxyRoot string) string {
+	return fmt.Sprintf(`
 <base href="%s/">
 <script>
 (function() {
@@ -297,7 +375,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
     history.pushState = function(state, title, url) {
       if (typeof url === 'string') {
         var full = url.startsWith('/') ? targetOrigin + url : url;
-        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(e) {}
+        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, proxyRoot); } catch(e) {}
         return origPush.call(this, state, title, toProxy(url));
       }
       return origPush.apply(this, arguments);
@@ -306,7 +384,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
     history.replaceState = function(state, title, url) {
       if (typeof url === 'string') {
         var full = url.startsWith('/') ? targetOrigin + url : url;
-        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(e) {}
+        try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, proxyRoot); } catch(e) {}
         return origReplace.call(this, state, title, toProxy(url));
       }
       return origReplace.apply(this, arguments);
@@ -322,7 +400,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
     if (rawHref.startsWith('/') || rawHref.startsWith('http://') || rawHref.startsWith('https://')) {
       e.preventDefault();
       var full = rawHref.startsWith('/') ? targetOrigin + rawHref : rawHref;
-      try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, '*'); } catch(err) {}
+      try { window.parent.postMessage({ type: 'virusai-browser-navigate', url: full }, proxyRoot); } catch(err) {}
       window.location.href = toProxy(full);
     }
   }, true);
@@ -331,63 +409,32 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
   setInterval(function() {
     try {
       if (document.title) {
-        window.parent.postMessage({ type: 'virusai-browser-title', title: document.title }, '*');
+        window.parent.postMessage({ type: 'virusai-browser-title', title: document.title }, proxyRoot);
       }
     } catch(e) {}
   }, 700);
 })();
 </script>
 `, targetOrigin, targetOrigin, proxyRoot)
-
-		bodyStr := string(bodyBytes)
-
-		// Strip crossorigin from link/preload tags so fonts/styles don't trigger cross-origin preflight errors
-		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"\"", "")
-		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin=\"anonymous\"", "")
-		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin='anonymous'", "")
-		bodyStr = strings.ReplaceAll(bodyStr, "crossorigin", "")
-
-		// Inject interceptor after <head> or at start of HTML
-		headIdx := strings.Index(strings.ToLower(bodyStr), "<head>")
-		if headIdx != -1 {
-			bodyStr = bodyStr[:headIdx+6] + "\n" + interceptor + "\n" + bodyStr[headIdx+6:]
-		} else {
-			headWithAttrs := strings.Index(strings.ToLower(bodyStr), "<head ")
-			if headWithAttrs != -1 {
-				endHead := strings.Index(bodyStr[headWithAttrs:], ">")
-				if endHead != -1 {
-					pos := headWithAttrs + endHead + 1
-					bodyStr = bodyStr[:pos] + "\n" + interceptor + "\n" + bodyStr[pos:]
-				} else {
-					bodyStr = interceptor + "\n" + bodyStr
-				}
-			} else {
-				bodyStr = interceptor + "\n" + bodyStr
-			}
-		}
-
-		outBytes := []byte(bodyStr)
-		w.Header().Set("Content-Length", strconv.Itoa(len(outBytes)))
-		w.WriteHeader(resp.StatusCode)
-		w.Write(outBytes)
-	} else {
-		w.WriteHeader(resp.StatusCode)
-		io.Copy(w, resp.Body)
-	}
 }
 
-func safeHTML(s string) string {
-	s = strings.ReplaceAll(s, "&", "&amp;")
-	s = strings.ReplaceAll(s, "<", "&lt;")
-	s = strings.ReplaceAll(s, ">", "&gt;")
-	s = strings.ReplaceAll(s, "\"", "&quot;")
-	return s
+// lookupHost resolves a hostname to its IP addresses. A package variable so
+// tests can script DNS without a network.
+var lookupHost = func(ctx context.Context, host string) ([]net.IP, error) {
+	return net.DefaultResolver.LookupIP(ctx, "ip", host)
 }
 
 // validateTargetHost verifies that a target host is safe to connect to (FR-SH-004, FR-SH-005).
 // It rejects loopback, RFC1918 private subnets, link-local metadata, unspecified, multicast,
 // and cloud provider metadata addresses. For domain names, it resolves DNS and validates all
 // returned IP addresses before dial.
+//
+// intercept.IsBlockedOrPrivate is an IP check (netip.ParseAddr): it reports any
+// non-IP string as blocked, so it must only ever see literal IPs here. Calling
+// it on a hostname rejects every domain — the 2026-11-21 regression that made
+// the web Security Browser 403 on all named sites. A hostname is therefore
+// checked after resolution below, and again at dial time by the Transport's
+// Control callback, which sees the address the socket actually opens.
 func validateTargetHost(ctx context.Context, host string) error {
 	h := strings.TrimSpace(host)
 	if h == "" {
@@ -396,17 +443,15 @@ func validateTargetHost(ctx context.Context, host string) error {
 	if err := intercept.ValidateExemptionHost(h); err != nil {
 		return err
 	}
-	if intercept.IsBlockedOrPrivate(h) {
-		return fmt.Errorf("access to loopback, link-local, private RFC1918, or cloud metadata addresses is forbidden (%s)", h)
-	}
-
-	// If host is an IP literal, it has already passed IsBlockedOrPrivate.
 	if ip := net.ParseIP(h); ip != nil {
+		if intercept.IsBlockedOrPrivate(h) {
+			return fmt.Errorf("access to loopback, link-local, private RFC1918, or cloud metadata addresses is forbidden (%s)", h)
+		}
 		return nil
 	}
 
 	// Resolve domain name and check all returned IP addresses
-	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", h)
+	ips, err := lookupHost(ctx, h)
 	if err != nil {
 		return fmt.Errorf("resolve target host %s: %w", h, err)
 	}

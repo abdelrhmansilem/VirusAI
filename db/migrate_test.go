@@ -133,14 +133,17 @@ func assertEmbeddedApplied(t *testing.T, d *DB) []appliedMigration {
 		}
 	}
 	applied := readApplied(t, d)
-	want := []struct {
-		version int
-		name    string
-	}{{1, llmRecordsMigration}, {2, llmUsageMigration}, {3, "0003_task_scope_icp_index.sql"}, {4, "0004_llm_usage_ts_index.sql"}}
-	if len(applied) != len(want) {
-		t.Fatalf("schema_migrations = %+v, want versions 1 to 4", applied)
+	// Derive the expected rows from the embedded migration files themselves so
+	// the assertion tracks the real set: a hand-written list went stale the
+	// moment migration 0005 landed and stopped protecting the schema.
+	embedded, err := loadMigrations(migrationsFS())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, w := range want {
+	if len(applied) != len(embedded) {
+		t.Fatalf("schema_migrations has %d rows, want the %d embedded migrations: %+v", len(applied), len(embedded), applied)
+	}
+	for i, w := range embedded {
 		content, err := fs.ReadFile(migrationsFS(), w.name)
 		if err != nil {
 			t.Fatal(err)
