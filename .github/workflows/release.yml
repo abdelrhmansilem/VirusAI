@@ -49,6 +49,27 @@ jobs:
         with:
           name: web-dist
           path: server/webui/dist
+      # Bundle the pinned PostgreSQL binaries into every zip so each release
+      # archive is zero-prerequisites on every platform. zonky classifiers use
+      # arm64v8 (not arm64); the binaries must match the TARGET, not the runner.
+      - name: Fetch pinned PostgreSQL binaries for the target
+        run: |
+          version="16.16.0"
+          case "${{ matrix.goarch }}" in
+            arm64) arch="arm64v8" ;;
+            *)     arch="${{ matrix.goarch }}" ;;
+          esac
+          artifact="embedded-postgres-binaries-${{ matrix.goos }}-${arch}"
+          url="https://repo1.maven.org/maven2/io/zonky/test/postgres/${artifact}/${version}/${artifact}-${version}.jar"
+          mkdir -p .cache/pg/stage .cache/pg/pgsql
+          curl -fsSL --retry 3 -o .cache/pg/pg.jar "$url"
+          tar -xf .cache/pg/pg.jar -C .cache/pg/stage
+          txz=$(find .cache/pg/stage -name '*.txz' | head -1)
+          [ -n "$txz" ] || { echo "::error::no .txz inside ${artifact}.jar"; exit 1; }
+          tar -xJf "$txz" -C .cache/pg/pgsql
+          if [ "${{ matrix.goos }}" = "windows" ]; then pg="postgres.exe"; else pg="postgres"; fi
+          test -f ".cache/pg/pgsql/bin/${pg}" || { echo "::error::bin/${pg} missing after extract"; exit 1; }
+          echo "VIRUSAI_PGSQL_DIR=${GITHUB_WORKSPACE}/.cache/pg/pgsql" >> "$GITHUB_ENV"
       - name: Build and package with build.sh
         env:
           VIRUSAI_TARGET_OS: ${{ matrix.goos }}

@@ -20,6 +20,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **Target approval gate defaults on**: new tasks and conversations start with the human target-approval gate enabled (fail-closed, as `docs/SECURITY-MODEL.md` documents); an explicit `target_gate: false` opts out and is logged as an audited waiver.
+- **Zero-prerequisites release bundles on every platform**: engine zips (Linux amd64/arm64, macOS amd64/arm64, Windows amd64) now carry the pinned PostgreSQL 16.16 binaries (`build.sh` bundles `VIRUSAI_PGSQL_DIR`; the release workflow fetches the matching zonky build per target — same source as `scripts/fetch-postgres.ps1`). `pgkit` already resolves `<exeDir>/pgsql/bin/postgres` on all OSes, so a Linux/macOS zip runs with no system PostgreSQL.
 
 ## [Unreleased]
 

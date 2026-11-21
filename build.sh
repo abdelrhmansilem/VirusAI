@@ -17,6 +17,10 @@
 #   VIRUSAI_UPX_ARGS="--best --lzma"    Arguments passed to UPX.
 #   VIRUSAI_SKIP_FRONTEND=1             Reuse server/webui/dist (for CI artifact builds).
 #   VIRUSAI_SKIP_NPM_CI=1               Skip npm ci while rebuilding the frontend.
+#   VIRUSAI_PGSQL_DIR=<dir>             Bundle <dir> as pgsql/ into each package. The
+#                                       binaries must match the TARGET goos/goarch —
+#                                       the release workflow fetches the pinned zonky
+#                                       build per target (see .github/workflows/release.yml).
 #   VIRUSAI_GOSUMDB=sum.golang.org      Go checksum database.
 set -euo pipefail
 
@@ -180,6 +184,13 @@ package_binary() {
   fi
   cp -R skills "$package_root/"
   cp config.example.json "$package_root/"
+  # Bundle the pinned PostgreSQL binaries when provided. pgkit.locateBin finds
+  # <exeDir>/pgsql/bin/postgres on every platform, so a zip that carries the
+  # target's pgsql/ needs no system postgres (the Zero Prerequisites claim).
+  # VIRUSAI_PGSQL_DIR must hold binaries matching the TARGET goos/goarch.
+  if [ -n "${VIRUSAI_PGSQL_DIR:-}" ] && [ -d "$VIRUSAI_PGSQL_DIR" ]; then
+    cp -R "$VIRUSAI_PGSQL_DIR" "$package_root/pgsql"
+  fi
   if [ -f README.md ]; then cp README.md "$package_root/"; fi
   (cd "$VIRUSAI_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")
   rm -rf "$package_root"

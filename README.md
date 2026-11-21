@@ -88,7 +88,7 @@
 
 ## Key Features
 
-- **Zero Prerequisites, Zero Docker:** The engine supervises its own private PostgreSQL 16 cluster (`pgkit`). No external database, no Docker containers, and no administrator rights needed. The **Windows desktop installer** bundles the PostgreSQL binaries; the engine-only zips for Linux/macOS expect a system `postgres` on `PATH` (Windows engine users can run `scripts/fetch-postgres.ps1`).
+- **Zero Prerequisites, Zero Docker:** The engine supervises its own private PostgreSQL 16 cluster (`pgkit`). No external database, no Docker containers, and no administrator rights needed. Release bundles carry the pinned PostgreSQL binaries on **every platform** — the Windows desktop installer and the engine zips (Linux amd64/arm64, macOS amd64/arm64, Windows) all include `pgsql/` next to the engine, and `pgkit` finds it on any OS. `scripts/fetch-postgres.ps1` remains for source builds.
 - **Tri-Pane Ergonomic IDE:** Code editor, multi-shell terminal, and instrumented browser live in a unified resizable interface with detachable panels.
 - **Burp Suite-Style Proxy Workbench:** Full 2-way synchronized raw HTTP request/response editor, live intercept/pause/forward/drop controls, and Repeater.
 - **Fail-Closed Scope Gate:** Strictly drops any out-of-scope egress with an immediate `403 Forbidden` before a DNS dial or socket connection is ever made.
@@ -129,7 +129,20 @@ VirusAI delivers 100% functional parity across both deployment targets:
 
 ## Quick Start
 
-### 1. Launch Desktop Application (Recommended)
+### 0. Download a Beta Build (no source build needed)
+
+Grab `VirusAI Setup <version>.exe` (installer) or `VirusAI <version>.exe` (portable) from the
+[GitHub Releases](https://github.com/abdelrhmansilem/VirusAI/releases) page, then verify the
+download against `SHA256SUMS` published with the release.
+
+> **Unsigned build (beta):** Windows SmartScreen will warn on first launch — choose
+> *More info → Run anyway*. Code signing is planned for the stable release. 0.1.0 is a
+> **beta**: run it only against targets you are authorized to test, on a machine you own.
+
+After install, launch VirusAI from the Start menu — the engine, its PostgreSQL cluster and the
+UI are bundled; no other prerequisites are needed.
+
+### 1. Launch Desktop Application (from source)
 
 From a clone of this repository:
 
