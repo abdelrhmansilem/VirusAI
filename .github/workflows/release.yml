@@ -131,7 +131,11 @@ jobs:
           # electron-builder does NOT run tsc: emit dist/ first or the asar
           # ships without any main-process code (dist/ is not committed).
           npm run build
-          npx electron-builder --win portable nsis
+          # --publish never: the publish config in package.json exists so
+          # app-update.yml is generated for the auto-updater; the actual
+          # GitHub upload is the release job's job, and electron-builder
+          # aborts at cleanup when it finds no GH_TOKEN to publish with.
+          npx electron-builder --win portable nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-release
