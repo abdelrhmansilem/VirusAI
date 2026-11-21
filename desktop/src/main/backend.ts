@@ -11,6 +11,7 @@ export type BackendState = {
   baseUrl: string;
   version: string;
   setupToken: string;
+  desktopToken: string;
   lastError: string;
   restarts: number;
 };
@@ -34,6 +35,7 @@ export class Backend extends EventEmitter {
     baseUrl: "",
     version: "",
     setupToken: "",
+    desktopToken: "",
     lastError: "",
     restarts: 0,
   };
@@ -48,7 +50,7 @@ export class Backend extends EventEmitter {
   }
 
   getState(): BackendState {
-    return { ...this.state, setupToken: this.state.setupToken };
+    return { ...this.state, setupToken: this.state.setupToken, desktopToken: this.state.desktopToken };
   }
 
   getLogs(): string[] {
@@ -237,6 +239,13 @@ export class Backend extends EventEmitter {
       const m = /Setup token for the \/setup page:\s*([A-Za-z0-9]+)/.exec(line);
       if (m) {
         this.state.setupToken = m[1];
+        this.emit("state", this.getState());
+      }
+      // Once the password exists the engine prints a one-time desktop session
+      // token instead: consuming it signs the shell in without a login form.
+      const d = /Desktop session token for the local shell:\s*([A-Za-z0-9]+)/.exec(line);
+      if (d) {
+        this.state.desktopToken = d[1];
         this.emit("state", this.getState());
       }
     }

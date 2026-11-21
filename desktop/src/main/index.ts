@@ -219,6 +219,19 @@ async function boot(window: BrowserWindow): Promise<void> {
     }
   }
 
+  // Subsequent launches: with the admin password already set the engine prints
+  // a one-time desktop session token. Consuming it sets the session cookie and
+  // redirects to /ide, so the operator never sees a login form on their own
+  // machine (web mode in a normal browser keeps the login page).
+  if (state.desktopToken) {
+    try {
+      await window.loadURL(appUrl(`/api/auth/desktop-session?token=${encodeURIComponent(state.desktopToken)}`));
+      return;
+    } catch (err) {
+      console.warn("[desktop] auto-session navigation failed, falling back to /ide", err);
+    }
+  }
+
   try {
     await window.loadURL(appUrl("/ide"));
   } catch {

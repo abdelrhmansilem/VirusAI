@@ -29,6 +29,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "GET /api/auth/status", s.authStatus)
 	handleRoute(mux, "POST /api/auth/init", s.authInit)
 	handleRoute(mux, "POST /api/auth/login", s.authLogin)
+	handleRoute(mux, "GET /api/auth/desktop-session", s.authDesktopSession)
 	handleRoute(mux, "POST /api/auth/logout", s.authLogout)
 	handleRoute(mux, "GET /api/auth/me", s.authMe)
 	handleRoute(mux, "POST /api/auth/change-password", s.authChangePassword)

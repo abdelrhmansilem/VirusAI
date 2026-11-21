@@ -412,6 +412,11 @@ func (s *Server) initSetupToken() {
 		return
 	}
 	if hash, _, err := s.m.pg.GetSetting(authPassKey); err == nil && hash != "" {
+		// The operator's password exists: mint the one-time token the local
+		// desktop shell consumes for a session without a login prompt. It
+		// travels the same channel as the setup token (engine stdout, which
+		// the shell watches) and answers the operator's own machine only.
+		s.mintDesktopSessionToken()
 		return
 	}
 	buf := make([]byte, 16)
@@ -420,6 +425,60 @@ func (s *Server) initSetupToken() {
 	}
 	s.setupToken = hex.EncodeToString(buf)
 	log.Printf("[auth] no admin password is set. Setup token for the /setup page: %s", s.setupToken)
+}
+
+// mintDesktopSessionToken prints the one-time auto-login token for the local
+// desktop shell. A minting failure is logged, not fatal: the shell simply
+// falls back to the login page.
+func (s *Server) mintDesktopSessionToken() {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		log.Printf("[auth] generate desktop session token: %v", err)
+		return
+	}
+	s.desktopMu.Lock()
+	s.desktopToken = hex.EncodeToString(buf)
+	s.desktopTokenAt = time.Now()
+	s.desktopTokenUsed = false
+	s.desktopMu.Unlock()
+	log.Printf("[auth] admin password is set. Desktop session token for the local shell: %s", s.desktopToken)
+}
+
+// consumeDesktopToken reports whether token is the active desktop session
+// token, minted within ttl, and marks it used so a replay is refused.
+func (s *Server) consumeDesktopToken(token string, ttl time.Duration) bool {
+	s.desktopMu.Lock()
+	defer s.desktopMu.Unlock()
+	ok := s.desktopToken != "" && !s.desktopTokenUsed &&
+		time.Since(s.desktopTokenAt) <= ttl &&
+		subtle.ConstantTimeCompare([]byte(token), []byte(s.desktopToken)) == 1
+	if ok {
+		s.desktopToken, s.desktopTokenUsed = "", true
+	}
+	return ok
+}
+
+// GET /api/auth/desktop-session?token=... — one-time auto-login for the local
+// desktop shell, so the operator never sees a login form on their own machine
+// (the OS session is the trust boundary there). Web mode keeps the login form:
+// the token exists only in the engine's local log, is single use, expires
+// quickly, and the route answers loopback peers only.
+func (s *Server) authDesktopSession(w http.ResponseWriter, r *http.Request) {
+	if peer := peerIP(r); peer != "127.0.0.1" && peer != "::1" {
+		writeErr(w, 403, "the desktop session endpoint answers the local shell only")
+		return
+	}
+	if !s.consumeDesktopToken(strings.TrimSpace(r.URL.Query().Get("token")), 10*time.Minute) {
+		writeErr(w, 403, "invalid or expired desktop session token")
+		return
+	}
+	tok, err := signJWT(s.getJWTKey())
+	if err != nil {
+		writeErr(w, 500, "token generation failed")
+		return
+	}
+	setTokenCookie(w, r, tok)
+	http.Redirect(w, r, "/ide", http.StatusFound)
 }
 
 // checkSetupToken compares got with the active setup token in constant time.
