@@ -16,6 +16,14 @@ const api = {
     chooseFolder: () => ipcRenderer.invoke("app:chooseFolder"),
     reveal: (target: string) => ipcRenderer.invoke("app:reveal", target),
     openExternal: (url: string) => ipcRenderer.invoke("app:openExternal", url),
+    checkUpdate: () => ipcRenderer.invoke("app:checkUpdate"),
+    downloadUpdate: () => ipcRenderer.invoke("app:downloadUpdate"),
+    installUpdate: () => ipcRenderer.invoke("app:installUpdate"),
+    onUpdateStatus: (cb: (status: unknown) => void) => {
+      const handler = (_e: unknown, status: unknown) => cb(status);
+      ipcRenderer.on("app:updateStatus", handler);
+      return () => ipcRenderer.removeListener("app:updateStatus", handler);
+    },
   },
 
   settings: {

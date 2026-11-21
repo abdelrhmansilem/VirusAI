@@ -80,7 +80,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "VirusAI"
+      "shortcutName": "VirusAI",
+      "artifactName": "VirusAI-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "VirusAI-${version}.${ext}"
     }
   },
   "dependencies": {

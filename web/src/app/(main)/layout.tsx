@@ -5,6 +5,7 @@ import * as React from "react";
 
 import { AppSidebar } from "@/app/(main)/_components/sidebar/app-sidebar";
 import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
+import { UpdateBanner } from "@/components/update-banner";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { auth } from "@/lib/auth";
 import { getClientCookie } from "@/lib/cookie.client";
@@ -103,6 +104,7 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
           isAgentOpen && (isAgentExpanded ? "mr-0 md:mr-[75vw] lg:mr-[60vw]" : "mr-0 sm:mr-[480px] md:mr-[540px]"),
         )}
       >
+        <UpdateBanner />
         <MainContent>{children}</MainContent>
       </SidebarInset>
       <GlobalOmniAgent />

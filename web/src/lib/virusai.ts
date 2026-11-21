@@ -42,6 +42,16 @@ export interface AppInfo {
   dev: boolean;
 }
 
+export interface UpdateStatus {
+  available: boolean;
+  currentVersion: string;
+  latestVersion?: string;
+  releaseUrl?: string;
+  releaseNotes?: string;
+  downloading?: boolean;
+  downloaded?: boolean;
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -56,6 +66,10 @@ interface Bridge {
     chooseFolder(): Promise<string | null>;
     reveal(target: string): Promise<void>;
     openExternal(url: string): Promise<void>;
+    checkUpdate(): Promise<UpdateStatus>;
+    downloadUpdate(): Promise<boolean>;
+    installUpdate(): Promise<void>;
+    onUpdateStatus(cb: (status: UpdateStatus) => void): () => void;
   };
   settings: {
     get(): Promise<Record<string, unknown>>;
@@ -133,6 +147,19 @@ function createWebBridge(): Bridge {
       async reveal() {},
       async openExternal(url: string) {
         if (typeof window !== "undefined") window.open(url, "_blank");
+      },
+      // Updates are a desktop capability: the web app is served by the engine
+      // the user is already running, so there is nothing to update from here.
+      async checkUpdate() {
+        const info = await this.info();
+        return { available: false, currentVersion: info.version };
+      },
+      async downloadUpdate() {
+        return false;
+      },
+      async installUpdate() {},
+      onUpdateStatus() {
+        return () => undefined;
       },
     },
     settings: {
