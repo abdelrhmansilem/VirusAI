@@ -5,7 +5,6 @@ import * as React from "react";
 
 import { AppSidebar } from "@/app/(main)/_components/sidebar/app-sidebar";
 import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
-import { UpdateBanner } from "@/components/update-banner";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { auth } from "@/lib/auth";
 import { getClientCookie } from "@/lib/cookie.client";
@@ -104,7 +103,9 @@ export default function Layout({ children }: Readonly<{ children: ReactNode }>) 
           isAgentOpen && (isAgentExpanded ? "mr-0 md:mr-[75vw] lg:mr-[60vw]" : "mr-0 sm:mr-[480px] md:mr-[540px]"),
         )}
       >
-        <UpdateBanner />
+        {/* UpdateBanner unmounted for 0.1.0-beta: the updater runs in the main
+            process, but no release channel exists yet and the strip rendered an
+            empty amber bar on top of the app. Remount when the first tag ships. */}
         <MainContent>{children}</MainContent>
       </SidebarInset>
       <GlobalOmniAgent />

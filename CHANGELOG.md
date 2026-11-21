@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.1.0-beta.1] — First public beta (2026-11-21)
 
+### Changed
+
+- **The Security Browser pane ships disabled ("Coming soon")**: the desktop `WebContentsView` + certpin pairing failed open questions under live conditions (issuer-cert plumbing differs between Electron's verify proc and the served chain), so the beta shows a placeholder page instead. The engine-side recording proxy, capture, scope gate and agent-driven browsing stay fully live — only the interactive pane is parked. Everything is kept behind a single `BROWSER_PANE_DISABLED` flag for the next beta.
+- **The updater banner is unmounted**: the updater itself still runs in the main process, but with no release channel yet the amber strip only rendered an empty bar above the app.
+
 ### Fixed
 
 - **Desktop launches no longer show a login form**: with the admin password already set, the engine mints a one-time desktop session token at startup (printed to the same log channel the shell already watches). The shell consumes `GET /api/auth/desktop-session` — loopback peers only, single use, 10-minute TTL — which sets the session cookie and redirects straight into the IDE. First-run setup already signed the operator in. Web mode in a normal browser keeps the login page.

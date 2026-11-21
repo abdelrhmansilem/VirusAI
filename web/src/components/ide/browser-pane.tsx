@@ -16,6 +16,11 @@ interface Props {
   onUrlChange?: (url: string) => void;
 }
 
+// 0.1.0-beta owner call (2026-11-21): the browser pane ships disabled — the
+// page shows a "coming soon" panel while the engine-side proxy/capture stay
+// live for agent-driven browsing. Flip to false to restore the pane.
+const BROWSER_PANE_DISABLED = true;
+
 /**
  * Hosts an embedded browser pane.
  *
@@ -228,6 +233,27 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       iframeRef.current.src = getProxyUrl(url, proxied);
     }
   };
+
+  // 0.1.0-beta ships this pane disabled (owner call, 2026-11-21): the desktop
+  // WebContentsView + certpin pairing is not beta-ready. Every hook above and
+  // the full pane below are kept intact — flip this flag to false to restore
+  // the pane in the next beta.
+  if (BROWSER_PANE_DISABLED) {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center bg-[#0b0d10] px-6 text-center">
+        <Globe className="mb-4 h-10 w-10 text-muted-foreground/50" />
+        <p className="font-mono text-sm font-semibold tracking-widest text-foreground">SECURITY BROWSER</p>
+        <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">
+          The instrumented browser is being hardened for release. It ships in an upcoming beta — the
+          engine&apos;s recording proxy, capture and scope gate are already live, so agent-driven browsing
+          and traffic work as usual.
+        </p>
+        <p className="mt-4 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+          COMING SOON
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0b0d10]">
