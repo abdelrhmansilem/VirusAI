@@ -55,10 +55,10 @@ type Server struct {
 	setupMu    sync.Mutex
 	setupToken string // one-time token POST /api/auth/init requires; empty when none is active
 
-	desktopMu       sync.Mutex
-	desktopToken    string    // one-time token the local shell consumes at GET /api/auth/desktop-session; cleared once used
-	desktopTokenAt  time.Time // when the active desktop token was minted
-	desktopTokenUsed bool     // a used token is never accepted again this run
+	desktopMu        sync.Mutex
+	desktopToken     string    // one-time token the local shell consumes at GET /api/auth/desktop-session; cleared once used
+	desktopTokenAt   time.Time // when the active desktop token was minted
+	desktopTokenUsed bool      // a used token is never accepted again this run
 
 	loginLimit *loginLimiter // per-IP attempt limit on POST /api/auth/login
 	// identityProviderFor is overridden by tests with a mock provider factory; nil = production adapters.
