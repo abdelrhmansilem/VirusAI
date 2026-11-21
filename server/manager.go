@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/abdelrhmansilem/virusai/agent"
 	"github.com/abdelrhmansilem/virusai/config"
 	pgdb "github.com/abdelrhmansilem/virusai/db"
@@ -26,7 +27,6 @@ import (
 	"github.com/abdelrhmansilem/virusai/guard"
 	"github.com/abdelrhmansilem/virusai/intercept"
 	"github.com/abdelrhmansilem/virusai/traffic"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // Task is one engagement: a description + goal + its own exploration store,

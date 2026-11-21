@@ -160,8 +160,12 @@ func TestProxyOutOfScopeZeroRowsPG(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = m.pg.DeleteAssetInterceptRule(rule.ID) })
 
+	// The rule created above is GLOBAL (CreateAssetInterceptRule), so the gate
+	// must be given a global scope. A non-numeric TaskID would make scope.ref()
+	// fail with TARGET_GATE_UNAVAILABLE before any rule is read
+	// (intercept/target_request.go:66), which would not exercise the rule path.
 	ctx := intercept.WithTargetScope(context.Background(), intercept.TargetScope{
-		TaskID: "014-gate-task", Enabled: func() bool { return true }, WaitBound: 0, Interceptor: m.interceptor,
+		Enabled: func() bool { return true }, WaitBound: 0, Interceptor: m.interceptor,
 	})
 	rec := &countingRecorder{}
 	sender := &stubSend{}

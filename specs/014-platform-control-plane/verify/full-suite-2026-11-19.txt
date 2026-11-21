@@ -1,0 +1,188 @@
+﻿FULL SUITE CAPTURE - 2026-11-19
+Repo: D:\Security\VirusHunt\VirusAI | branch: virusai | HEAD: 84074a1
+Env: GOMODCACHE=D:\Temp\gopath\pkg\mod ; GOCACHE=D:\Temp\gocache ; VIRUSAI_PG_DSN set from pg-password file against 127.0.0.1:8792 (value NEVER printed / redacted in output).
+Note: VIRUSAI_PG_DSN is rewritten by db.SuffixTestDatabase to per-test DBs; live virusai DB is not written.
+
+===== COMMAND: go build ./... =====
+EXIT=0
+(no output)
+
+===== COMMAND: go test ./... -count=1 =====
+EXIT=1
+----- full raw output follows (verbatim, password redacted) -----
+2026/11/19 18:22:17 [egress] noise profile: off
+2026/11/19 18:22:21 [egress] noise profile: off
+2026/11/19 18:22:21 [egress] noise profile: quiet
+2026/11/19 18:22:21 [egress] noise profile: balanced
+2026/11/19 18:22:21 [egress] noise profile: off
+--- FAIL: TestOpenScanOutputConfinement (0.00s)
+    scan_ingest_test.go:147: symlink D:\Temp\TestOpenScanOutputConfinement2049987836\002\secret.xml D:\Temp\TestOpenScanOutputConfinement2049987836\001\link.xml: A required privilege is not held by the client.
+--- FAIL: TestIngestScanOutputPG (0.97s)
+    scan_ingest_tool_pg_test.go:111: symlink D:\Temp\TestIngestScanOutputPG190653795\002\secret.xml D:\Temp\TestIngestScanOutputPG190653795\001\escape.xml: A required privilege is not held by the client.
+2026/11/19 18:22:26 [tool-rag] worker: selected 4/25 tools: record_fact, sqli_probe, http_request, list_assets
+2026/11/19 18:22:27 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:27 [tools] boom panic: nil map write
+goroutine 1505 [running]:
+runtime/debug.Stack()
+	C:/Program Files/Go/src/runtime/debug/stack.go:26 +0x5e
+github.com/abdelrhmansilem/virusai/agent.(*guardedTool).Call.func1()
+	D:/Security/VirusHunt/VirusAI/agent/assembly.go:107 +0x85
+panic({0x7ff65a0fb938?, 0x7ff6596e5e50?})
+	C:/Program Files/Go/src/runtime/panic.go:859 +0x125
+github.com/abdelrhmansilem/virusai/agent.TestGuardPanicConvertsPanicToToolError.func1({0x3757fe2e7c70?, 0x1?}, {0x7ff658b62660?, 0x7ff658b626f8?, 0x7ff658a5faaa?}, 0x7ff6598e5a7d?)
+	D:/Security/VirusHunt/VirusAI/agent/tools_nil_store_test.go:58 +0x39
+github.com/Autumn-27/norma/tool.(*builtTool).Call(0x0?, {0x7ff65a1ec600?, 0x7ff65a319a60?}, {0x3757fe357170?, 0x3757fe2e7e58?, 0x7ff658a604ae?}, 0x3757fe2e7d98?)
+	D:/Temp/gopath/pkg/mod/github.com/!baa!rai/!norma@v0.4.10/tool/tool.go:173 +0x66
+github.com/abdelrhmansilem/virusai/agent.(*guardedTool).Call(0xf?, {0x7ff65a1ec600?, 0x7ff65a319a60?}, {0x3757fe357170?, 0x7ee?, 0x7ff658b62660?}, 0x7ff659c799f0?)
+	D:/Security/VirusHunt/VirusAI/agent/assembly.go:111 +0xad
+github.com/abdelrhmansilem/virusai/agent.TestGuardPanicConvertsPanicToToolError(0x3757fe53ac00)
+	D:/Security/VirusHunt/VirusAI/agent/tools_nil_store_test.go:61 +0x145
+testing.tRunner(0x3757fe53ac00, 0x7ff65a1efb08)
+	C:/Program Files/Go/src/testing/testing.go:2193 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2258 +0x4b4
+--- FAIL: TestWebFetchDialerWiredOnEveryAgentKind (3.98s)
+    --- FAIL: TestWebFetchDialerWiredOnEveryAgentKind/worker (1.04s)
+        webfetch_dialer_test.go:182: pinned: hits=0 dialled [], want the pinned address
+    --- FAIL: TestWebFetchDialerWiredOnEveryAgentKind/planner (0.78s)
+        webfetch_dialer_test.go:182: pinned: hits=0 dialled [], want the pinned address
+    --- FAIL: TestWebFetchDialerWiredOnEveryAgentKind/mainagent (1.26s)
+        webfetch_dialer_test.go:182: pinned: hits=0 dialled [], want the pinned address
+    --- FAIL: TestWebFetchDialerWiredOnEveryAgentKind/chat (0.90s)
+        webfetch_dialer_test.go:182: pinned: hits=0 dialled [], want the pinned address
+--- FAIL: TestWebFetchRetryAfterLiveSwitchIsPinned (0.66s)
+    webfetch_dialer_test.go:253: pinned target through the retry: error=true out="Error fetching URL: Get \"http://a.example:53619/\": [VirusAI platform control, not target defense] TARGET_APPROVAL_PENDING: the connection to a.example:53619 was not opened: a.example resolves to 203.0.113.7 and is not approved for task 109. An approval was requested. Retry the same call after the approval. Do not fetch the target with another tool or by its address."
+--- FAIL: TestWebFetchRedirectCheckWiredOnEveryAgentKind (3.16s)
+    --- FAIL: TestWebFetchRedirectCheckWiredOnEveryAgentKind/worker (0.76s)
+        webfetch_redirect_test.go:150: the fetch did not run: 0 hits on the origin
+    --- FAIL: TestWebFetchRedirectCheckWiredOnEveryAgentKind/planner (0.79s)
+        webfetch_redirect_test.go:150: the fetch did not run: 0 hits on the origin
+    --- FAIL: TestWebFetchRedirectCheckWiredOnEveryAgentKind/mainagent (0.93s)
+        webfetch_redirect_test.go:150: the fetch did not run: 0 hits on the origin
+    --- FAIL: TestWebFetchRedirectCheckWiredOnEveryAgentKind/chat (0.68s)
+        webfetch_redirect_test.go:150: the fetch did not run: 0 hits on the origin
+FAIL
+FAIL	github.com/abdelrhmansilem/virusai/agent	37.782s
+ok  	github.com/abdelrhmansilem/virusai/cmd/virusai	0.324s
+ok  	github.com/abdelrhmansilem/virusai/config	3.527s
+2026/11/19 18:22:53 [secrets] at-rest encryption ready; backfill encrypted 2 plaintext value(s)
+2026/11/19 18:22:53 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+--- FAIL: TestOpenRecordsEmbeddedMigrations (0.25s)
+    migrate_test.go:193: schema_migrations = [{version:1 name:0001_llm_records.sql checksum:8dfb4941852a416f3c9088a7e5d5fae0f549efc36c07b1e813cbf6723317a675 appliedAt:{wall:890396000 ext:63930530426 loc:0x7ff73b677360}} {version:2 name:0002_llm_usage.sql checksum:692cca0efe7dc9d69f0e2d4ed7b9260c68296a03fb4e675aedd901c12e71043a appliedAt:{wall:945451000 ext:63930530426 loc:0x7ff73b677360}} {version:3 name:0003_task_scope_icp_index.sql checksum:97650a9a0559b59b793971dd94ccbbaa1baa684ea1947ab50dac953f29a37953 appliedAt:{wall:11238000 ext:63930530427 loc:0x7ff73b677360}} {version:4 name:0004_llm_usage_ts_index.sql checksum:caafd04b5e25864648b2432a932fbb87fe4f6c413d8139e1f34eecb944b7609c appliedAt:{wall:21814000 ext:63930530427 loc:0x7ff73b677360}} {version:5 name:0005_projects_memory.sql checksum:4b1fc20cb9a6b9c5649d00a74a292facafa2b3318254a846cf7d983a367be7c2 appliedAt:{wall:32252000 ext:63930530427 loc:0x7ff73b677360}} {version:6 name:0006_identities.sql checksum:26271455bb3a7c7b295cf3e42379ac4a0ab2fb9360ded58e5537b04f19ad363b appliedAt:{wall:239898000 ext:63930534574 loc:0x7ff73b677360}} {version:7 name:0007_guard_audit.sql checksum:2f98f0424f17dcfac2d95a6a30a83e85c8fa335f4d6cfa8c2c2ca37a4f22df5f appliedAt:{wall:672421000 ext:63930690526 loc:0x7ff73b677360}} {version:8 name:0008_project_task_link.sql checksum:9789fc6e017fddfd829a1bf0f095143597f780a75dce04bd791e3be5e421feb5 appliedAt:{wall:765452000 ext:63930690526 loc:0x7ff73b677360}} {version:9 name:0009_context_system.sql checksum:12633e6ea1120b88431063a8ca18f844ebc929c46a084de19cf1fd1bc10615f0 appliedAt:{wall:787705000 ext:63930690526 loc:0x7ff73b677360}}], want versions 1 to 4
+--- FAIL: TestOpenMigratesFreshDatabase (9.33s)
+    migrate_test.go:204: schema_migrations = [{version:1 name:0001_llm_records.sql checksum:8dfb4941852a416f3c9088a7e5d5fae0f549efc36c07b1e813cbf6723317a675 appliedAt:{wall:727158000 ext:63930702200 loc:0x7ff73b677360}} {version:2 name:0002_llm_usage.sql checksum:692cca0efe7dc9d69f0e2d4ed7b9260c68296a03fb4e675aedd901c12e71043a appliedAt:{wall:760648000 ext:63930702200 loc:0x7ff73b677360}} {version:3 name:0003_task_scope_icp_index.sql checksum:97650a9a0559b59b793971dd94ccbbaa1baa684ea1947ab50dac953f29a37953 appliedAt:{wall:797128000 ext:63930702200 loc:0x7ff73b677360}} {version:4 name:0004_llm_usage_ts_index.sql checksum:caafd04b5e25864648b2432a932fbb87fe4f6c413d8139e1f34eecb944b7609c appliedAt:{wall:803732000 ext:63930702200 loc:0x7ff73b677360}} {version:5 name:0005_projects_memory.sql checksum:4b1fc20cb9a6b9c5649d00a74a292facafa2b3318254a846cf7d983a367be7c2 appliedAt:{wall:810406000 ext:63930702200 loc:0x7ff73b677360}} {version:6 name:0006_identities.sql checksum:26271455bb3a7c7b295cf3e42379ac4a0ab2fb9360ded58e5537b04f19ad363b appliedAt:{wall:891636000 ext:63930702200 loc:0x7ff73b677360}} {version:7 name:0007_guard_audit.sql checksum:2f98f0424f17dcfac2d95a6a30a83e85c8fa335f4d6cfa8c2c2ca37a4f22df5f appliedAt:{wall:4378000 ext:63930702201 loc:0x7ff73b677360}} {version:8 name:0008_project_task_link.sql checksum:9789fc6e017fddfd829a1bf0f095143597f780a75dce04bd791e3be5e421feb5 appliedAt:{wall:27649000 ext:63930702201 loc:0x7ff73b677360}} {version:9 name:0009_context_system.sql checksum:12633e6ea1120b88431063a8ca18f844ebc929c46a084de19cf1fd1bc10615f0 appliedAt:{wall:39495000 ext:63930702201 loc:0x7ff73b677360}}], want versions 1 to 4
+--- FAIL: TestOpenAdoptsExistingTablesWithoutSchemaMigrations (3.91s)
+    migrate_test.go:240: schema_migrations = [{version:1 name:0001_llm_records.sql checksum:8dfb4941852a416f3c9088a7e5d5fae0f549efc36c07b1e813cbf6723317a675 appliedAt:{wall:829013000 ext:63930702209 loc:0x7ff73b677360}} {version:2 name:0002_llm_usage.sql checksum:692cca0efe7dc9d69f0e2d4ed7b9260c68296a03fb4e675aedd901c12e71043a appliedAt:{wall:832642000 ext:63930702209 loc:0x7ff73b677360}} {version:3 name:0003_task_scope_icp_index.sql checksum:97650a9a0559b59b793971dd94ccbbaa1baa684ea1947ab50dac953f29a37953 appliedAt:{wall:833649000 ext:63930702209 loc:0x7ff73b677360}} {version:4 name:0004_llm_usage_ts_index.sql checksum:caafd04b5e25864648b2432a932fbb87fe4f6c413d8139e1f34eecb944b7609c appliedAt:{wall:840668000 ext:63930702209 loc:0x7ff73b677360}} {version:5 name:0005_projects_memory.sql checksum:4b1fc20cb9a6b9c5649d00a74a292facafa2b3318254a846cf7d983a367be7c2 appliedAt:{wall:851098000 ext:63930702209 loc:0x7ff73b677360}} {version:6 name:0006_identities.sql checksum:26271455bb3a7c7b295cf3e42379ac4a0ab2fb9360ded58e5537b04f19ad363b appliedAt:{wall:928852000 ext:63930702209 loc:0x7ff73b677360}} {version:7 name:0007_guard_audit.sql checksum:2f98f0424f17dcfac2d95a6a30a83e85c8fa335f4d6cfa8c2c2ca37a4f22df5f appliedAt:{wall:57811000 ext:63930702210 loc:0x7ff73b677360}} {version:8 name:0008_project_task_link.sql checksum:9789fc6e017fddfd829a1bf0f095143597f780a75dce04bd791e3be5e421feb5 appliedAt:{wall:98291000 ext:63930702210 loc:0x7ff73b677360}} {version:9 name:0009_context_system.sql checksum:12633e6ea1120b88431063a8ca18f844ebc929c46a084de19cf1fd1bc10615f0 appliedAt:{wall:108548000 ext:63930702210 loc:0x7ff73b677360}}], want versions 1 to 4
+2026/11/19 18:23:45 [notify] failed to write delivery event finding=1 (finding record unaffected): ERROR: new row for relation "notification_events" violates check constraint "notify_test_never" (SQLSTATE 23514)
+2026/11/19 18:23:52 [secrets] at-rest encryption ready; backfill encrypted 9 plaintext value(s)
+2026/11/19 18:23:52 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:24:20 [secrets] at-rest encryption ready; backfill encrypted 1 plaintext value(s)
+2026/11/19 18:24:20 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+FAIL
+FAIL	github.com/abdelrhmansilem/virusai/db	123.911s
+ok  	github.com/abdelrhmansilem/virusai/egress	5.532s
+?   	github.com/abdelrhmansilem/virusai/enrich	[no test files]
+2026/11/19 18:22:18 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+--- FAIL: TestEvidenceBindingLifecycle (2.68s)
+    store_test.go:85: traffic 0: sync D:\Temp\TestEvidenceBindingLifecycle518804571\001\evidence\blobs\44: Access is denied.
+--- FAIL: TestEvidenceAtomicFailuresAndLegacy (4.99s)
+    store_test.go:217: traffic old: sync D:\Temp\TestEvidenceAtomicFailuresAndLegacy68569365\001\evidence\blobs\e3: Access is denied.
+--- FAIL: TestEvidenceConcurrentBindAndDelete (2.97s)
+    store_test.go:246: traffic race: sync D:\Temp\TestEvidenceConcurrentBindAndDelete1034209564\001\evidence\blobs\44: Access is denied.
+--- FAIL: TestEvidenceGCGraceAndActiveRestore (3.26s)
+    store_test.go:279: traffic gc: sync D:\Temp\TestEvidenceGCGraceAndActiveRestore306460775\001\evidence\blobs\44: Access is denied.
+FAIL
+FAIL	github.com/abdelrhmansilem/virusai/evidence	14.912s
+--- FAIL: TestRuleAllowDoesNotSatisfyGate (20.56s)
+    target_gate_test.go:694: the hook is still waiting
+--- FAIL: TestJudgeAllowDoesNotSatisfyGate (20.49s)
+    target_gate_test.go:700: the hook is still waiting
+--- FAIL: TestAskAndUnpinnedTargetCreateOneRequest (20.44s)
+    target_gate_test.go:761: the hook is still waiting
+--- FAIL: TestAskAloneIsUnchanged (20.44s)
+    target_gate_test.go:821: the hook is still waiting
+--- FAIL: TestTargetGateThroughHook (20.45s)
+    target_gate_test.go:880: the hook is still waiting
+--- FAIL: TestProxySetAfterApprovalNeitherBlocksNorAsks (20.40s)
+    target_gate_test.go:963: the hook is still waiting
+FAIL
+FAIL	github.com/abdelrhmansilem/virusai/guard	129.374s
+ok  	github.com/abdelrhmansilem/virusai/identities	3.552s
+ok  	github.com/abdelrhmansilem/virusai/intercept	23.504s
+ok  	github.com/abdelrhmansilem/virusai/internal/context	0.946s [no tests to run]
+ok  	github.com/abdelrhmansilem/virusai/llmpool	1.410s
+ok  	github.com/abdelrhmansilem/virusai/llmrec	1.303s
+ok  	github.com/abdelrhmansilem/virusai/mcphttp	9.616s
+ok  	github.com/abdelrhmansilem/virusai/notify	1.668s
+ok  	github.com/abdelrhmansilem/virusai/pgkit	1.226s
+?   	github.com/abdelrhmansilem/virusai/pty	[no test files]
+ok  	github.com/abdelrhmansilem/virusai/report	1.924s
+2026/11/19 18:22:42 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:42 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:42 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:42 [egress] noise profile: off
+2026/11/19 18:22:42 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:42 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:43 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:43 [egress] noise profile: off
+2026/11/19 18:22:43 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:43 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:43 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:43 [egress] noise profile: off
+2026/11/19 18:22:43 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:43 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:44 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:44 [egress] noise profile: off
+2026/11/19 18:22:44 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:44 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:44 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:44 [egress] noise profile: off
+2026/11/19 18:22:44 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:44 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:45 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:45 [egress] noise profile: off
+2026/11/19 18:22:45 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:45 [auth] JWT key migrated from D:\Temp\TestLoadOrCreateJWTKeyMigratesdata92058394\001\data\jwt.key to D:\Temp\TestLoadOrCreateJWTKeyMigratesdata92058394\001\keys\jwt.key
+2026/11/19 18:22:45 [auth] JWT key migrated from D:\Temp\TestLoadOrCreateJWTKeyMigratesbase1754150053\001\base\jwt.key to D:\Temp\TestLoadOrCreateJWTKeyMigratesbase1754150053\001\keys\jwt.key
+2026/11/19 18:22:45 [auth] JWT key migrated from D:\Temp\TestLoadOrCreateJWTKeyMigratesDataDirFirst562907346\001\data\jwt.key to D:\Temp\TestLoadOrCreateJWTKeyMigratesDataDirFirst562907346\001\keys\jwt.key
+2026/11/19 18:22:45 [auth] new JWT key written to D:\Temp\TestLoadOrCreateJWTKeyGenerates3858808066\001\keys\jwt.key
+2026/11/19 18:22:45 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:45 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:45 [egress] noise profile: off
+2026/11/19 18:22:45 [mcp] browser MCP capture proxy configuration removed
+2026/11/19 18:22:45 [pg] database config source: environment variable VIRUSAI_PG_DSN
+2026/11/19 18:22:45 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/11/19 18:22:45 [egress] noise profile: off
+2026/11/19 18:22:45 [mcp] browser MCP capture proxy configuration removed
+--- FAIL: TestAuthInitFailsClosedWhenDataSourceUnavailable (0.36s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal 0xc0000005 code=0x1 addr=0x0 pc=0x7ff7e936394a]
+
+goroutine 194 [running]:
+testing.tRunner.func1.2({0x7ff7ea648dd8, 0x7ff7ea8400f0})
+	C:/Program Files/Go/src/testing/testing.go:2123 +0x239
+testing.tRunner.func1()
+	C:/Program Files/Go/src/testing/testing.go:2126 +0x329
+panic({0x7ff7ea648dd8?, 0x7ff7ea8400f0?})
+	C:/Program Files/Go/src/runtime/panic.go:859 +0x125
+github.com/abdelrhmansilem/virusai/server.(*loginLimiter).allow(0x0, {0x7ff7e9606757, 0x9})
+	D:/Security/VirusHunt/VirusAI/server/login_limit.go:50 +0x4a
+github.com/abdelrhmansilem/virusai/server.(*Server).authInit(0x29876e0d2588, {0x7ff7ea757f90, 0x29876ed2a900}, 0x29876e0d0f00)
+	D:/Security/VirusHunt/VirusAI/server/auth.go:437 +0x8a
+github.com/abdelrhmansilem/virusai/server.TestAuthInitFailsClosedWhenDataSourceUnavailable(0x29876e32d400)
+	D:/Security/VirusHunt/VirusAI/server/auth_test.go:262 +0x26c
+testing.tRunner(0x29876e32d400, 0x7ff7ea760cb8)
+	C:/Program Files/Go/src/testing/testing.go:2193 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Program Files/Go/src/testing/testing.go:2258 +0x4b4
+FAIL	github.com/abdelrhmansilem/virusai/server	16.763s
+?   	github.com/abdelrhmansilem/virusai/server/ptysession	[no test files]
+?   	github.com/abdelrhmansilem/virusai/server/toolaudit	[no test files]
+?   	github.com/abdelrhmansilem/virusai/server/tools_browser	[no test files]
+?   	github.com/abdelrhmansilem/virusai/server/tools_fs	[no test files]
+?   	github.com/abdelrhmansilem/virusai/server/tools_ide	[no test files]
+ok  	github.com/abdelrhmansilem/virusai/server/tools_proxy	1.128s
+ok  	github.com/abdelrhmansilem/virusai/sidequestion	1.485s
+ok  	github.com/abdelrhmansilem/virusai/traffic	154.734s
+FAIL
+

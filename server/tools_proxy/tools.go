@@ -179,11 +179,11 @@ func newInspect(d Deps) actool.CoreTool {
 
 func newDecide(d Deps) actool.CoreTool {
 	return build("proxy_decide",
-		"Decide a paused request: action allow, deny or edit. allow/deny map to the existing POST /api/intercept/pending/{id}/decide handler; edit applies edited_request before allowing. The decision is recorded with actor model.",
+		"Decide a paused request: action allow or deny. allow/deny map to the existing POST /api/intercept/pending/{id}/decide handler. action=edit is not available and returns a typed error (never an implicit allow). The decision is recorded with actor model.",
 		objSchema(map[string]any{
 			"id":             intParam("pending request id"),
-			"action":         strParam("allow | deny | edit"),
-			"edited_request": strParam("raw request to apply when action is edit"),
+			"action":         strParam("allow | deny (edit is unsupported and returns a typed error)"),
+			"edited_request": strParam("accepted for backwards compatibility; ignored because action=edit is unsupported"),
 		}, "id", "action"), false,
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			m, err := rawFields(in)
@@ -198,14 +198,14 @@ func newDecide(d Deps) actool.CoreTool {
 			if action != "allow" && action != "deny" && action != "edit" {
 				return fail("action must be allow, deny or edit")
 			}
-			var edited json.RawMessage
+			// No handler applies a model-supplied edited request body to a
+			// pending intercept. Return a typed error — silently converting
+			// "edit" into an allow would release an unreviewed request (the
+			// exact failure mode this fix prevents).
 			if action == "edit" {
-				raw := stringField(m, "edited_request")
-				if strings.TrimSpace(raw) == "" {
-					return fail("edited_request is required for action edit")
-				}
-				edited, _ = json.Marshal(raw)
+				return fail("unsupported: editing a pending request is not available")
 			}
+			var edited json.RawMessage
 			if d.Callers.Decide == nil {
 				return fail("proxy_decide is not wired in this session")
 			}

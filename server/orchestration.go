@@ -1,12 +1,16 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +22,10 @@ import (
 	"github.com/abdelrhmansilem/virusai/intercept"
 	"github.com/abdelrhmansilem/virusai/server/ptysession"
 	"github.com/abdelrhmansilem/virusai/server/toolaudit"
+	"github.com/abdelrhmansilem/virusai/server/tools_browser"
 	"github.com/abdelrhmansilem/virusai/server/tools_fs"
+	"github.com/abdelrhmansilem/virusai/server/tools_ide"
+	"github.com/abdelrhmansilem/virusai/server/tools_proxy"
 )
 
 // jsonResult marshals v to a JSON tool result.
@@ -52,6 +59,9 @@ func (s *Server) hostTools() ([]actool.CoreTool, map[string][]string) {
 	tools = append(tools, s.platformTools()...) // platform operation tools (create/edit skills/tools/MCP, for Auto)
 	tools = append(tools, s.fsTools()...)       // fs_* (phase 014 S1), audited via toolaudit
 	tools = append(tools, s.termTools()...)     // term_* (phase 014 T-02), shared PTY manager, audited
+	tools = append(tools, s.browserTools()...)  // browser_* (phase 014 T-05), audited
+	tools = append(tools, s.ideTools()...)      // ide_* (phase 014 T-08), audited via toolaudit
+	tools = append(tools, s.proxyTools()...)    // proxy_* (phase 014 T-03/T-06), audited via toolaudit
 	custom, err := s.customTools()
 	if err != nil {
 		log.Printf("[custom-tool] load failed: %v", err)
@@ -80,9 +90,10 @@ func (s *Server) fsTools() []actool.CoreTool {
 		TaskID:  taskIDFromContext,
 	}
 	audit := toolaudit.Deps{
-		Actor:  "model",
-		TaskID: taskIDFromContext,
-		Writer: serverToolAuditWriter{server: s},
+		Actor:         "model",
+		TaskID:        taskIDFromContext,
+		Writer:        serverToolAuditWriter{server: s},
+		PerToolBudget: toolaudit.DefaultPerToolBudget, // FR-013: stop a tool-looping model with a terminal error
 	}
 	out := make([]actool.CoreTool, 0, 6)
 	for _, t := range tools_fs.Tools(deps) {
@@ -102,9 +113,10 @@ func (s *Server) termTools() []actool.CoreTool {
 		TaskID:  taskIDFromContext,
 	}
 	audit := toolaudit.Deps{
-		Actor:  "model",
-		TaskID: taskIDFromContext,
-		Writer: serverToolAuditWriter{server: s},
+		Actor:         "model",
+		TaskID:        taskIDFromContext,
+		Writer:        serverToolAuditWriter{server: s},
+		PerToolBudget: toolaudit.DefaultPerToolBudget, // FR-013: stop a tool-looping model with a terminal error
 	}
 	out := make([]actool.CoreTool, 0, 5)
 	for _, t := range ptysession.Tools(deps) {
@@ -122,6 +134,184 @@ func (w serverToolAuditWriter) WriteAudit(ctx context.Context, rec toolaudit.Rec
 		return fmt.Errorf("no exploration store for task %q", rec.TaskID)
 	}
 	return toolaudit.NewDBWriter(t.Store).WriteAudit(ctx, rec)
+}
+
+// ideEmit publishes an IDE renderer event on the existing engine activity bus.
+// emitActivity persists it (real, increasing ID) AND fans it out through the
+// Broadcaster to /api/activity/stream — the same engine→renderer channel the
+// rest of the platform uses. The renderer selects kind=ide_open_file /
+// ide_show_diff and reads path + task_id from metadata.
+func (s *Server) ideEmit(_ context.Context, ev tools_ide.Event) error {
+	t, ok := s.m.Task(ev.TaskID)
+	if !ok || t.Store == nil {
+		return fmt.Errorf("no task for IDE event task=%q", ev.TaskID)
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"action": ev.Action, "path": ev.Path,
+		"raw_path": ev.RawPath, "task_id": ev.TaskID,
+	})
+	kind, summary := "ide_open_file", "Opened "+ev.Path
+	if ev.Action == tools_ide.ActionDiff {
+		kind, summary = "ide_show_diff", "Diff "+ev.Path
+	}
+	s.engine.emitActivity(t, db.Activity{
+		Worker: "model", Kind: kind, Tool: ev.Tool,
+		Summary: summary, Metadata: meta, CreatedAt: time.Now(),
+	})
+	return nil
+}
+
+// ideTools mirrors fsTools()/termTools(): root through s.failClosedJoin,
+// every call through the one auditor with actor=model.
+func (s *Server) ideTools() []actool.CoreTool {
+	deps := tools_ide.Deps{
+		Resolve: s.failClosedJoin,
+		Emit:    s.ideEmit,
+		TaskID:  taskIDFromContext,
+	}
+	audit := toolaudit.Deps{
+		Actor:         "model",
+		TaskID:        taskIDFromContext,
+		Writer:        serverToolAuditWriter{server: s},
+		PerToolBudget: toolaudit.DefaultPerToolBudget, // FR-013: stop a tool-looping model with a terminal error
+	}
+	out := make([]actool.CoreTool, 0, 2)
+	for _, t := range tools_ide.Tools(deps) {
+		out = append(out, toolaudit.Wrap(t, audit))
+	}
+	return out
+}
+
+// callExistingHandler calls an existing *Server HTTP handler in-process, so the
+// proxy tools reuse the handler verbatim instead of rebuilding its logic.
+func callExistingHandler(s *Server, h http.HandlerFunc, method, path string, vars map[string]string, body any) (json.RawMessage, error) {
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		r = bytes.NewReader(b)
+	}
+	req := httptest.NewRequest(method, path, r)
+	for k, v := range vars {
+		req.SetPathValue(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h(rec, req)
+	if rec.Code >= http.StatusBadRequest {
+		return nil, fmt.Errorf("handler %s: %d: %s", path, rec.Code, rec.Body.String())
+	}
+	return json.RawMessage(rec.Body.Bytes()), nil
+}
+
+// proxyTools wires the eight proxy_* tools onto the handlers that already
+// exist in server/intercept.go, server/asset_intercept.go and
+// server/task_intercept.go. No queue, rule or decision logic is rebuilt.
+// Every tool goes through the ONE auditor (FR-010: exactly one activity row
+// per call, including the read-only tools). tools_proxy's internal
+// RecordActivity hook is deliberately left nil: using it as well would add a
+// second row for proxy_decide/replay/send, while using it alone would write
+// zero rows for the read-only tools. FR-008 attribution stays on each stored
+// exchange via the X-VirusAI-Actor/Tool/Task headers.
+func (s *Server) proxyTools() []actool.CoreTool {
+	tr := s.m.Traffic()
+	d := tools_proxy.Deps{
+		Callers: tools_proxy.Callers{
+			Pending: func(ctx context.Context) (json.RawMessage, error) {
+				return callExistingHandler(s, s.interceptListPending, http.MethodGet, "/api/intercept/pending", nil, nil)
+			},
+			Inspect: func(ctx context.Context, id int64) (json.RawMessage, error) {
+				return callExistingHandler(s, s.interceptGetOne, http.MethodGet, "/api/intercept/pending/{id}",
+					map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
+			},
+			Decide: func(ctx context.Context, id int64, action string, edited json.RawMessage) (json.RawMessage, error) {
+				// There is no handler that applies a model-supplied edited
+				// request body to a pending intercept. Never downgrade "edit"
+				// into an allow — the tool returns the typed error first; this
+				// guard keeps the caller safe even if invoked directly.
+				if action == "edit" {
+					return nil, fmt.Errorf("unsupported: editing a pending request is not available")
+				}
+				decision := map[string]string{"allow": "allowed", "deny": "denied"}[action]
+				if decision == "" {
+					return nil, fmt.Errorf("bad decision %q", action)
+				}
+				return callExistingHandler(s, s.interceptDecide, http.MethodPost, "/api/intercept/pending/{id}/decide",
+					map[string]string{"id": strconv.FormatInt(id, 10)}, map[string]any{"decision": decision})
+			},
+			RulesList: func(ctx context.Context, taskID int64) (json.RawMessage, error) {
+				if taskID != 0 {
+					return callExistingHandler(s, s.taskInterceptListRules, http.MethodGet, "/api/tasks/{id}/intercept-rules",
+						map[string]string{"id": strconv.FormatInt(taskID, 10)}, nil)
+				}
+				return callExistingHandler(s, s.assetInterceptListRules, http.MethodGet, "/api/asset-intercept/rules", nil, nil)
+			},
+			RulesAdd: func(ctx context.Context, taskID int64, rule json.RawMessage) (json.RawMessage, error) {
+				var body any
+				_ = json.Unmarshal(rule, &body)
+				if taskID != 0 {
+					return callExistingHandler(s, s.taskInterceptCreateRule, http.MethodPost, "/api/tasks/{id}/intercept-rules",
+						map[string]string{"id": strconv.FormatInt(taskID, 10)}, body)
+				}
+				return callExistingHandler(s, s.assetInterceptCreateRule, http.MethodPost, "/api/asset-intercept/rules", nil, body)
+			},
+			RulesRemove: func(ctx context.Context, taskID int64, ruleID int64) (json.RawMessage, error) {
+				if taskID != 0 {
+					// taskInterceptDeleteRule reads the task id from "id" and
+					// the rule id from "rid" (server/task_intercept.go:147,152).
+					return callExistingHandler(s, s.taskInterceptDeleteRule, http.MethodDelete, "/api/tasks/{id}/intercept-rules/{rid}",
+						map[string]string{"id": strconv.FormatInt(taskID, 10), "rid": strconv.FormatInt(ruleID, 10)}, nil)
+				}
+				return callExistingHandler(s, s.assetInterceptDeleteRule, http.MethodDelete, "/api/asset-intercept/rules/{id}",
+					map[string]string{"id": strconv.FormatInt(ruleID, 10)}, nil)
+			},
+		},
+		Recorder: tools_proxy.NewTrafficRecorder(tr),
+		Store:    tools_proxy.NewTrafficStore(tr),
+		// Gate: nil -> intercept.GateRenderedURL (the one gate).
+		// Send: nil -> gated http.Client with intercept.PinnedDialer.
+		// RecordActivity: nil -> the one toolaudit.Wrap below writes the row.
+	}
+	if tr == nil {
+		// traffic disabled: still register the read/decide/rules tools; replay
+		// and send return a typed "no exchange recorder configured" error.
+		d.Recorder, d.Store = nil, nil
+	}
+	audit := toolaudit.Deps{
+		Actor:         "model",
+		TaskID:        taskIDFromContext,
+		Writer:        serverToolAuditWriter{server: s},
+		PerToolBudget: toolaudit.DefaultPerToolBudget, // FR-013: stop a tool-looping model with a terminal error
+	}
+	out := make([]actool.CoreTool, 0, 8)
+	for _, t := range tools_proxy.Tools(d) {
+		out = append(out, toolaudit.Wrap(t, audit))
+	}
+	return out
+}
+
+// browserTools builds the twelve browser_* tools. Every op goes through the
+// single bridge caller; every call is wrapped by the one auditor (FR-010).
+func (s *Server) browserTools() []actool.CoreTool {
+	deps := tools_browser.Deps{
+		Caller: tools_browser.CallerFunc(func(ctx context.Context, op string, args json.RawMessage) (json.RawMessage, error) {
+			return s.BridgeCall(ctx, op, args)
+		}),
+		TaskID:    taskIDFromContext,
+		ErrorCode: BridgeErrorCode,
+	}
+	audit := toolaudit.Deps{
+		Actor:         "model",
+		TaskID:        taskIDFromContext,
+		Writer:        serverToolAuditWriter{server: s},
+		PerToolBudget: toolaudit.DefaultPerToolBudget, // FR-013: stop a tool-looping model with a terminal error
+	}
+	out := make([]actool.CoreTool, 0, 12)
+	for _, t := range tools_browser.Tools(deps) {
+		out = append(out, toolaudit.Wrap(t, audit))
+	}
+	return out
 }
 
 // orchestrationTools returns the cross-task tool set. Bound per-agent via the

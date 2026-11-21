@@ -513,7 +513,7 @@ export function registerBrowserOps(
 
   async function consoleOp(a: any): Promise<unknown> {
     const { id, wc } = resolveTab(typeof a.tab_id === "string" ? a.tab_id : undefined);
-    const st = stateFor(id, wc); // buffer reads work even if never explicitly attached
+    const { st } = attach(id, wc); // enables Runtime so the buffer starts filling
     const entries = st.console.since(Number(a.since ?? 0));
     const next = st.console.lastSeq;
     if (a.clear) st.console.clear();
@@ -522,7 +522,7 @@ export function registerBrowserOps(
 
   async function networkOp(a: any): Promise<unknown> {
     const { id, wc } = resolveTab(typeof a.tab_id === "string" ? a.tab_id : undefined);
-    const st = stateFor(id, wc);
+    const { st } = attach(id, wc); // enables Network so the buffer starts filling
     const entries = st.network.since(Number(a.since ?? 0));
     const next = st.network.lastSeq;
     if (a.clear) st.network.clear();

@@ -6,6 +6,7 @@ package toolaudit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -35,11 +36,17 @@ type Writer interface {
 
 // Deps configures Wrap.
 type Deps struct {
-	Actor  string                          // default "model"
+	Actor  string                           // default "model"
 	TaskID func(context.Context) string     // default ""
 	Target func(json.RawMessage) string     // default TargetFromInput
-	Writer Writer                          // nil = audit disabled (used in unit tests)
+	Writer Writer                           // nil = audit disabled (used in unit tests)
 	Log    func(format string, args ...any) // default log.Printf
+
+	// FR-013 per-tool call budget (circuit breaker). All three are optional;
+	// the zero values keep every existing call site unchanged.
+	PerToolBudget    int                                         // 0 = disabled (unlimited). See DefaultPerToolBudget.
+	BudgetKey        func(context.Context) string                // counter scope; defaults to TaskID, then ""
+	OnBudgetExceeded func(ctx context.Context, tool, key string) // optional host hook (log / mark step failed)
 }
 
 // TargetFromInput derives the audited target from common tool argument keys.
@@ -83,39 +90,66 @@ func Wrap(t actool.CoreTool, deps Deps) actool.CoreTool {
 
 type wrapped struct {
 	actool.CoreTool
-	deps Deps
+	deps   Deps
+	budget budgetCounter // FR-013: per-(tool, key) call counters; local to this wrap
 }
 
 func (w *wrapped) Call(ctx context.Context, in json.RawMessage, tc *actool.ToolContext) (res actool.Result, err error) {
 	start := time.Now()
-	defer func() {
-		rec := Record{
-			StartedAt: start,
-			Tool:      w.Name(),
-			Actor:     w.deps.Actor,
-			Target:    w.deps.Target(in),
-			Outcome:   "success",
-			Duration:  time.Since(start),
+	tool := w.Name()
+
+	// FR-013 circuit breaker: increment BEFORE invoking the underlying tool.
+	// On exceeding the budget the tool is not called at all; we still write
+	// exactly one audit row and return a terminal, typed error.
+	if w.deps.PerToolBudget > 0 {
+		key := w.deps.budgetKey(ctx)
+		if w.budget.take(tool, key, w.deps.PerToolBudget) {
+			res = actool.Errorf(fmt.Sprintf("%s: tool %q exceeded its per-tool call budget of %d (key %q); terminal stop, the tool was not invoked",
+				BudgetExceededErrorCode, tool, w.deps.PerToolBudget, key))
+			w.writeAudit(ctx, start, in, tool, res, nil, BudgetExceededErrorCode)
+			if w.deps.OnBudgetExceeded != nil {
+				w.deps.OnBudgetExceeded(ctx, tool, key)
+			}
+			return res, nil
 		}
-		if w.deps.TaskID != nil {
-			rec.TaskID = w.deps.TaskID(ctx)
-		}
-		if err != nil {
-			rec.Outcome, rec.ErrorCode = "error", "tool_error"
-		} else if res.IsError {
-			rec.Outcome = "error"
-			rec.ErrorCode = errorCode(res.Flatten())
-		}
-		rec.Detail = truncate(res.Flatten(), 2000)
-		if w.deps.Writer == nil {
-			return
-		}
-		if werr := w.deps.Writer.WriteAudit(ctx, rec); werr != nil {
-			// Loud, but the tool's own result is returned untouched.
-			w.deps.Log("[toolaudit] write failed tool=%s task=%s target=%q: %v", rec.Tool, rec.TaskID, rec.Target, werr)
-		}
-	}()
+	}
+
+	defer func() { w.writeAudit(ctx, start, in, tool, res, err, "") }()
 	return w.CoreTool.Call(ctx, in, tc)
+}
+
+// writeAudit persists exactly one row for a call. forceCode, when non-empty,
+// overrides the derived error code (used for the terminal budget-refusal row).
+// A failed write stays loud-but-non-fatal, exactly as before FR-013.
+func (w *wrapped) writeAudit(ctx context.Context, start time.Time, in json.RawMessage, tool string, res actool.Result, callErr error, forceCode string) {
+	rec := Record{
+		StartedAt: start,
+		Tool:      tool,
+		Actor:     w.deps.Actor,
+		Target:    w.deps.Target(in),
+		Outcome:   "success",
+		Duration:  time.Since(start),
+	}
+	if w.deps.TaskID != nil {
+		rec.TaskID = w.deps.TaskID(ctx)
+	}
+	if callErr != nil {
+		rec.Outcome, rec.ErrorCode = "error", "tool_error"
+	} else if res.IsError {
+		rec.Outcome = "error"
+		rec.ErrorCode = errorCode(res.Flatten())
+	}
+	if forceCode != "" && rec.Outcome == "error" {
+		rec.ErrorCode = forceCode
+	}
+	rec.Detail = truncate(res.Flatten(), 2000)
+	if w.deps.Writer == nil {
+		return
+	}
+	if werr := w.deps.Writer.WriteAudit(ctx, rec); werr != nil {
+		// Loud, but the tool's own result is returned untouched.
+		w.deps.Log("[toolaudit] write failed tool=%s task=%s target=%q: %v", rec.Tool, rec.TaskID, rec.Target, werr)
+	}
 }
 
 func errorCode(out string) string {

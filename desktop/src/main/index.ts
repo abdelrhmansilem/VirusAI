@@ -16,6 +16,7 @@ import { BROWSER_PARTITION, installCertPinning } from "./certpin";
 import { Backend } from "./backend";
 import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
+import { registerBrowserOps } from "./browser-bridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { isEnginePort, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
@@ -536,6 +537,17 @@ app.whenReady().then(async () => {
   initAutoUpdater();
   try {
     await boot(win);
+    const dataDir = path.join(app.getPath("userData"), "data");
+    var desktopBridge: import("./bridge").DesktopBridge | undefined;
+    var stopBrowserOps: (() => void) | undefined;
+    void import("./bridge").then(async ({ connectDesktopBridge }) => {
+      const bridge = await connectDesktopBridge({ dataDir, enginePort: backendPort });
+      desktopBridge = bridge;
+      const tabs = tabsFor(win);
+      if (tabs) {
+        stopBrowserOps = registerBrowserOps(bridge, tabs, { screenshotDir: path.join(dataDir, "browser-shots") });
+      }
+    }).catch((e) => console.warn("[bridge] unavailable:", e instanceof Error ? e.message : e));
   } catch (err) {
     // boot() already degrades to a splash for expected failures; this catches
     // the surprise ones so startup never dies as an unhandled rejection.

@@ -87,3 +87,7 @@ benchmark-results/
 /web/build-static.log
 
 
+
+# local build cache / verification logs
+/.gocache/
+/build_check.log
