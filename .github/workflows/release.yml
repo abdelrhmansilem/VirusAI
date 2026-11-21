@@ -63,7 +63,10 @@ jobs:
           url="https://repo1.maven.org/maven2/io/zonky/test/postgres/${artifact}/${version}/${artifact}-${version}.jar"
           mkdir -p .cache/pg/stage .cache/pg/pgsql
           curl -fsSL --retry 3 -o .cache/pg/pg.jar "$url"
-          tar -xf .cache/pg/pg.jar -C .cache/pg/stage
+          test -s .cache/pg/pg.jar || { echo "::error::empty download of ${artifact}.jar"; exit 1; }
+          # GNU tar (ubuntu runner) cannot read zip archives: extract the jar
+          # with python's zipfile, which is always present on the runner.
+          python3 -c "import zipfile; zipfile.ZipFile('.cache/pg/pg.jar').extractall('.cache/pg/stage')"
           txz=$(find .cache/pg/stage -name '*.txz' | head -1)
           [ -n "$txz" ] || { echo "::error::no .txz inside ${artifact}.jar"; exit 1; }
           tar -xJf "$txz" -C .cache/pg/pgsql
