@@ -3,7 +3,7 @@
 > **The Sovereign Offensive Security Workspace & Autonomous Pentesting IDE**
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-red.svg)](LICENSE)
-[![Go: 1.22+](https://img.shields.io/badge/Go-1.22+-00ADD8.svg?logo=go)](https://golang.org)
+[![Go: 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8.svg?logo=go)](https://golang.org)
 [![Electron: 45](https://img.shields.io/badge/Electron-45-47848F.svg?logo=electron)](https://electronjs.org)
 [![Next.js: 16](https://img.shields.io/badge/Next.js-16-black.svg?logo=next.js)](https://nextjs.org)
 [![PostgreSQL: 16 Embedded](https://img.shields.io/badge/PostgreSQL-16_Embedded-336791.svg?logo=postgresql)](https://postgresql.org)
@@ -88,7 +88,7 @@
 
 ## Key Features
 
-- **Zero Prerequisites, Zero Docker:** The engine supervises its own private PostgreSQL 16 cluster (`pgkit`). No external database, no Docker containers, and no administrator rights needed.
+- **Zero Prerequisites, Zero Docker:** The engine supervises its own private PostgreSQL 16 cluster (`pgkit`). No external database, no Docker containers, and no administrator rights needed. The **Windows desktop installer** bundles the PostgreSQL binaries; the engine-only zips for Linux/macOS expect a system `postgres` on `PATH` (Windows engine users can run `scripts/fetch-postgres.ps1`).
 - **Tri-Pane Ergonomic IDE:** Code editor, multi-shell terminal, and instrumented browser live in a unified resizable interface with detachable panels.
 - **Burp Suite-Style Proxy Workbench:** Full 2-way synchronized raw HTTP request/response editor, live intercept/pause/forward/drop controls, and Repeater.
 - **Fail-Closed Scope Gate:** Strictly drops any out-of-scope egress with an immediate `403 Forbidden` before a DNS dial or socket connection is ever made.
@@ -113,7 +113,7 @@ VirusAI delivers 100% functional parity across both deployment targets:
 | **Browser** | Electron `WebContentsView` Chromium tabs | Proxy-Rewriter Web View with Header Stripping |
 | **Proxy Workbench** | Burp-style raw request editor & Repeater | Burp-style raw request editor & Repeater |
 | **Omni Agent HUD** | `Ctrl+Space` squeezable overlay drawer | `Ctrl+Space` squeezable overlay drawer |
-| **Offline Operation** | 100% Local (Embedded Go Engine + DB) | 100% Local or Accessible via LAN / VPN |
+| **Offline Operation** | 100% Local (Embedded Go Engine + DB) | 100% Local — the engine binds to loopback only; remote/LAN access is not supported in 0.1.0 (use it on the machine it runs on) |
 
 ---
 

@@ -7,7 +7,7 @@ This guide covers building, running, and configuring VirusAI on your local machi
 ## 1. Prerequisites
 
 - **OS:** Windows 10/11 64-bit, Linux x86_64, or macOS.
-- **Go:** Go 1.22 or newer.
+- **Go:** Go 1.26 or newer (go.mod pins 1.26)..
 - **Node.js:** Node.js 18+ and `pnpm` or `npm` (only required for developing the frontend).
 - **PostgreSQL CLI tools:** `initdb` and `postgres` (shipped or available on system).
 

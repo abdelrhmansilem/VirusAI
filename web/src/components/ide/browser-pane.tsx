@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { ArrowLeft, ArrowRight, Camera, Code2, Globe, Loader2, RotateCw, ShieldCheck, ShieldOff } from "lucide-react";
 
+import { trafficApi } from "@/lib/api/traffic";
 import { auth } from "@/lib/auth";
 import { type BrowserEvent, bridge } from "@/lib/virusai";
 
@@ -20,7 +21,8 @@ interface Props {
  *
  * In Desktop mode (Electron):
  * - Positions a sandboxed WebContentsView over the placeholder rect so pages render
- *   natively without X-Frame-Options or CSP framing issues, routed through proxy :8791.
+ *   natively without X-Frame-Options or CSP framing issues, routed through the
+ *   engine's recording proxy (the port the engine actually bound, never a literal).
  *
  * In Web mode (Browser):
  * - Renders an interactive, sandboxed web iframe with address bar, back/forward history,
@@ -41,6 +43,24 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   const [error, setError] = React.useState("");
   const [shot, setShot] = React.useState("");
 
+  // The recording proxy address the engine actually bound (P1-1): the desktop
+  // setProxy call and the status labels use it instead of a hardcoded port,
+  // which breaks whenever the engine fell back to another port.
+  const [proxyAddr, setProxyAddr] = React.useState("");
+  React.useEffect(() => {
+    let on = true;
+    trafficApi
+      .traffic(0, 1)
+      .then((r) => {
+        if (on && r.proxy) setProxyAddr(r.proxy);
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+  const proxyPort = Number(proxyAddr.split(":").pop()) || 8791;
+
   // Web mode navigation history stack
   const [webHistory, setWebHistory] = React.useState<string[]>(startUrl ? [startUrl] : []);
   const [historyIndex, setHistoryIndex] = React.useState(0);
@@ -51,6 +71,10 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   React.useEffect(() => {
     if (isDesktopMode) return;
     const handleMsg = (e: MessageEvent) => {
+      // The proxied document is CSP-sandboxed (P0-2), so it posts from an
+      // opaque origin, reported as "null". Accept that plus our own origin;
+      // anything else is not a VirusAI browser pane message.
+      if (e.origin !== "null" && e.origin !== window.location.origin) return;
       if (!e.data || typeof e.data !== "object") return;
       if (e.data.type === "virusai-browser-navigate" && e.data.url) {
         let clean = String(e.data.url);
@@ -264,7 +288,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           type="button"
           title={
             proxied
-              ? "Traffic is recorded on 127.0.0.1:8791 (click to toggle)"
+              ? `Traffic is recorded on ${proxyAddr || "127.0.0.1:8791"} (click to toggle)`
               : "Traffic is NOT recorded (click to proxy)"
           }
           className={`flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px] transition-all ${
@@ -276,7 +300,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
             const next = !proxied;
             setProxied(next);
             if (isDesktopMode && api) {
-              void api.browser.setProxy(next, 8791);
+              void api.browser.setProxy(next, proxyPort);
             } else if (iframeRef.current && url) {
               setLoading(true);
               iframeRef.current.src = getProxyUrl(url, next);
@@ -288,12 +312,12 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           ) : (
             <ShieldOff className="h-3 w-3 text-[#8A8D93]" />
           )}
-          <span className="hidden sm:inline">{proxied ? "PROXIED :8791" : "DIRECT"}</span>
+          <span className="hidden sm:inline">{proxied ? `PROXIED :${proxyPort}` : "DIRECT"}</span>
         </button>
 
         <button
           type="button"
-          title="Open target in external browser tab (routed via proxy :8791)"
+          title={`Open target in external browser tab (routed via proxy :${proxyPort})`}
           className="flex items-center gap-1 rounded bg-primary/10 border border-primary/30 px-2 py-0.5 text-[10px] font-mono text-primary hover:bg-primary/20 transition-colors"
           onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
         >

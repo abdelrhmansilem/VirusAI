@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,6 +145,9 @@ func TestOpenScanOutputConfinement(t *testing.T) {
 	}
 	write(filepath.Join(root, "sub", "in.xml"))
 	if err := os.Symlink(filepath.Join(outside, "secret.xml"), filepath.Join(root, "link.xml")); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink privilege unavailable on this Windows session: %v", err)
+		}
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(root, "dir")); err != nil {

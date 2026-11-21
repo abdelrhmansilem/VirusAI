@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [0.1.0-beta.1] — First public beta (2026-11-21)
+
+### Fixed
+
+- **P0 — Security Browser rejected every domain (regression)**: `validateTargetHost` ran the IP-only check `intercept.IsBlockedOrPrivate` on hostnames; since it reports any non-IP string as blocked, the web-mode browser 403'd all named sites (literal IPs only). Literal IPs are now checked directly and hostnames go through DNS resolution with per-address validation plus the dial-time `Control` check. Regression-proofed by `server/browser_proxy_test.go`.
+- **P0 — proxy-view lacked origin isolation**: every `/api/browser/proxy-view` response now carries `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals`, so opening the proxied page as a top-level document (`window.open` or a pasted URL) gives target JS an opaque origin — no engine-origin cookies, `/api/*`, or PTY access. `no-referrer`/`nosniff` moved to the handler head so landing and error pages get them too.
+- **P0 — approval-gate hang**: `dbTargetStore.ActivePins` called the proxy scope gate's `ScopeAllowsHost` unconditionally; a task with no declared scope rows admits nothing, so an approved target was never honored — the call re-opened a fresh approval request after every human decision until the wait bound. The prefilter again applies only when the task declares its own direct scope rows (a click cannot widen a declared scope); scope-less tasks rely on the approval itself.
+- **P0 — `authInit` panic**: `loginLimiter.allow/reset` are now nil-safe for a `Server` built without the constructor (server tests panicked on the setup endpoint).
+- **P1 — proxy port plumbing**: the proxied browser and the desktop `setProxy` call use the recording proxy address the engine actually bound (`s.m.ProxyAddr()` / the traffic API), not the hardcoded `8791` literal, which broke proxied browsing whenever the port collided.
+- **P2 — `crossorigin` mangling**: the blanket string replace of the bare word corrupted scripts/JSON containing it; removal is now attribute-shaped (including `use-credentials`).
+- **db tests**: `assertEmbeddedApplied` derives the expected migration rows from the embedded migration set itself, so adding a migration can no longer leave the schema untested.
+
+### Changed
+
+- **Target approval gate defaults on**: new tasks and conversations start with the human target-approval gate enabled (fail-closed, as `docs/SECURITY-MODEL.md` documents); an explicit `target_gate: false` opts out and is logged as an audited waiver.
+
 ## [Unreleased]
 
 ### Security (Phase 017 — S1–S8 hardening)

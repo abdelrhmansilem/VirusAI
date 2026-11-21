@@ -116,7 +116,7 @@ function createWebBridge(): Bridge {
     app: {
       async info() {
         return {
-          version: "2.2.0",
+          version: "0.1.0-beta.1",
           platform: "web",
           baseUrl: typeof window !== "undefined" ? window.location.origin : "",
           setupToken: "",

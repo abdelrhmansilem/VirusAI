@@ -74,9 +74,48 @@ jobs:
           name: bin-linux-${{ matrix.goarch }}
           path: dist/virusai-linux-${{ matrix.goarch }}/virusai
 
-  # ③ Collect all zips → create the GitHub Release
+  # ②b Windows desktop installer (NSIS + portable) for the same tag. electron-builder
+  # packs ../virusai.exe, ../pgsql and ../skills as extraResources, so the job builds
+  # the engine with the embedded UI and fetches the pinned zonky PostgreSQL binaries
+  # (same source as scripts/fetch-postgres.ps1 — Maven Central, version-pinned).
+  desktop:
+    needs: frontend
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: server/webui/dist
+      - name: Fetch bundled PostgreSQL (pinned zonky binaries)
+        run: powershell -ExecutionPolicy Bypass -File scripts/fetch-postgres.ps1
+      - name: Build the engine with the embedded UI
+        run: go build -tags embedui -o virusai.exe ./cmd/virusai
+      - name: Package the desktop app (portable + NSIS installer)
+        working-directory: desktop
+        run: |
+          npm ci
+          npx electron-builder --win portable nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.yml
+            desktop/release/*.blockmap
+
+  # ③ Collect all zips + the desktop installer → create the GitHub Release
   release:
-    needs: binaries
+    needs: [binaries, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the Release
@@ -89,9 +128,13 @@ jobs:
           pattern: pkg-*
           merge-multiple: true
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-release
+          path: dist
       - name: Generate checksums
         working-directory: dist
-        run: sha256sum *.zip > SHA256SUMS
+        run: find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.exe' -o -name '*.yml' -o -name '*.blockmap' \) -print0 | xargs -0 sha256sum > SHA256SUMS
       - uses: actions/download-artifact@v4
         with:
           name: bin-linux-amd64
@@ -116,7 +159,9 @@ jobs:
           echo "SBOM_PATH=$sbom" >> "$GITHUB_ENV"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*.zip
+          subject-path: |
+            dist/*.zip
+            dist/*.exe
       - uses: actions/upload-artifact@v4
         with:
           name: release-metadata
@@ -139,6 +184,9 @@ jobs:
         with:
           files: |
             dist/*.zip
+            dist/*.exe
+            dist/*.yml
+            dist/*.blockmap
             dist/SHA256SUMS
             ${{ env.SBOM_PATH }}
           generate_release_notes: false

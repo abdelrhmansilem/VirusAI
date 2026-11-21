@@ -35,7 +35,7 @@ VirusAI is an autonomous, AI-driven security engineering and penetration testing
 ## 1. Core Subsystems
 
 ### 1.1 Backend Engine (`virusai.exe` on `:8790`)
-- **Language:** Go 1.22+
+- **Language:** Go 1.26+
 - **HTTP Routing:** Standard Go library `net/http` with pattern matching.
 - **Embedded Web Assets:** Compiles the entire pre-built Next.js frontend into Go binary with Go `embed` (`-tags embedui`), running standalone without Node.js in production.
 - **Auth:** JWT token authentication with instantaneous revocation upon password rotation.
