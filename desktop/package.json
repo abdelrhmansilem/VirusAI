@@ -30,7 +30,7 @@
     "publish": {
       "provider": "github",
       "owner": "abdelrhmansilem",
-      "repo": "VirusAI"
+      "repo": "Web-Landing-page-VirusAi"
     },
     "files": [
       "dist/**/*",

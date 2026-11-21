@@ -32,6 +32,22 @@ function Need($cmd) { if (-not (Get-Command $cmd -ErrorAction SilentlyContinue))
 Need tar
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 
+# The zonky Windows binaries link the VC++ 2015-2022 runtime (vcruntime140.dll,
+# plus msvcp140/vcruntime140_1 via the shipped wx tools) but do not bundle it;
+# on clean machines postgres fails to start with no visible error. Vendor the
+# redistributable DLLs (scripts\vc-redist\x64 — Microsoft's Distributable Code
+# license permits bundling) into bin\ both for fresh fetches and for trees
+# fetched before this fix existed.
+$vcRedist = Join-Path $repo "scripts\vc-redist\x64"
+foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+  $src = Join-Path $vcRedist $dll
+  $dst = Join-Path $Dest "bin\$dll"
+  if ((Test-Path $src) -and -not (Test-Path $dst)) {
+    Copy-Item $src $dst
+    Write-Host "bundled VC runtime: $dll"
+  }
+}
+
 if (Test-Path (Join-Path $Dest "bin\postgres.exe")) {
   Write-Host "postgres binaries already present: $Dest\bin\postgres.exe"
   exit 0

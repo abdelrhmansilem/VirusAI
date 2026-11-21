@@ -72,6 +72,15 @@ jobs:
           tar -xJf "$txz" -C .cache/pg/pgsql
           if [ "${{ matrix.goos }}" = "windows" ]; then pg="postgres.exe"; else pg="postgres"; fi
           test -f ".cache/pg/pgsql/bin/${pg}" || { echo "::error::bin/${pg} missing after extract"; exit 1; }
+          # The zonky Windows binaries link the VC++ 2015-2022 runtime
+          # (vcruntime140.dll, plus msvcp140/vcruntime140_1 via the shipped wx
+          # tools) but do not bundle it; on clean machines postgres fails to
+          # start with no visible error. Microsoft's Distributable Code license
+          # permits shipping these DLLs inside our packages.
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            cp scripts/vc-redist/x64/vcruntime140.dll scripts/vc-redist/x64/vcruntime140_1.dll scripts/vc-redist/x64/msvcp140.dll .cache/pg/pgsql/bin/
+            test -f ".cache/pg/pgsql/bin/vcruntime140.dll" || { echo "::error::vc runtime dlls not copied"; exit 1; }
+          fi
           echo "VIRUSAI_PGSQL_DIR=${GITHUB_WORKSPACE}/.cache/pg/pgsql" >> "$GITHUB_ENV"
       - name: Build and package with build.sh
         env:
