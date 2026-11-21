@@ -49,9 +49,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <span className="font-bold text-[13px] tracking-wider text-foreground">
                     VIRUS<span className="text-[#C8102E]">AI</span>
                   </span>
-                  <span className="text-[9px] font-mono text-muted-foreground uppercase tracking-widest">
-                    Sec IDE v2.0
-                  </span>
                 </div>
               </Link>
             </SidebarMenuButton>

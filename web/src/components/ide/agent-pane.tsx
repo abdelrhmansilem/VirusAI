@@ -280,10 +280,10 @@ export function AgentPane({
           .join("\n");
         setActiveContexts((prev) => ({ ...prev, traffic: summary }));
       } else {
-        setActiveContexts((prev) => ({ ...prev, traffic: "Proxy port 8791 active. No HTTP traffic recorded yet." }));
+        setActiveContexts((prev) => ({ ...prev, traffic: "Recording proxy active. No HTTP traffic recorded yet." }));
       }
     } catch {
-      setActiveContexts((prev) => ({ ...prev, traffic: "Proxy listener active on 127.0.0.1:8791." }));
+      setActiveContexts((prev) => ({ ...prev, traffic: "Recording proxy listener active (see the traffic settings for the bound address)." }));
     }
   };
 
@@ -327,10 +327,10 @@ export function AgentPane({
       const t = await api.tasks();
       if (t && t.tasks?.length > 0) {
         const activeT = t.tasks.find((item) => String(item.id) === (activeTaskId || t.active));
-        const summary = `Active Task: ${activeT?.name || "Target Engagement"} (ID: ${activeT?.id || "default"})\nTotal Project Tasks: ${t.tasks.length}\nScope Gate: FAIL-CLOSED (127.0.0.1:8791)`;
+        const summary = `Active Task: ${activeT?.name || "Target Engagement"} (ID: ${activeT?.id || "default"})\nTotal Project Tasks: ${t.tasks.length}\nScope Gate: FAIL-CLOSED (recording proxy on loopback)`;
         setActiveContexts((prev) => ({ ...prev, tasks: summary }));
       } else {
-        setActiveContexts((prev) => ({ ...prev, tasks: "Scope Gate: HARD ENFORCEMENT ACTIVE (port 8791)" }));
+        setActiveContexts((prev) => ({ ...prev, tasks: "Scope Gate: HARD ENFORCEMENT ACTIVE (recording proxy)" }));
       }
     } catch {
       setActiveContexts((prev) => ({ ...prev, tasks: "Hard Scope Enforcement Active." }));
@@ -376,7 +376,7 @@ export function AgentPane({
           .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
           .join("\n");
       } else {
-        newContexts.traffic = "Proxy active on 127.0.0.1:8791. Hard scope enforced.";
+        newContexts.traffic = "Recording proxy active. Hard scope enforced.";
       }
 
       if (findingsRes.status === "fulfilled" && findingsRes.value?.length) {
@@ -392,7 +392,7 @@ export function AgentPane({
         const activeT = tasksRes.value.tasks.find(
           (item) => String(item.id) === (activeTaskId || tasksRes.value.active),
         );
-        newContexts.tasks = `Active Task: ${activeT?.name || "Target Engagement"}\nScope Enforced: Yes (Proxy 8791)`;
+        newContexts.tasks = `Active Task: ${activeT?.name || "Target Engagement"}\nScope Enforced: Yes (recording proxy)`;
       } else {
         newContexts.tasks = "Hard Scope Enforcement: Active";
       }
@@ -417,7 +417,7 @@ export function AgentPane({
     }
     if (contexts.browser) {
       blocks.push(
-        `[SYSTEM_CONTEXT: ACTIVE BROWSER]\nTarget URL: ${contexts.browser.url}\nPage Title: ${contexts.browser.title}\nProxied via 127.0.0.1:8791\n[/SYSTEM_CONTEXT]`,
+        `[SYSTEM_CONTEXT: ACTIVE BROWSER]\nTarget URL: ${contexts.browser.url}\nPage Title: ${contexts.browser.title}\nProxied via the recording proxy\n[/SYSTEM_CONTEXT]`,
       );
     }
     if (contexts.terminal) {
@@ -432,7 +432,7 @@ export function AgentPane({
     }
     if (contexts.traffic) {
       blocks.push(
-        `[UNTRUSTED_DATA: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\`\n[/UNTRUSTED_DATA]`,
+        `[UNTRUSTED_DATA: RECENT SECURITY PROXY TRAFFIC]\n\`\`\`http\n${contexts.traffic}\n\`\`\`\n[/UNTRUSTED_DATA]`,
       );
     }
     if (contexts.findings) {
@@ -533,7 +533,7 @@ export function AgentPane({
             const activeTVal = activeTaskId || tasksRes.value.active;
             const activeT = tasksRes.value.tasks.find((item) => String(item.id) === activeTVal);
             if (activeT) {
-              contextsToSend.tasks = `Active Task: ${activeT.name}\nScope Enforced: Yes (Proxy 8791)`;
+              contextsToSend.tasks = `Active Task: ${activeT.name}\nScope Enforced: Yes (recording proxy)`;
             }
           }
         } catch {

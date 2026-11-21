@@ -555,7 +555,7 @@ export function IdeShell() {
   return (
     <div className="flex h-full w-full flex-col bg-background text-foreground transition-colors duration-150">
       {/* ============================================================== */}
-      {/* UNIFIED WORKSPACE TOOLBAR (FOCUSED SEC IDE)                    */}
+      {/* UNIFIED WORKSPACE TOOLBAR (FOCUSED WORKSPACE TOOLBAR)                    */}
       {/* ============================================================== */}
       <header className="relative z-30 flex h-10 shrink-0 items-center justify-between border-b border-border bg-card/60 backdrop-blur-xs px-3">
         <div className="flex items-center gap-2">
