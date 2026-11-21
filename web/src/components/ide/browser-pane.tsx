@@ -244,9 +244,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
         <Globe className="mb-4 h-10 w-10 text-muted-foreground/50" />
         <p className="font-mono text-sm font-semibold tracking-widest text-foreground">SECURITY BROWSER</p>
         <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">
-          The instrumented browser is being hardened for release. It ships in an upcoming beta — the
-          engine&apos;s recording proxy, capture and scope gate are already live, so agent-driven browsing
-          and traffic work as usual.
+          The instrumented browser is being hardened for release. It ships in an upcoming beta — the engine&apos;s
+          recording proxy, capture and scope gate are already live, so agent-driven browsing and traffic work as usual.
         </p>
         <p className="mt-4 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
           COMING SOON

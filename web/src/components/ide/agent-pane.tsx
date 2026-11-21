@@ -283,7 +283,10 @@ export function AgentPane({
         setActiveContexts((prev) => ({ ...prev, traffic: "Recording proxy active. No HTTP traffic recorded yet." }));
       }
     } catch {
-      setActiveContexts((prev) => ({ ...prev, traffic: "Recording proxy listener active (see the traffic settings for the bound address)." }));
+      setActiveContexts((prev) => ({
+        ...prev,
+        traffic: "Recording proxy listener active (see the traffic settings for the bound address).",
+      }));
     }
   };
 
