@@ -222,11 +222,11 @@ func newKey(d Deps) actool.CoreTool {
 		"Dispatch a keyboard key to the live tab (Input.dispatchKeyEvent). Common keys: Enter, Tab, Escape, Backspace, ArrowDown, Control+A.",
 		false,
 		schema(map[string]any{
-			"key":        strParam("key name, e.g. Enter, Tab, a, Control+A"),
-			"code":       strParam("optional DOM code, e.g. KeyA, Enter"),
-			"modifiers":  intParam("CDP modifier bitmask: Alt=1, Ctrl=2, Meta=4, Shift=8"),
-			"text":       strParam("optional character to emit with the key"),
-			"key_code":   intParam("optional Windows virtual key code"),
+			"key":       strParam("key name, e.g. Enter, Tab, a, Control+A"),
+			"code":      strParam("optional DOM code, e.g. KeyA, Enter"),
+			"modifiers": intParam("CDP modifier bitmask: Alt=1, Ctrl=2, Meta=4, Shift=8"),
+			"text":      strParam("optional character to emit with the key"),
+			"key_code":  intParam("optional Windows virtual key code"),
 		}, "key"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			m, err := fields(in)
@@ -320,8 +320,8 @@ func newDOM(d Deps) actool.CoreTool {
 		"Read a bounded serialisation of the live tab's DOM (outerHTML), optionally for one CSS selector. Output is capped before it enters the model.",
 		true,
 		schema(map[string]any{
-			"selector":   strParam("optional CSS selector (default document.body)"),
-			"max_chars":  intParam("max characters to return (default 65536, cap 200000)"),
+			"selector":  strParam("optional CSS selector (default document.body)"),
+			"max_chars": intParam("max characters to return (default 65536, cap 200000)"),
 		}),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			m, err := fields(in)

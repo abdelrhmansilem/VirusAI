@@ -25,8 +25,8 @@ import (
 const EscapeMessage = "access denied: path escapes workspace root"
 
 const (
-	maxReadBytes = 1 << 20  // 1 MiB cap per fs_read
-	maxGrepFiles = 200      // bounded walk for fs_grep / fs_glob
+	maxReadBytes = 1 << 20 // 1 MiB cap per fs_read
+	maxGrepFiles = 200     // bounded walk for fs_grep / fs_glob
 	maxGrepHits  = 200
 	maxGlobHits  = 500
 	maxListItems = 500

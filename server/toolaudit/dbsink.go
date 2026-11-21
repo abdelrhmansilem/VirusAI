@@ -26,12 +26,12 @@ func (w *DBWriter) WriteAudit(_ context.Context, rec Record) error {
 		return nil
 	}
 	meta := map[string]any{
-		"started_at": rec.StartedAt.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
-		"task_id":    rec.TaskID,
-		"actor":      rec.Actor,
-		"target":     rec.Target,
-		"outcome":    rec.Outcome,
-		"error_code": rec.ErrorCode,
+		"started_at":  rec.StartedAt.UTC().Format("2006-01-02T15:04:05.000Z07:00"),
+		"task_id":     rec.TaskID,
+		"actor":       rec.Actor,
+		"target":      rec.Target,
+		"outcome":     rec.Outcome,
+		"error_code":  rec.ErrorCode,
 		"duration_ms": rec.Duration.Milliseconds(),
 	}
 	b, _ := json.Marshal(meta)

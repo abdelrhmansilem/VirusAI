@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/google/uuid"
 )
 

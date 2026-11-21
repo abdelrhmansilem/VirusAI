@@ -81,4 +81,3 @@ func (s *Server) queryGuardAudit(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, 200, res)
 }
-

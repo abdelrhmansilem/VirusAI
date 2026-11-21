@@ -67,15 +67,15 @@ func (mfs *MockFileSystem) ReadFile(path string) (string, error) {
 	if !exists {
 		return "", &MockFileNotFoundError{Path: path}
 	}
-	
+
 	if !file.Readable {
 		return "", &MockPermissionError{Path: path}
 	}
-	
+
 	if file.ReadErr != nil {
 		return "", file.ReadErr
 	}
-	
+
 	return file.Content, nil
 }
 
@@ -160,7 +160,7 @@ func (meb *MockEventBus) Reset() {
 // with realistic documentation structure.
 func CreateTestWorkspace() *MockFileSystem {
 	mfs := NewMockFileSystem()
-	
+
 	// Add PRD.md
 	mfs.AddFile("PRD.md", `# Test PRD
 ## System Architecture
@@ -168,18 +168,18 @@ Core system components.
 ## Network Ports
 Port assignments.
 `)
-	
+
 	// Add README.md
 	mfs.AddFile("README.md", `# Test README
 ## Overview
 Project overview.
 `)
-	
+
 	// Add spec documents
 	mfs.AddFile(".kiro/specs/feature-001/requirements.md", `# Requirements
 ## Glossary
 - **Term1**: Definition 1
 `)
-	
+
 	return mfs
 }

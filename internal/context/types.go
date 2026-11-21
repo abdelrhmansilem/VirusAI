@@ -172,29 +172,29 @@ type AgentSessionInfo struct {
 
 // SessionStats contains aggregate statistics about all agent sessions.
 type SessionStats struct {
-	ActiveAgents     int       // Currently active agents
-	PeakConcurrent   int       // Historical peak concurrent agents
-	TotalSessions    int64     // Total sessions ever started
-	TotalQueries     int64     // Total queries across all agents
-	AverageCacheHit  float64   // Average cache hit rate (0.0-1.0)
-	LastReloadTime   time.Time // When context was last reloaded
-	CurrentIndexVer  string    // Current context index version
+	ActiveAgents    int       // Currently active agents
+	PeakConcurrent  int       // Historical peak concurrent agents
+	TotalSessions   int64     // Total sessions ever started
+	TotalQueries    int64     // Total queries across all agents
+	AverageCacheHit float64   // Average cache hit rate (0.0-1.0)
+	LastReloadTime  time.Time // When context was last reloaded
+	CurrentIndexVer string    // Current context index version
 }
 
 // PerformanceReport contains performance metrics for the context system.
 type PerformanceReport struct {
-	QueryLatencyP50  time.Duration // Median query latency
-	QueryLatencyP95  time.Duration // 95th percentile query latency
-	QueryLatencyP99  time.Duration // 99th percentile query latency
-	CacheHitRate     float64       // Overall cache hit rate (0.0-1.0)
-	ConcurrentQueries int          // Current concurrent queries
-	MemoryUsageBytes int64         // Total memory usage
+	QueryLatencyP50   time.Duration // Median query latency
+	QueryLatencyP95   time.Duration // 95th percentile query latency
+	QueryLatencyP99   time.Duration // 99th percentile query latency
+	CacheHitRate      float64       // Overall cache hit rate (0.0-1.0)
+	ConcurrentQueries int           // Current concurrent queries
+	MemoryUsageBytes  int64         // Total memory usage
 }
 
 // ValidationReport contains the results of round-trip validation.
 type ValidationReport struct {
-	Success      bool              // Whether validation passed
-	Discrepancies []ValidationError // List of discrepancies found
-	TestedFiles  int               // Number of files validated
-	TestedHeadings int             // Number of headings validated
+	Success        bool              // Whether validation passed
+	Discrepancies  []ValidationError // List of discrepancies found
+	TestedFiles    int               // Number of files validated
+	TestedHeadings int               // Number of headings validated
 }

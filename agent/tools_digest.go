@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/abdelrhmansilem/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // digestMemberEntry builds the compact per-member view expand_digest returns —

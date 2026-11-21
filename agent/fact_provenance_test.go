@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/abdelrhmansilem/virusai/db"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/abdelrhmansilem/virusai/db"
 )
 
 // normalizeFactSource: empty is inference, every enum value is kept, case and

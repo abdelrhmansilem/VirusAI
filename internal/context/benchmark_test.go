@@ -10,7 +10,7 @@ import (
 // Target: <500ms for first agent initialization
 func BenchmarkContextLoad(b *testing.B) {
 	workspaceRoot := "testdata/workspace"
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// loader := NewContextLoader(workspaceRoot)
@@ -28,11 +28,11 @@ func BenchmarkContextLoad(b *testing.B) {
 // Target: <100ms for subsequent agents
 func BenchmarkContextLoadWithCache(b *testing.B) {
 	workspaceRoot := "testdata/workspace"
-	
+
 	// Pre-warm the cache
 	// loader := NewContextLoader(workspaceRoot)
 	// loader.LoadWithCache()
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// loader := NewContextLoader(workspaceRoot)
@@ -50,7 +50,7 @@ func BenchmarkContextLoadWithCache(b *testing.B) {
 func BenchmarkGetComponentArchitecture(b *testing.B) {
 	// Setup: Load context once
 	// queryInterface := setupTestQueryInterface(b)
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// _, err := queryInterface.GetComponentArchitecture("Core Engine")
@@ -66,7 +66,7 @@ func BenchmarkGetComponentArchitecture(b *testing.B) {
 func BenchmarkSearchDocumentation(b *testing.B) {
 	// Setup: Load context once
 	// queryInterface := setupTestQueryInterface(b)
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// _, err := queryInterface.SearchDocumentation("proxy scope gate")
@@ -82,7 +82,7 @@ func BenchmarkSearchDocumentation(b *testing.B) {
 func BenchmarkGetGlossaryTerm(b *testing.B) {
 	// Setup: Load context once
 	// queryInterface := setupTestQueryInterface(b)
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// _, err := queryInterface.GetGlossaryTerm("Context_Index")
@@ -98,7 +98,7 @@ func BenchmarkGetGlossaryTerm(b *testing.B) {
 func BenchmarkConcurrent10Agents(b *testing.B) {
 	// Setup: Load context once
 	// queryInterface := setupTestQueryInterface(b)
-	
+
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
@@ -116,7 +116,7 @@ func BenchmarkConcurrent10Agents(b *testing.B) {
 func BenchmarkConcurrent50Agents(b *testing.B) {
 	// Setup: Load context once
 	// queryInterface := setupTestQueryInterface(b)
-	
+
 	b.SetParallelism(50)
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
@@ -134,7 +134,7 @@ func BenchmarkAtomicIndexSwap(b *testing.B) {
 	// Setup: Create two context indexes
 	// oldIndex := createTestIndex(b)
 	// newIndex := createTestIndex(b)
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// Simulate atomic pointer swap
@@ -149,7 +149,7 @@ func BenchmarkParseMarkdown(b *testing.B) {
 	// Setup
 	// loader := NewContextLoader("testdata/workspace")
 	testFile := "testdata/workspace/PRD.md"
-	
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// _, err := loader.ParseMarkdown(testFile)
@@ -168,7 +168,7 @@ func BenchmarkParseMarkdown(b *testing.B) {
 // 	if err != nil {
 // 		tb.Fatalf("Failed to load test context: %v", err)
 // 	}
-// 	
+//
 // 	qi := &QueryInterface{}
 // 	qi.currentIndex.Store(index)
 // 	return qi

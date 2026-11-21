@@ -32,12 +32,12 @@ func TestIsPaceMarker(t *testing.T) {
 	enc := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 	for v, want := range map[string]bool{
 		"Basic " + enc("virusai-pace:virusai-pace"):  true,
-		"basic " + enc("virusai-pace:x"):           true,
-		"Basic " + enc("user:pass"):              false,
+		"basic " + enc("virusai-pace:x"):             true,
+		"Basic " + enc("user:pass"):                  false,
 		"Bearer " + enc("virusai-pace:virusai-pace"): false,
-		"Basic !!!":                              false,
-		"Basic":                                  false,
-		"":                                       false,
+		"Basic !!!": false,
+		"Basic":     false,
+		"":          false,
 	} {
 		if got := IsPaceMarker(v); got != want {
 			t.Errorf("IsPaceMarker(%q) = %v, want %v", v, got, want)
@@ -62,7 +62,7 @@ func TestTaskIDFromProxyAuthorization(t *testing.T) {
 		}
 	}
 	// The password field never changes the pacing decision.
-	for _, v := range []string{"Basic " + enc("virusai-pace:task-42"), "Basic " + enc("virusai-pace:") } {
+	for _, v := range []string{"Basic " + enc("virusai-pace:task-42"), "Basic " + enc("virusai-pace:")} {
 		if !IsPaceMarker(v) {
 			t.Errorf("IsPaceMarker(%q) = false, want true (password must not affect pacing)", v)
 		}

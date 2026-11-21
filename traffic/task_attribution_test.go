@@ -55,7 +55,7 @@ func TestSinkToScopeGateTaskAttribution(t *testing.T) {
 	// before the sink deletes Proxy-Authorization).
 	for _, tc := range []struct {
 		conn   *mproxy.ClientConn
-	 taskID string
+		taskID string
 	}{
 		{connA, "task-A"},
 		{connB, "task-B"},

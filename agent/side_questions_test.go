@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/abdelrhmansilem/virusai/db"
-	"github.com/abdelrhmansilem/virusai/sidequestion"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/sidequestion"
 )
 
 type sideAgentProvider struct {

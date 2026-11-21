@@ -113,7 +113,7 @@ func (th *TestHelper) AssertContains(haystack, needle string, msgAndArgs ...inte
 func (th *TestHelper) AssertLen(collection interface{}, expectedLen int, msgAndArgs ...interface{}) {
 	th.t.Helper()
 	var actualLen int
-	
+
 	switch v := collection.(type) {
 	case string:
 		actualLen = len(v)
@@ -125,7 +125,7 @@ func (th *TestHelper) AssertLen(collection interface{}, expectedLen int, msgAndA
 		th.t.Fatalf("AssertLen: unsupported type %T", collection)
 		return
 	}
-	
+
 	if actualLen != expectedLen {
 		if len(msgAndArgs) > 0 {
 			th.t.Fatalf("%v: expected length %d, got %d", msgAndArgs[0], expectedLen, actualLen)

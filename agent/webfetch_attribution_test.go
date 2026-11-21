@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/abdelrhmansilem/virusai/egress"
 	"github.com/abdelrhmansilem/virusai/intercept"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // TestWebFetchStampsTaskFromContextScope proves FR-A production wiring on the

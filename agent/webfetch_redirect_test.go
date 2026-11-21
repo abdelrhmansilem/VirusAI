@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Autumn-27/norma/llm"
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/abdelrhmansilem/virusai/guard"
 	"github.com/abdelrhmansilem/virusai/intercept"
-	"github.com/Autumn-27/norma/llm"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // Step 1.9: the WebFetch tool of every agent kind checks each redirect hop

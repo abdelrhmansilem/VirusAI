@@ -45,9 +45,9 @@ type scopeGate struct {
 	exempt         ScopeExempt
 }
 
-func (g *scopeGate) SetLoader(l ScopeLoader) { g.loader = l }
+func (g *scopeGate) SetLoader(l ScopeLoader)                 { g.loader = l }
 func (g *scopeGate) SetLoaderWithTask(l ScopeLoaderWithTask) { g.loaderWithTask = l }
-func (g *scopeGate) SetExempt(e ScopeExempt) { g.exempt = e }
+func (g *scopeGate) SetExempt(e ScopeExempt)                 { g.exempt = e }
 
 // ClientConnected forces lazy upstream dialing. With the library default
 // (UpstreamCert=true) go-mitmproxy opens a TLS connection to the target to fetch

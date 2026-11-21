@@ -6,12 +6,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/abdelrhmansilem/virusai/db"
-	"github.com/abdelrhmansilem/virusai/intercept"
-	"github.com/abdelrhmansilem/virusai/sidequestion"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/sidequestion"
 )
 
 // captureRun drives one agent turn-to-completion over Session.Prompt and emits a
