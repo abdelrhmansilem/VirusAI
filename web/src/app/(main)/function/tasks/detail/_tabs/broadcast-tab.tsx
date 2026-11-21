@@ -29,11 +29,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { setVisibleInterval } from "@/lib/polling";
 import { type Tone, toneClasses, toneDot } from "@/lib/status";
 import { taskAssetTypeLabel } from "@/lib/task-assets";
 import type { Edge, ExploreKind, FindingAsset, NewAssetType, TaskNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { setVisibleInterval } from "@/lib/polling";
 
 const PAGE_SIZES = [20, 50, 100];
 const POLL_MS = 8000;
@@ -621,7 +621,11 @@ export function BroadcastTab({ taskId }: { taskId: string }) {
               setOrder((o) => (o === "desc" ? "asc" : "desc"));
               setPage(1);
             }}
-            aria-label={order === "desc" ? "Currently newest first; click to switch to oldest first" : "Currently oldest first; click to switch to newest first"}
+            aria-label={
+              order === "desc"
+                ? "Currently newest first; click to switch to oldest first"
+                : "Currently oldest first; click to switch to newest first"
+            }
           >
             {order === "desc" ? <ArrowDownIcon /> : <ArrowUpIcon />}
             {order === "desc" ? "Newest first" : "Oldest first"}
@@ -660,7 +664,9 @@ export function BroadcastTab({ taskId }: { taskId: string }) {
           </div>
         ) : items.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {query || kinds.length > 0 ? "No broadcasts match the filters." : "This task has not produced any exploration nodes yet."}
+            {query || kinds.length > 0
+              ? "No broadcasts match the filters."
+              : "This task has not produced any exploration nodes yet."}
           </p>
         ) : (
           groups.map((group) => (

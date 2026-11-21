@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+
 import { Plus, RefreshCw, SquareTerminal, Terminal as TerminalIcon, X } from "lucide-react";
+
 import { TerminalView } from "@/components/ide/terminal-pane";
 import { auth } from "@/lib/auth";
 
@@ -21,9 +23,7 @@ export default function TerminalPage() {
   const [profiles, setProfiles] = React.useState<ShellProfile[]>([
     { id: "powershell", label: "PowerShell", default: true },
   ]);
-  const [tabs, setTabs] = React.useState<Tab[]>([
-    { id: "term-1", profile: "powershell", label: "PowerShell" },
-  ]);
+  const [tabs, setTabs] = React.useState<Tab[]>([{ id: "term-1", profile: "powershell", label: "PowerShell" }]);
   const [activeTab, setActiveTab] = React.useState("term-1");
 
   React.useEffect(() => {

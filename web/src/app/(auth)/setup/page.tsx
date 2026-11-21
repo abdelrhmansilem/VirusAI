@@ -1,13 +1,15 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+
 import { useRouter, useSearchParams } from "next/navigation";
+
 import { AlertTriangle, CheckCircle2, KeyRound, Lock, ShieldAlert, Sparkles, Terminal } from "lucide-react";
 
+import { VirusAiLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { VirusAiLogo } from "@/components/brand/logo";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/auth";
 
@@ -30,11 +32,14 @@ function SetupForm() {
       setSetupToken(tokenParam);
     } else if (typeof window !== "undefined" && (window as any).virusai?.getInitialState) {
       // 2. Or from Electron preload bridge
-      (window as any).virusai.getInitialState().then((state: any) => {
-        if (state?.setupToken) {
-          setSetupToken(state.setupToken);
-        }
-      }).catch(() => undefined);
+      (window as any).virusai
+        .getInitialState()
+        .then((state: any) => {
+          if (state?.setupToken) {
+            setSetupToken(state.setupToken);
+          }
+        })
+        .catch(() => undefined);
     }
 
     api
@@ -121,9 +126,7 @@ function SetupForm() {
             VIRUS<span className="text-[#C8102E]">AI</span>
           </h1>
           <p className="mt-1 text-xs font-mono text-[#8A8D93]">
-            {unavailable
-              ? "ENGINE GATEWAY OFFLINE"
-              : "CONFIGURE PRIMARY OPERATOR CREDENTIALS"}
+            {unavailable ? "ENGINE GATEWAY OFFLINE" : "CONFIGURE PRIMARY OPERATOR CREDENTIALS"}
           </p>
         </div>
 
@@ -134,7 +137,8 @@ function SetupForm() {
                 <ShieldAlert className="size-4 text-[#C8102E]" />
                 Connection Notice
               </div>
-              {error || "The VirusAI backend service or database cluster is not currently responding on 127.0.0.1:8790."}
+              {error ||
+                "The VirusAI backend service or database cluster is not currently responding on 127.0.0.1:8790."}
               <p className="mt-2 text-[11px] text-[#8A8D93]">
                 Ensure PostgreSQL is active and start the application via the desktop launcher or terminal.
               </p>
@@ -153,9 +157,7 @@ function SetupForm() {
               <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-400">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="size-4 text-emerald-400" />
-                  <span className="font-mono text-[11px] font-medium tracking-wide">
-                    Desktop Setup Token Verified
-                  </span>
+                  <span className="font-mono text-[11px] font-medium tracking-wide">Desktop Setup Token Verified</span>
                 </div>
                 <button
                   type="button"

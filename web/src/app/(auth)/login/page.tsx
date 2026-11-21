@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Lock, Shield, ShieldCheck, Terminal, Radio } from "lucide-react";
+
+import { AlertTriangle, Lock, Radio, Shield, ShieldCheck, Terminal } from "lucide-react";
 
 import { VirusAiLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -95,11 +97,12 @@ export default function LoginPage() {
   return (
     <div className="relative flex min-h-dvh w-full items-center justify-center bg-[#0B0B0C] px-4 py-8 font-sans overflow-hidden selection:bg-[#C8102E]/30 selection:text-white">
       {/* Background Cyber Grid & Vignette */}
-      <div 
+      <div
         className="pointer-events-none absolute inset-0 opacity-[0.04]"
         style={{
-          backgroundImage: "linear-gradient(#8A8D93 1px, transparent 1px), linear-gradient(to right, #8A8D93 1px, transparent 1px)",
-          backgroundSize: "32px 32px"
+          backgroundImage:
+            "linear-gradient(#8A8D93 1px, transparent 1px), linear-gradient(to right, #8A8D93 1px, transparent 1px)",
+          backgroundSize: "32px 32px",
         }}
       />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#0B0B0C_85%)]" />
@@ -218,7 +221,7 @@ export default function LoginPage() {
         {/* Footer Meta */}
         <div className="mt-8 border-t border-white/5 pt-4 text-center">
           <p className="text-[11px] font-mono text-[#8A8D93]/70">
-            SYSTEM PROTECTED // HARD SCOPE ENFORCEMENT ACTIVE
+            {"SYSTEM PROTECTED // HARD SCOPE ENFORCEMENT ACTIVE"}
           </p>
         </div>
       </div>
@@ -235,9 +238,7 @@ export default function LoginPage() {
                 <DialogTitle className="text-lg font-bold tracking-tight text-white">
                   VirusAI Rules of Engagement
                 </DialogTitle>
-                <p className="text-xs text-[#8A8D93]">
-                  Authorized Penetration Testing & Bug Hunting Protocol
-                </p>
+                <p className="text-xs text-[#8A8D93]">Authorized Penetration Testing & Bug Hunting Protocol</p>
               </div>
             </div>
           </DialogHeader>
@@ -248,27 +249,31 @@ export default function LoginPage() {
             className="max-h-[50vh] space-y-4 overflow-y-auto pr-2 text-xs leading-relaxed text-[#8A8D93]"
           >
             <div className="rounded-lg border border-white/10 bg-black/40 p-3 text-white/90">
-              VirusAI is a local, self-contained Offensive Security Workspace and IDE designed exclusively for authorized penetration testing, bug bounty hunting, security research, and vulnerability verification.
+              VirusAI is a local, self-contained Offensive Security Workspace and IDE designed exclusively for
+              authorized penetration testing, bug bounty hunting, security research, and vulnerability verification.
             </div>
 
             <section className="space-y-1">
               <h4 className="font-semibold text-white">1. Authorized Target Scope</h4>
               <p>
-                Every engagement conducted through VirusAI must operate strictly within written client authorization, explicit bug bounty program scope, or private test labs.
+                Every engagement conducted through VirusAI must operate strictly within written client authorization,
+                explicit bug bounty program scope, or private test labs.
               </p>
             </section>
 
             <section className="space-y-1">
               <h4 className="font-semibold text-white">2. Scope Guard Mechanism</h4>
               <p>
-                VirusAI employs hard egress controls preventing out-of-scope traffic interception and unpermitted exploitation actions. Tampering with internal safety barriers is prohibited.
+                VirusAI employs hard egress controls preventing out-of-scope traffic interception and unpermitted
+                exploitation actions. Tampering with internal safety barriers is prohibited.
               </p>
             </section>
 
             <section className="space-y-1">
               <h4 className="font-semibold text-white">3. Data Privacy & Local Sovereignty</h4>
               <p>
-                All captured traffic, evidence snapshots, and validated findings remain exclusively on your local workstation. No telemetry or target data is dispatched to external servers.
+                All captured traffic, evidence snapshots, and validated findings remain exclusively on your local
+                workstation. No telemetry or target data is dispatched to external servers.
               </p>
             </section>
           </div>

@@ -115,8 +115,6 @@ export const interceptApi = {
     if (filter?.limit) q.set("limit", String(filter.limit));
     if (filter?.offset) q.set("offset", String(filter.offset));
     const qs = q.toString();
-    return get<{ entries: any[]; total: number; limit: number; offset: number }>(
-      `/guard/audit${qs ? `?${qs}` : ""}`,
-    );
+    return get<{ entries: any[]; total: number; limit: number; offset: number }>(`/guard/audit${qs ? `?${qs}` : ""}`);
   },
 };

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import { ProxyWorkbench } from "@/components/ide/proxy-workbench";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 

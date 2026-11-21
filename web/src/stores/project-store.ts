@@ -1,7 +1,8 @@
 import { create } from "zustand";
+
 import { api } from "@/lib/api";
-import { bridge } from "@/lib/virusai";
 import type { Project } from "@/lib/types";
+import { bridge } from "@/lib/virusai";
 
 interface ProjectStoreState {
   projects: Project[];
@@ -36,7 +37,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
         api.tasks().catch(() => null),
       ]);
 
-      let combined: Project[] = Array.isArray(list) ? [...list] : [];
+      const combined: Project[] = Array.isArray(list) ? [...list] : [];
 
       if (taskRes && Array.isArray(taskRes.tasks) && taskRes.tasks.length > 0) {
         for (const t of taskRes.tasks) {
@@ -79,10 +80,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   selectProject: async (p) => {
     try {
       set({ loading: true, activeProject: p });
-      await Promise.allSettled([
-        api.activateProject(p.id),
-        api.setActive(String(p.id)),
-      ]);
+      await Promise.allSettled([api.activateProject(p.id), api.setActive(String(p.id))]);
 
       const b = bridge();
       if (p.workspace_root && b?.fs?.setRoot) {
@@ -187,7 +185,13 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
       // 2. Also attempt deleting corresponding task if exists
       try {
-        await api.deleteTask(String(p.id), { delete_assets: false, delete_traffic: false, delete_files: false, delete_findings: false, delete_llm_records: false });
+        await api.deleteTask(String(p.id), {
+          delete_assets: false,
+          delete_traffic: false,
+          delete_files: false,
+          delete_findings: false,
+          delete_llm_records: false,
+        });
       } catch {}
 
       // 3. Update store state

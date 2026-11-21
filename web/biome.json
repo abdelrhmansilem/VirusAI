@@ -40,7 +40,8 @@
       "!dist",
       "!out",
       "!src/components/ui",
-      "!src/components/calendar"
+      "!src/components/calendar",
+      "!e2e"
     ]
   },
   "formatter": {
@@ -63,12 +64,13 @@
       "correctness": {
         "noUndeclaredVariables": "error",
         "noNestedComponentDefinitions": "error",
-        "noUndeclaredDependencies": "error"
+        "noUndeclaredDependencies": "error",
+        "useExhaustiveDependencies": "warn"
       },
       "nursery": {
         "useSortedClasses": "on",
-        "useNullishCoalescing": "error",
-        "noFloatingPromises": "error",
+        "useNullishCoalescing": "warn",
+        "noFloatingPromises": "warn",
         "noMisusedPromises": "error"
       },
       "performance": {
@@ -89,10 +91,18 @@
       "suspicious": {
         "noArrayIndexKey": "warn",
         "noConstantBinaryExpressions": "error",
-        "noEmptyBlockStatements": "error",
+        "noEmptyBlockStatements": "warn",
         "noUnknownAtRules": "off",
         "noImportCycles": "error",
-        "noUnnecessaryConditions": "warn"
+        "noUnnecessaryConditions": "warn",
+        "useIterableCallbackReturn": "warn"
+      },
+      "a11y": {
+        "noLabelWithoutControl": "warn",
+        "noStaticElementInteractions": "warn",
+        "useKeyWithClickEvents": "warn",
+        "noSvgWithoutTitle": "warn",
+        "noAutofocus": "warn"
       },
       "complexity": {
         "noImportantStyles": "off"

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import {
   Activity as ActivityIcon,
   Bot,
@@ -21,9 +22,10 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { useOmniAgentStore } from "@/stores/omni-agent-store";
+
 import { AgentPane } from "@/components/ide/agent-pane";
 import { api } from "@/lib/api";
+import { useOmniAgentStore } from "@/stores/omni-agent-store";
 
 export function GlobalOmniAgent() {
   const isOpen = useOmniAgentStore((s) => s.isOpen);
@@ -115,8 +117,8 @@ export function GlobalOmniAgent() {
             <div className="relative flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs">
               <Zap className="size-3.5 fill-current animate-pulse" />
               <span className="absolute -top-0.5 -right-0.5 flex size-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex size-2 rounded-full bg-emerald-500"></span>
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
               </span>
             </div>
           </button>

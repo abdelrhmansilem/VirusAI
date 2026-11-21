@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import {
   Bot,
   Brain,
@@ -29,10 +30,11 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { api } from "@/lib/api";
 import { toast } from "sonner";
-import type { Activity, Agent, Conversation, LLMProfile } from "@/lib/types";
+
 import { MarkdownPreview } from "@/components/ide/markdown-preview";
+import { api } from "@/lib/api";
+import type { Activity, Agent, Conversation, LLMProfile } from "@/lib/types";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 
 export interface ActiveContextMap {
@@ -190,7 +192,7 @@ export function AgentPane({
     try {
       const agentToUse = agents.some((a) => a.key === selectedAgent)
         ? selectedAgent
-        : (agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto");
+        : agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto";
       const conv = await api.createConversation(
         agentToUse,
         `Hunt Session ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
@@ -213,7 +215,10 @@ export function AgentPane({
         delete next.terminal;
         return next;
       }
-      const snippet = terminalBuffer.trim() || useOmniAgentStore.getState().terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
+      const snippet =
+        terminalBuffer.trim() ||
+        useOmniAgentStore.getState().terminalBuffer.trim() ||
+        "PS C:\\Users\\abdelrhman silem> Ready";
       return {
         ...prev,
         terminal: snippet.slice(-1200),
@@ -245,7 +250,10 @@ export function AgentPane({
         return next;
       }
       const path = activeFilePath || useOmniAgentStore.getState().activeFilePath || "notes/scratchpad.md";
-      const content = activeFileContent || useOmniAgentStore.getState().activeFileContent || "# VirusAI Scratchpad\nTarget recon ready.";
+      const content =
+        activeFileContent ||
+        useOmniAgentStore.getState().activeFileContent ||
+        "# VirusAI Scratchpad\nTarget recon ready.";
       return {
         ...prev,
         file: { path, content: content.slice(0, 2000) },
@@ -335,7 +343,10 @@ export function AgentPane({
     const newContexts: ActiveContextMap = {};
 
     // 1. Terminal
-    const termSnippet = terminalBuffer.trim() || useOmniAgentStore.getState().terminalBuffer.trim() || "PS C:\\Users\\abdelrhman silem> Ready";
+    const termSnippet =
+      terminalBuffer.trim() ||
+      useOmniAgentStore.getState().terminalBuffer.trim() ||
+      "PS C:\\Users\\abdelrhman silem> Ready";
     newContexts.terminal = termSnippet.slice(-1200);
 
     // 2. Browser
@@ -359,9 +370,7 @@ export function AgentPane({
       ]);
 
       const trList =
-        trafficRes.status === "fulfilled"
-          ? trafficRes.value?.exchanges || trafficRes.value?.items || []
-          : [];
+        trafficRes.status === "fulfilled" ? trafficRes.value?.exchanges || trafficRes.value?.items || [] : [];
       if (trList.length > 0) {
         newContexts.traffic = trList
           .map((ex) => `${ex.method} ${ex.url || `${ex.host}${ex.path || ""}`} -> ${ex.status}`)
@@ -380,7 +389,9 @@ export function AgentPane({
       }
 
       if (tasksRes.status === "fulfilled" && tasksRes.value?.tasks?.length) {
-        const activeT = tasksRes.value.tasks.find((item) => String(item.id) === (activeTaskId || tasksRes.value.active));
+        const activeT = tasksRes.value.tasks.find(
+          (item) => String(item.id) === (activeTaskId || tasksRes.value.active),
+        );
         newContexts.tasks = `Active Task: ${activeT?.name || "Target Engagement"}\nScope Enforced: Yes (Proxy 8791)`;
       } else {
         newContexts.tasks = "Hard Scope Enforcement: Active";
@@ -410,13 +421,19 @@ export function AgentPane({
       );
     }
     if (contexts.terminal) {
-      blocks.push(`[UNTRUSTED_DATA: TERMINAL BUFFER]\n\`\`\`powershell\n${contexts.terminal}\n\`\`\`\n[/UNTRUSTED_DATA]`);
+      blocks.push(
+        `[UNTRUSTED_DATA: TERMINAL BUFFER]\n\`\`\`powershell\n${contexts.terminal}\n\`\`\`\n[/UNTRUSTED_DATA]`,
+      );
     }
     if (contexts.file) {
-      blocks.push(`[UNTRUSTED_DATA: ACTIVE FILE: ${contexts.file.path}]\n\`\`\`text\n${contexts.file.content}\n\`\`\`\n[/UNTRUSTED_DATA]`);
+      blocks.push(
+        `[UNTRUSTED_DATA: ACTIVE FILE: ${contexts.file.path}]\n\`\`\`text\n${contexts.file.content}\n\`\`\`\n[/UNTRUSTED_DATA]`,
+      );
     }
     if (contexts.traffic) {
-      blocks.push(`[UNTRUSTED_DATA: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\`\n[/UNTRUSTED_DATA]`);
+      blocks.push(
+        `[UNTRUSTED_DATA: RECENT SECURITY PROXY TRAFFIC (8791)]\n\`\`\`http\n${contexts.traffic}\n\`\`\`\n[/UNTRUSTED_DATA]`,
+      );
     }
     if (contexts.findings) {
       blocks.push(`[SYSTEM_CONTEXT: CONFIRMED FINDINGS & VULNERABILITIES]\n${contexts.findings}\n[/SYSTEM_CONTEXT]`);
@@ -437,7 +454,7 @@ export function AgentPane({
       try {
         const agentToUse = agents.some((a) => a.key === selectedAgent)
           ? selectedAgent
-          : (agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto");
+          : agents.find((a) => a.key === "auto")?.key || agents[0]?.key || "auto";
         const conv = await api.createConversation(agentToUse, "Omni Copilot Session", selectedProfile);
         convId = conv.id;
         setCurrentId(conv.id);
@@ -459,7 +476,8 @@ export function AgentPane({
       if (!contextsToSend.browser) {
         const bUrl = activeBrowserUrl || useOmniAgentStore.getState().activeBrowserUrl;
         const bTitle = activeBrowserTitle || useOmniAgentStore.getState().activeBrowserTitle;
-        if (bUrl && bUrl !== "about:blank") contextsToSend.browser = { url: bUrl, title: bTitle || "Active Browser Tab" };
+        if (bUrl && bUrl !== "about:blank")
+          contextsToSend.browser = { url: bUrl, title: bTitle || "Active Browser Tab" };
       }
       if (!contextsToSend.file) {
         const fPath = activeFilePath || useOmniAgentStore.getState().activeFilePath;
@@ -479,7 +497,13 @@ export function AgentPane({
               : [];
           if (rawTraffic.length) {
             // Filter noise: skip static extensions, fonts, trackers, and telemetry
-            const IGNORE_HOSTS = ["gstatic.com", "google.com", "googleapis.com", "googletagmanager.com", "doubleclick.net"];
+            const IGNORE_HOSTS = [
+              "gstatic.com",
+              "google.com",
+              "googleapis.com",
+              "googletagmanager.com",
+              "doubleclick.net",
+            ];
             const STATIC_REGEX = /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|map)(\?.*)?$/i;
             const relevant = rawTraffic.filter((ex) => {
               const u = ex.url || `${ex.host || ""}${ex.path || ""}`;
@@ -500,7 +524,12 @@ export function AgentPane({
               .map((f) => `- [${f.severity.toUpperCase()}] ${f.name} on ${f.domain || f.url || "target"}`)
               .join("\n");
           }
-          if (tasksRes.status === "fulfilled" && tasksRes.value && "tasks" in tasksRes.value && tasksRes.value.tasks?.length) {
+          if (
+            tasksRes.status === "fulfilled" &&
+            tasksRes.value &&
+            "tasks" in tasksRes.value &&
+            tasksRes.value.tasks?.length
+          ) {
             const activeTVal = activeTaskId || tasksRes.value.active;
             const activeT = tasksRes.value.tasks.find((item) => String(item.id) === activeTVal);
             if (activeT) {
@@ -562,11 +591,12 @@ export function AgentPane({
   const extractCodeBlocks = (content: string) => {
     const codeBlockRegex = /```(?:powershell|bash|sh|cmd)?\n([\s\S]*?)```/g;
     const matches: string[] = [];
-    let match;
-    while ((match = codeBlockRegex.exec(content)) !== null) {
+    let match: RegExpExecArray | null = codeBlockRegex.exec(content);
+    while (match !== null) {
       if (match[1]?.trim()) {
         matches.push(match[1].trim());
       }
+      match = codeBlockRegex.exec(content);
     }
     return matches;
   };
@@ -646,12 +676,14 @@ export function AgentPane({
                 type="button"
                 onClick={() => {
                   void handleAttachAll();
-                  setInput("Correlate the active browser page, terminal buffer, and proxy traffic to discover attack vectors.");
+                  setInput(
+                    "Correlate the active browser page, terminal buffer, and proxy traffic to discover attack vectors.",
+                  );
                 }}
                 className="flex items-center gap-2 rounded border border-[#C8102E]/40 bg-[#C8102E]/10 p-2 text-[10px] text-foreground hover:bg-[#C8102E]/20 transition-colors"
               >
                 <Zap className="size-3.5 text-[#C8102E] shrink-0" />
-                <span>⚡ Attach All Context & Run Comprehensive Surface Audit</span>
+                <span>âš¡ Attach All Context & Run Comprehensive Surface Audit</span>
               </button>
 
               <button
@@ -659,7 +691,7 @@ export function AgentPane({
                 onClick={() => setInput("Review active target scope and suggest initial recon attack paths.")}
                 className="rounded border border-border bg-card p-2 text-[10px] text-foreground hover:border-[#C8102E]/40 hover:bg-[#C8102E]/10 transition-colors shadow-2xs"
               >
-                🎯 "Review active target scope and suggest recon attack paths."
+                ðŸŽ¯ "Review active target scope and suggest recon attack paths."
               </button>
             </div>
           </div>
@@ -667,68 +699,73 @@ export function AgentPane({
           messages
             .filter((msg) => msg.kind !== "usage" && Boolean((msg.detail || msg.summary || "").trim()))
             .map((msg, idx) => {
-            const isUser = msg.kind === "user" || msg.worker === "user";
-            const userContent = msg.summary || msg.detail || "";
-            const msgText = isUser ? userContent : (msg.detail || msg.summary || "");
-            const hasExtraContext = isUser && Boolean(msg.detail && msg.summary && msg.detail !== msg.summary);
-            const codeBlocks = !isUser ? extractCodeBlocks(msgText) : [];
+              const isUser = msg.kind === "user" || msg.worker === "user";
+              const userContent = msg.summary || msg.detail || "";
+              const msgText = isUser ? userContent : msg.detail || msg.summary || "";
+              const hasExtraContext = isUser && Boolean(msg.detail && msg.summary && msg.detail !== msg.summary);
+              const codeBlocks = !isUser ? extractCodeBlocks(msgText) : [];
 
-            return (
-              <div
-                key={msg.seq || idx}
-                className={`flex flex-col gap-1.5 rounded-lg p-3 text-xs leading-relaxed ${
-                  isUser
-                    ? "ml-6 border border-[#C8102E]/30 bg-[#C8102E]/10 text-foreground"
-                    : "mr-4 border border-border bg-card text-foreground shadow-xs"
-                }`}
-              >
-                <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
-                  <span className="flex items-center gap-1 font-semibold text-foreground">
-                    {isUser ? "OPERATOR" : <span className="text-[#C8102E]">VIRUSAI AGENT</span>}
-                  </span>
-                  <span>{new Date(msg.ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                </div>
+              return (
+                <div
+                  key={msg.seq || idx}
+                  className={`flex flex-col gap-1.5 rounded-lg p-3 text-xs leading-relaxed ${
+                    isUser
+                      ? "ml-6 border border-[#C8102E]/30 bg-[#C8102E]/10 text-foreground"
+                      : "mr-4 border border-border bg-card text-foreground shadow-xs"
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px] text-muted-foreground">
+                    <span className="flex items-center gap-1 font-semibold text-foreground">
+                      {isUser ? "OPERATOR" : <span className="text-[#C8102E]">VIRUSAI AGENT</span>}
+                    </span>
+                    <span>
+                      {new Date(msg.ts || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
 
-                <div className="mt-1">
-                  <MarkdownPreview content={msgText} />
-                  {hasExtraContext && (
-                    <details className="mt-2 text-[10px] text-muted-foreground border-t border-border/30 pt-1">
-                      <summary className="cursor-pointer hover:text-foreground font-mono">
-                        📎 Attached Context (Scope, Proxy & Browser)
-                      </summary>
-                      <div className="mt-1 max-h-40 overflow-y-auto rounded bg-black/20 p-2 font-mono text-[9px]">
-                        <pre className="whitespace-pre-wrap">{msg.detail}</pre>
-                      </div>
-                    </details>
+                  <div className="mt-1">
+                    <MarkdownPreview content={msgText} />
+                    {hasExtraContext && (
+                      <details className="mt-2 text-[10px] text-muted-foreground border-t border-border/30 pt-1">
+                        <summary className="cursor-pointer hover:text-foreground font-mono">
+                          ðŸ“Ž Attached Context (Scope, Proxy & Browser)
+                        </summary>
+                        <div className="mt-1 max-h-40 overflow-y-auto rounded bg-black/20 p-2 font-mono text-[9px]">
+                          <pre className="whitespace-pre-wrap">{msg.detail}</pre>
+                        </div>
+                      </details>
+                    )}
+                  </div>
+
+                  {/* Interactive Action Cards */}
+                  {codeBlocks.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+                      {codeBlocks.map((cmd, cIdx) => (
+                        <button
+                          key={cIdx}
+                          type="button"
+                          onClick={() => {
+                            if (onRunTerminalCommand) onRunTerminalCommand(cmd);
+                            else {
+                              const handler = useOmniAgentStore.getState().runTerminalHandler;
+                              if (handler) handler(cmd);
+                            }
+                          }}
+                          className="flex items-center gap-1.5 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 py-1 font-mono text-[10px] text-foreground hover:bg-[#C8102E]/25 transition-colors shadow-xs"
+                          title={`Run in terminal:\n${cmd}`}
+                        >
+                          <Play className="size-2.5 text-[#C8102E] fill-current" />
+                          <span>
+                            Run in Terminal: {cmd.slice(0, 30)}
+                            {cmd.length > 30 ? "..." : ""}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-
-                {/* Interactive Action Cards */}
-                {codeBlocks.length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
-                    {codeBlocks.map((cmd, cIdx) => (
-                      <button
-                        key={cIdx}
-                        type="button"
-                        onClick={() => {
-                          if (onRunTerminalCommand) onRunTerminalCommand(cmd);
-                          else {
-                            const handler = useOmniAgentStore.getState().runTerminalHandler;
-                            if (handler) handler(cmd);
-                          }
-                        }}
-                        className="flex items-center gap-1.5 rounded border border-[#C8102E]/40 bg-[#C8102E]/15 px-2 py-1 font-mono text-[10px] text-foreground hover:bg-[#C8102E]/25 transition-colors shadow-xs"
-                        title={`Run in terminal:\n${cmd}`}
-                      >
-                        <Play className="size-2.5 text-[#C8102E] fill-current" />
-                        <span>Run in Terminal: {cmd.slice(0, 30)}{cmd.length > 30 ? "..." : ""}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })
+              );
+            })
         )}
         <div ref={messagesEndRef} />
       </div>

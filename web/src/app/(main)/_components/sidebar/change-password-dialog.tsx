@@ -66,7 +66,8 @@ export function ChangePasswordDialog({
           <DialogHeader>
             <DialogTitle>Change password</DialogTitle>
             <DialogDescription>
-              The username is fixed as <b>VirusAI</b>. Enter the current password to verify. Login tokens are rotated upon change.
+              The username is fixed as <b>VirusAI</b>. Enter the current password to verify. Login tokens are rotated
+              upon change.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 py-4">

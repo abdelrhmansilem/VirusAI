@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import {
   AlertTriangle,
   Bot,
@@ -17,6 +18,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
+
 import { api } from "@/lib/api";
 import type { Finding, Severity } from "@/lib/types";
 

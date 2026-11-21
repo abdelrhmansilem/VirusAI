@@ -5,7 +5,14 @@ import { useEffect, useState } from "react";
 import { auth, type CurrentUser } from "@/lib/auth";
 import { MOCK } from "@/lib/mock/enabled";
 
-const FALLBACK: CurrentUser = { id: "1", name: "VirusAI", username: "operator", email: "", avatar: "", role: "operator" };
+const FALLBACK: CurrentUser = {
+  id: "1",
+  name: "VirusAI",
+  username: "operator",
+  email: "",
+  avatar: "",
+  role: "operator",
+};
 
 export function useCurrentUser(): CurrentUser {
   // Immediate fallback from the in-memory token while the authoritative /me fetch resolves.

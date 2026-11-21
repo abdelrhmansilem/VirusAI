@@ -1,22 +1,15 @@
 "use client";
 
 import * as React from "react";
-import {
-  Check,
-  ChevronDown,
-  Folder,
-  FolderGit2,
-  FolderPlus,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+
+import { Check, ChevronDown, Folder, FolderGit2, FolderPlus, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+
 import { api, http } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import { bridge, isDesktop } from "@/lib/virusai";
 import { useProjectStore } from "@/stores/project-store";
+
 import { FolderPickerModal } from "./folder-picker-modal";
 
 interface ProjectSwitcherProps {
@@ -25,15 +18,8 @@ interface ProjectSwitcherProps {
 }
 
 export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwitcherProps) {
-  const {
-    projects,
-    activeProject,
-    loading,
-    fetchProjects,
-    selectProject,
-    createProject,
-    deleteProject,
-  } = useProjectStore();
+  const { projects, activeProject, loading, fetchProjects, selectProject, createProject, deleteProject } =
+    useProjectStore();
 
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
   const [createModalOpen, setCreateModalOpen] = React.useState(false);
@@ -131,9 +117,8 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
   };
 
   const handleDeleteProject = async (p: Project) => {
-    const confirmed = typeof window !== "undefined"
-      ? window.confirm(`Are you sure you want to delete project "${p.name}"?`)
-      : true;
+    const confirmed =
+      typeof window !== "undefined" ? window.confirm(`Are you sure you want to delete project "${p.name}"?`) : true;
     if (!confirmed) return;
 
     try {
@@ -217,9 +202,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
             <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Projects & Engagements
             </span>
-            <span className="text-[10px] font-mono text-muted-foreground">
-              {projects.length} Total
-            </span>
+            <span className="text-[10px] font-mono text-muted-foreground">{projects.length} Total</span>
           </div>
 
           <div className="max-h-56 overflow-y-auto py-1">
@@ -330,9 +313,7 @@ export function ProjectSwitcher({ className = "", onProjectChange }: ProjectSwit
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-foreground mb-1">
-                  Local Workspace Folder
-                </label>
+                <label className="block text-[11px] font-semibold text-foreground mb-1">Local Workspace Folder</label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="text"

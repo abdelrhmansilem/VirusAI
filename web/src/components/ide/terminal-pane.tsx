@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -162,9 +163,7 @@ export function TerminalView({ profile, onExit, pendingCommand, onCommandExecute
       <div ref={hostRef} className="h-full w-full px-1 py-1" />
       {status !== "open" ? (
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 border-t border-white/10 bg-black/70 px-3 py-1 text-[11px] text-zinc-400">
-          <span>
-            {status === "connecting" ? "opening shell…" : status === "closed" ? "session ended" : message}
-          </span>
+          <span>{status === "connecting" ? "opening shell…" : status === "closed" ? "session ended" : message}</span>
           {status !== "connecting" ? (
             <button
               className="rounded border border-white/15 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/10"

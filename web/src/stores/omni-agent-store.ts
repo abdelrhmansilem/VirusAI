@@ -35,7 +35,7 @@ interface OmniAgentState {
   setAutoSync: (sync: boolean) => void;
   toggleSource: (key: keyof ContextSources) => void;
   setAllSources: (enabled: boolean) => void;
-  
+
   setTerminalBuffer: (buf: string) => void;
   setBrowserContext: (url: string, title?: string) => void;
   setFileContext: (path: string, content: string) => void;

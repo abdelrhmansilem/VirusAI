@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+
 import { Globe, Plus, ShieldCheck, X } from "lucide-react";
+
 import { BrowserPane } from "@/components/ide/browser-pane";
 
 interface Tab {
@@ -11,9 +13,7 @@ interface Tab {
 }
 
 export default function BrowserPage() {
-  const [tabs, setTabs] = React.useState<Tab[]>([
-    { id: "tab-1", url: "", label: "New Tab" },
-  ]);
+  const [tabs, setTabs] = React.useState<Tab[]>([{ id: "tab-1", url: "", label: "New Tab" }]);
   const [activeTab, setActiveTab] = React.useState("tab-1");
 
   const addTab = () => {
@@ -112,7 +112,7 @@ export default function BrowserPage() {
                       label = newUrl.slice(0, 16) || "New Tab";
                     }
                     return { ...t, url: newUrl, label };
-                  })
+                  }),
                 );
               }}
             />

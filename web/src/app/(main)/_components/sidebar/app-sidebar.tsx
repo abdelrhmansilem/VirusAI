@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import { useShallow } from "zustand/react/shallow";
 
+import { VirusAiLogo } from "@/components/brand/logo";
+import { ProjectSwitcher } from "@/components/project/project-switcher";
 import {
   Sidebar,
   SidebarContent,
@@ -14,7 +16,6 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { APP_CONFIG } from "@/config/app-config";
-import { VirusAiLogo } from "@/components/brand/logo";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { sidebarItems } from "@/navigation/sidebar/sidebar-items";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
@@ -22,8 +23,6 @@ import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
 import { SidebarSupportCard } from "./sidebar-support-card";
-import { ProjectSwitcher } from "@/components/project/project-switcher";
-
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const currentUser = useCurrentUser();

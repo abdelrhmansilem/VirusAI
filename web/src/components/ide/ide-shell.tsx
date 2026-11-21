@@ -1,17 +1,12 @@
 "use client";
 
 import * as React from "react";
+
 import Link from "next/link";
-import {
-  Bot,
-  ExternalLink,
-  FolderOpen,
-  Globe,
-  Plus,
-  SquareTerminal,
-  X,
-} from "lucide-react";
-import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
+
+import { Bot, ExternalLink, FolderOpen, Globe, Plus, SquareTerminal, X } from "lucide-react";
+import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "react-resizable-panels";
+import { toast } from "sonner";
 
 import { AgentPane } from "@/components/ide/agent-pane";
 import { BrowserPane } from "@/components/ide/browser-pane";
@@ -19,12 +14,11 @@ import { FilesPane } from "@/components/ide/files-pane";
 import { FindingsHub } from "@/components/ide/findings-hub";
 import { TerminalView } from "@/components/ide/terminal-pane";
 import { ProjectSwitcher } from "@/components/project/project-switcher";
+import { api as backendApi } from "@/lib/api";
+import type { Finding, Project, Task } from "@/lib/types";
+import { type AppInfo, bridge } from "@/lib/virusai";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 import { useProjectSessionStore } from "@/stores/project-session-store";
-import { api as backendApi } from "@/lib/api";
-import { toast } from "sonner";
-import { bridge, type AppInfo } from "@/lib/virusai";
-import type { Finding, Project, Task } from "@/lib/types";
 
 type PlatformView = "ide" | "findings" | "tasks" | "dashboard";
 
@@ -269,11 +263,7 @@ export function IdeShell() {
   });
 
   const togglePane = (pane: "files" | "terminal" | "browser" | "agent") => {
-    const activeCount =
-      (showFiles ? 1 : 0) +
-      (showTerminal ? 1 : 0) +
-      (showBrowser ? 1 : 0) +
-      (showAgent ? 1 : 0);
+    const activeCount = (showFiles ? 1 : 0) + (showTerminal ? 1 : 0) + (showBrowser ? 1 : 0) + (showAgent ? 1 : 0);
 
     if (pane === "files") {
       if (showFiles && activeCount <= 1) return;
@@ -348,7 +338,10 @@ export function IdeShell() {
   const handleCreatePocNote = async (finding: Finding) => {
     if (!api) return;
     const findingName = finding.name || finding.vulnclass || "finding";
-    const safeName = findingName.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase().slice(0, 30);
+    const safeName = findingName
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .toLowerCase()
+      .slice(0, 30);
     const notePath = `notes/findings/poc-${safeName}.md`;
     const noteContent = `# Proof of Concept: ${findingName}\n\n**Severity:** ${finding.severity.toUpperCase()}\n**Target Domain:** \`${
       finding.domain || "localhost"
@@ -608,17 +601,13 @@ export function IdeShell() {
         {/* Right Actions: Status & Ports */}
         <div className="flex items-center gap-2">
           <span
-            className={`flex items-center gap-1.5 font-mono text-[10px] ${
-              api ? "text-emerald-500" : "text-amber-500"
-            }`}
+            className={`flex items-center gap-1.5 font-mono text-[10px] ${api ? "text-emerald-500" : "text-amber-500"}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full bg-current ${api ? "shadow-[0_0_6px_#10b981]" : ""}`} />
             {api ? "8790" : "WEB"}
           </span>
 
-          <span className="font-mono text-[10px] text-muted-foreground border-l border-border pl-2">
-            Proxy: 8791
-          </span>
+          <span className="font-mono text-[10px] text-muted-foreground border-l border-border pl-2">Proxy: 8791</span>
         </div>
       </header>
 
@@ -669,9 +658,7 @@ export function IdeShell() {
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold text-foreground">
-                        {t.name || `Task #${t.id}`}
-                      </span>
+                      <span className="font-mono text-xs font-bold text-foreground">{t.name || `Task #${t.id}`}</span>
                       {activeTaskId === t.id && (
                         <span className="rounded bg-primary px-2 py-0.5 font-mono text-[9px] font-bold text-white">
                           ACTIVE SCOPE
@@ -725,11 +712,7 @@ export function IdeShell() {
           <PanelGroup orientation="horizontal" className="h-full">
             {activePanes.map((p, idx) => (
               <React.Fragment key={p.id}>
-                <Panel
-                  defaultSize={p.id === "files" ? 58 : 42}
-                  minSize={25}
-                  className="min-w-0"
-                >
+                <Panel defaultSize={p.id === "files" ? 58 : 42} minSize={25} className="min-w-0">
                   {p.pane}
                 </Panel>
                 {idx < activePanes.length - 1 && (
@@ -809,15 +792,7 @@ export function IdeShell() {
   );
 }
 
-function IconButton({
-  title,
-  onClick,
-  children,
-}: {
-  title: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function IconButton({ title, onClick, children }: { title: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"

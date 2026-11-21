@@ -1,20 +1,11 @@
 "use client";
 
 import * as React from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Camera,
-  Code2,
-  Globe,
-  Loader2,
-  RotateCw,
-  ShieldCheck,
-  ShieldOff,
-} from "lucide-react";
 
-import { bridge, type BrowserEvent } from "@/lib/virusai";
+import { ArrowLeft, ArrowRight, Camera, Code2, Globe, Loader2, RotateCw, ShieldCheck, ShieldOff } from "lucide-react";
+
 import { auth } from "@/lib/auth";
+import { type BrowserEvent, bridge } from "@/lib/virusai";
 
 interface Props {
   tabId: string;

@@ -136,15 +136,29 @@ function createWebBridge(): Bridge {
       },
     },
     settings: {
-      async get() { return {}; },
-      async set(patch) { return patch; },
+      async get() {
+        return {};
+      },
+      async set(patch) {
+        return patch;
+      },
     },
     backend: {
-      async state() { return { ok: true }; },
-      async logs() { return []; },
-      async restart() { return {}; },
-      onLog() { return () => {}; },
-      onState() { return () => {}; },
+      async state() {
+        return { ok: true };
+      },
+      async logs() {
+        return [];
+      },
+      async restart() {
+        return {};
+      },
+      onLog() {
+        return () => {};
+      },
+      onState() {
+        return () => {};
+      },
     },
     fs: {
       async root() {
@@ -160,13 +174,15 @@ function createWebBridge(): Bridge {
         });
         if (!res.ok) throw new Error(`Failed to list: ${res.statusText}`);
         const data = await res.json();
-        return (data.entries || []).map((e: { name: string; path: string; dir: boolean; size: number; mtime: number }) => ({
-          name: e.name,
-          path: e.path,
-          dir: e.dir,
-          size: e.size,
-          mtime: e.mtime,
-        }));
+        return (data.entries || []).map(
+          (e: { name: string; path: string; dir: boolean; size: number; mtime: number }) => ({
+            name: e.name,
+            path: e.path,
+            dir: e.dir,
+            size: e.size,
+            mtime: e.mtime,
+          }),
+        );
       },
       async read(relPath: string): Promise<string> {
         const res = await fetch(`/api/workspace/read?path=${encodeURIComponent(relPath)}`, {
@@ -208,19 +224,45 @@ function createWebBridge(): Bridge {
       },
     },
     browser: {
-      async create() { return true; },
-      async setBounds() { return true; },
-      async setVisible() { return true; },
-      async navigate() { return true; },
-      async back() { return true; },
-      async forward() { return true; },
-      async reload() { return true; },
-      async devtools() { return true; },
-      async screenshot() { return ""; },
-      async destroy() { return true; },
-      async setProxy() { return true; },
-      async isProxied() { return true; },
-      onEvent() { return () => {}; },
+      async create() {
+        return true;
+      },
+      async setBounds() {
+        return true;
+      },
+      async setVisible() {
+        return true;
+      },
+      async navigate() {
+        return true;
+      },
+      async back() {
+        return true;
+      },
+      async forward() {
+        return true;
+      },
+      async reload() {
+        return true;
+      },
+      async devtools() {
+        return true;
+      },
+      async screenshot() {
+        return "";
+      },
+      async destroy() {
+        return true;
+      },
+      async setProxy() {
+        return true;
+      },
+      async isProxied() {
+        return true;
+      },
+      onEvent() {
+        return () => {};
+      },
     },
   };
 }

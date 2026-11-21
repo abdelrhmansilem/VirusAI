@@ -1,15 +1,9 @@
 "use client";
 
 import * as React from "react";
-import {
-  ChevronRight,
-  Folder,
-  FolderPlus,
-  Home,
-  Loader2,
-  RefreshCw,
-  X,
-} from "lucide-react";
+
+import { ChevronRight, Folder, FolderPlus, Home, Loader2, RefreshCw, X } from "lucide-react";
+
 import { bridge, type DirEntry } from "@/lib/virusai";
 
 interface FolderPickerModalProps {
@@ -19,12 +13,7 @@ interface FolderPickerModalProps {
   onSelect: (folderPath: string) => void;
 }
 
-export function FolderPickerModal({
-  open,
-  initialPath = "",
-  onClose,
-  onSelect,
-}: FolderPickerModalProps) {
+export function FolderPickerModal({ open, initialPath = "", onClose, onSelect }: FolderPickerModalProps) {
   const [currentPath, setCurrentPath] = React.useState(initialPath);
   const [folders, setFolders] = React.useState<DirEntry[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -123,9 +112,7 @@ export function FolderPickerModal({
               <Folder className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold tracking-wide text-foreground">
-                Select Workspace Directory
-              </h2>
+              <h2 className="text-sm font-semibold tracking-wide text-foreground">Select Workspace Directory</h2>
               <p className="text-xs text-muted-foreground">
                 Choose or create a target directory for this assessment project
               </p>
@@ -273,9 +260,7 @@ export function FolderPickerModal({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Folder
-                    className={`w-4 h-4 shrink-0 ${
-                      currentPath === folder.path ? "text-[#C8102E]" : "text-[#8A8D93]"
-                    }`}
+                    className={`w-4 h-4 shrink-0 ${currentPath === folder.path ? "text-[#C8102E]" : "text-[#8A8D93]"}`}
                   />
                   <span className="truncate">{folder.name}</span>
                 </div>

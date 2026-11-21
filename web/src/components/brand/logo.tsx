@@ -31,7 +31,7 @@ export function VirusAiLogo({ className = "", size = 36, glow = true }: LogoProp
           strokeOpacity="0.4"
           className="fill-slate-200/60 dark:fill-[#0B0B0C] stroke-slate-400/50 dark:stroke-[#8A8D93]/40"
         />
-        
+
         {/* Inner tactical hexagon */}
         <polygon
           points="50,14 82,30 82,70 50,86 18,70 18,30"
@@ -42,19 +42,49 @@ export function VirusAiLogo({ className = "", size = 36, glow = true }: LogoProp
         />
 
         {/* Central V / Chevron offensive symbol */}
-        <path
-          d="M32 34 L50 68 L68 34"
-          stroke="#C8102E"
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        <path d="M32 34 L50 68 L68 34" stroke="#C8102E" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
 
         {/* Tactical Crosshair / Core lines */}
-        <line x1="50" y1="20" x2="50" y2="28" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
-        <line x1="50" y1="74" x2="50" y2="82" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
-        <line x1="22" y1="50" x2="28" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
-        <line x1="72" y1="50" x2="78" y2="50" stroke="#8A8D93" strokeWidth="2.5" strokeLinecap="round" className="stroke-slate-500 dark:stroke-[#8A8D93]" />
+        <line
+          x1="50"
+          y1="20"
+          x2="50"
+          y2="28"
+          stroke="#8A8D93"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="stroke-slate-500 dark:stroke-[#8A8D93]"
+        />
+        <line
+          x1="50"
+          y1="74"
+          x2="50"
+          y2="82"
+          stroke="#8A8D93"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="stroke-slate-500 dark:stroke-[#8A8D93]"
+        />
+        <line
+          x1="22"
+          y1="50"
+          x2="28"
+          y2="50"
+          stroke="#8A8D93"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="stroke-slate-500 dark:stroke-[#8A8D93]"
+        />
+        <line
+          x1="72"
+          y1="50"
+          x2="78"
+          y2="50"
+          stroke="#8A8D93"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          className="stroke-slate-500 dark:stroke-[#8A8D93]"
+        />
 
         {/* Glowing Apex Center Node */}
         <circle cx="50" cy="50" r="4.5" fill="#C8102E" />

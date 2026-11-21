@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+
+import { Check, Copy } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy } from "lucide-react";
+
 import { workspaceFileUrl } from "@/lib/virusai";
 
 interface MarkdownPreviewProps {
@@ -14,7 +16,9 @@ interface MarkdownPreviewProps {
 
 export function MarkdownPreview({ content, className = "", currentFilePath = "" }: MarkdownPreviewProps) {
   return (
-    <div className={`prose prose-invert max-w-none text-xs leading-relaxed text-[#c9cdd4] selection:bg-[#C8102E]/30 selection:text-white ${className}`}>
+    <div
+      className={`prose prose-invert max-w-none text-xs leading-relaxed text-[#c9cdd4] selection:bg-[#C8102E]/30 selection:text-white ${className}`}
+    >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -30,9 +34,7 @@ export function MarkdownPreview({ content, className = "", currentFilePath = "" 
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-3 mb-1 text-xs font-semibold text-zinc-200 uppercase tracking-wider">
-              {children}
-            </h3>
+            <h3 className="mt-3 mb-1 text-xs font-semibold text-zinc-200 uppercase tracking-wider">{children}</h3>
           ),
           p: ({ children }) => <p className="mb-2 leading-relaxed text-[#c0c4cc]">{children}</p>,
           ul: ({ children }) => <ul className="mb-2 ml-4 list-disc space-y-1 text-[#c0c4cc]">{children}</ul>,
@@ -49,7 +51,9 @@ export function MarkdownPreview({ content, className = "", currentFilePath = "" 
               <table className="w-full text-left border-collapse text-[11px]">{children}</table>
             </div>
           ),
-          thead: ({ children }) => <thead className="border-b border-white/10 bg-white/[0.04] text-white">{children}</thead>,
+          thead: ({ children }) => (
+            <thead className="border-b border-white/10 bg-white/[0.04] text-white">{children}</thead>
+          ),
           th: ({ children }) => <th className="px-3 py-1.5 font-medium">{children}</th>,
           td: ({ children }) => <td className="border-t border-white/5 px-3 py-1.5 text-[#8A8D93]">{children}</td>,
           code({ className, children, ...props }) {
@@ -59,21 +63,27 @@ export function MarkdownPreview({ content, className = "", currentFilePath = "" 
 
             if (isInline) {
               return (
-                <code className="rounded bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-[#ff667a] border border-white/10" {...props}>
+                <code
+                  className="rounded bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-[#ff667a] border border-white/10"
+                  {...props}
+                >
                   {children}
                 </code>
               );
             }
 
-            return (
-              <CodeBlock language={match ? match[1] : ""} code={codeString} />
-            );
+            return <CodeBlock language={match ? match[1] : ""} code={codeString} />;
           },
           img: ({ src, alt }: { src?: string | Blob; alt?: string }) => {
             const rawSrc = typeof src === "string" ? src : "";
             let resolvedSrc = rawSrc;
             // Resolve relative paths (e.g. ./img/shot.png or img/shot.png or notes/img/shot.png)
-            if (rawSrc && !rawSrc.startsWith("http://") && !rawSrc.startsWith("https://") && !rawSrc.startsWith("data:")) {
+            if (
+              rawSrc &&
+              !rawSrc.startsWith("http://") &&
+              !rawSrc.startsWith("https://") &&
+              !rawSrc.startsWith("data:")
+            ) {
               let cleanRel = rawSrc.replace(/^\.\//, "");
               if (currentFilePath && !cleanRel.startsWith("notes/")) {
                 const dir = currentFilePath.split("/").slice(0, -1).join("/");

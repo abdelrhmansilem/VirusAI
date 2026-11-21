@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import * as React from "react";
 
 import { AppSidebar } from "@/app/(main)/_components/sidebar/app-sidebar";
+import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { auth } from "@/lib/auth";
 import { getClientCookie } from "@/lib/cookie.client";
@@ -15,7 +16,6 @@ import {
 } from "@/lib/preferences/layout";
 import { PREFERENCE_DEFAULTS } from "@/lib/preferences/preferences-config";
 import { cn } from "@/lib/utils";
-import { GlobalOmniAgent } from "@/components/agent/global-omni-agent";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
 
 import { MainContent } from "./_components/main-content";

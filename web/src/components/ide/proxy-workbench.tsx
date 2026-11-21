@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+
 import {
   Activity,
   ArrowRight,
@@ -27,8 +28,9 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
+
 import { api } from "@/lib/api";
-import type { TrafficExchange, TrafficDetail } from "@/lib/types";
+import type { TrafficDetail, TrafficExchange } from "@/lib/types";
 
 interface ProxyWorkbenchProps {
   activeTaskId?: string;
@@ -311,10 +313,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   // ==========================================
   // Scope Gate State
   // ==========================================
-  const [scopeDomains, setScopeDomains] = React.useState<string[]>([
-    "127.0.0.1",
-    "localhost",
-  ]);
+  const [scopeDomains, setScopeDomains] = React.useState<string[]>(["127.0.0.1", "localhost"]);
   const [newDomain, setNewDomain] = React.useState("");
 
   // Load Traffic History
@@ -736,9 +735,9 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 <Play className="size-8 text-muted-foreground" />
                 <div className="text-sm font-semibold text-foreground">Traffic is flowing freely</div>
                 <div className="max-w-md text-xs text-muted-foreground">
-                  Proxy <code className="text-foreground font-semibold">127.0.0.1:8791</code> is actively recording and forwarding all requests. Click{" "}
-                  <span className="text-foreground font-bold">[INTERCEPT IS OFF]</span> above to pause and tamper with
-                  requests in real-time.
+                  Proxy <code className="text-foreground font-semibold">127.0.0.1:8791</code> is actively recording and
+                  forwarding all requests. Click <span className="text-foreground font-bold">[INTERCEPT IS OFF]</span>{" "}
+                  above to pause and tamper with requests in real-time.
                 </div>
               </div>
             )}
@@ -823,10 +822,10 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                                 t.method === "GET"
                                   ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
                                   : t.method === "POST"
-                                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                  : t.method === "PUT"
-                                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                                  : "bg-red-500/15 text-red-600 dark:text-red-400"
+                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                    : t.method === "PUT"
+                                      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                      : "bg-red-500/15 text-red-600 dark:text-red-400"
                               }`}
                             >
                               {t.method}
@@ -842,10 +841,10 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                                 t.status < 300
                                   ? "text-emerald-600 dark:text-emerald-400"
                                   : t.status < 400
-                                  ? "text-blue-600 dark:text-blue-400"
-                                  : isBlocked
-                                  ? "text-red-600 dark:text-red-400 font-bold"
-                                  : "text-amber-600 dark:text-amber-400"
+                                    ? "text-blue-600 dark:text-blue-400"
+                                    : isBlocked
+                                      ? "text-red-600 dark:text-red-400 font-bold"
+                                      : "text-amber-600 dark:text-amber-400"
                               }`}
                             >
                               {t.status}
@@ -907,7 +906,8 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                           type="button"
                           onClick={() =>
                             onNavigateBrowser(
-                              selectedExchange.url || `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`,
+                              selectedExchange.url ||
+                                `${selectedExchange.scheme || "http"}://${selectedExchange.host}${selectedExchange.path || ""}`,
                             )
                           }
                           className="flex items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors"
@@ -1104,9 +1104,9 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
                 Hard Scope Gate Boundary
               </h2>
               <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                VirusAI enforces fail-closed scope rules directly inside the proxy (<code className="text-foreground">traffic/scope_gate.go</code>). Any
-                request to a host outside the authorized boundary is immediately blocked with HTTP 403 before any socket
-                dial or data egress occurs.
+                VirusAI enforces fail-closed scope rules directly inside the proxy (
+                <code className="text-foreground">traffic/scope_gate.go</code>). Any request to a host outside the
+                authorized boundary is immediately blocked with HTTP 403 before any socket dial or data egress occurs.
               </p>
             </div>
 
@@ -1138,7 +1138,9 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
             {/* Active Allowed Roots List */}
             <div className="rounded-lg border border-border bg-card p-4 shadow-xs">
-              <div className="text-xs font-semibold text-foreground mb-3">Enforced Scope Targets ({scopeDomains.length})</div>
+              <div className="text-xs font-semibold text-foreground mb-3">
+                Enforced Scope Targets ({scopeDomains.length})
+              </div>
               <div className="space-y-2">
                 {scopeDomains.map((dom) => (
                   <div

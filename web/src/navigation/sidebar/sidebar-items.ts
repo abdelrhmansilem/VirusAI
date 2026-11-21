@@ -20,8 +20,8 @@ import {
   Shield,
   ShieldAlert,
   Sparkles,
-  Target,
   SquareTerminal,
+  Target,
   Terminal,
   Wrench,
 } from "lucide-react";
