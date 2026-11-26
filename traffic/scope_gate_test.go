@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -221,6 +222,43 @@ func TestScopeGateMissingHostFailsClosed(t *testing.T) {
 	g := &scopeGate{}
 	g.SetLoader(rowsLoader(rootDomainScope("example.com")))
 	assertDenied(t, gateFlowForGate(t, g, "/relative-url"), "missing request host")
+}
+
+func TestScopeGateDenialIsActionableForJSONAndHTML(t *testing.T) {
+	g := &scopeGate{}
+	g.SetLoader(rowsLoader(nil))
+
+	jsonFlow := gateFlow("https://app.example.com/")
+	jsonFlow.Request.Header.Set("Accept", "application/json")
+	g.Requestheaders(jsonFlow)
+	if got := jsonFlow.Response.Header.Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
+		t.Fatalf("JSON content type = %q", got)
+	}
+	var payload map[string]string
+	if err := json.Unmarshal(jsonFlow.Response.Body, &payload); err != nil {
+		t.Fatalf("decode JSON denial: %v", err)
+	}
+	if payload["error"] != "scope_blocked" || !strings.Contains(payload["remediation"], "Select the correct task") {
+		t.Fatalf("unexpected JSON denial: %#v", payload)
+	}
+
+	htmlFlow := gateFlow("https://app.example.com/")
+	htmlFlow.Request.Header.Set("Accept", "text/html")
+	g.Requestheaders(htmlFlow)
+	if got := htmlFlow.Response.Header.Get("Content-Type"); !strings.HasPrefix(got, "text/html") {
+		t.Fatalf("HTML content type = %q", got)
+	}
+	if !strings.Contains(string(htmlFlow.Response.Body), "Request blocked by scope gate") {
+		t.Fatalf("HTML denial did not include a human-readable explanation: %q", htmlFlow.Response.Body)
+	}
+
+	stats := g.stats()
+	if stats.Blocked != 2 || stats.LastBlockReason != "host not in task scope" {
+		t.Fatalf("scope stats = %#v", stats)
+	}
+	if jsonFlow.Response.StatusCode != http.StatusForbidden || htmlFlow.Response.StatusCode != http.StatusForbidden {
+		t.Fatal("scope denials must remain 403")
+	}
 }
 
 func TestScopeGateLazyUpstreamDial(t *testing.T) {

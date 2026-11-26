@@ -30,6 +30,14 @@ type Response struct {
 	Body   string
 }
 
+const (
+	// MaxRepeaterRequestBytes and MaxRepeaterResponseBytes are deliberately
+	// higher than the model-tool caps below. The operator workbench is a local
+	// diagnostic surface, but it must still have bounded memory use.
+	MaxRepeaterRequestBytes  = 2 << 20  // 2 MiB
+	MaxRepeaterResponseBytes = 10 << 20 // 10 MiB
+)
+
 // rawRequest is a parsed HTTP/1.1 request as captured by the proxy workbench
 // repeater: request line, headers (including Host) and body.
 type rawRequest struct {
@@ -179,11 +187,57 @@ func (r *rawRequest) toHTTPRequest(fullURL string) *Request {
 	return &Request{Method: r.Method, URL: fullURL, Header: h, Body: r.Body}
 }
 
+// RequestFromRaw converts the raw HTTP editor content into a transport
+// request. A non-empty fallbackURL is the operator's explicit target override;
+// otherwise the raw absolute request target or Host header is used.
+// The byte cap is applied before parsing so a local request cannot make the
+// server retain an unbounded body.
+func RequestFromRaw(raw, fallbackURL string) (*Request, error) {
+	if len(raw) > MaxRepeaterRequestBytes {
+		return nil, fmt.Errorf("request exceeds the %d byte repeater limit", MaxRepeaterRequestBytes)
+	}
+	parsed, err := parseRawRequest(raw)
+	if err != nil {
+		return nil, err
+	}
+	fullURL := parsed.resolvedURL(&overrides{URL: strings.TrimSpace(fallbackURL)})
+	if fullURL == "" {
+		return nil, fmt.Errorf("request has no target URL or Host header")
+	}
+	if u, err := url.ParseRequestURI(fullURL); err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("invalid repeater target URL")
+	}
+	return parsed.toHTTPRequest(fullURL), nil
+}
+
 // defaultSend sends through the same client path the operator replay uses:
 // one HTTP request with method/URL/headers/body. In a gated scope the dialer is
 // intercept.PinnedDialer, which runs the ONE gate again on the address it is
 // about to connect to (intercept/target_dial.go). No host check is added here.
 func defaultSend(ctx context.Context, toolName string, req *Request) (*Response, error) {
+	return sendWithLimits(ctx, toolName, req, maxBody, intercept.RedirectCheck(toolName))
+}
+
+// SendRepeater performs one bounded request for the operator Repeater. It
+// shares the target-gate pinned dialer with model proxy tools, never follows a
+// redirect automatically, times out after 30 seconds, and rejects responses
+// beyond MaxRepeaterResponseBytes instead of silently retaining them.
+func SendRepeater(ctx context.Context, req *Request) (*Response, error) {
+	if req == nil {
+		return nil, fmt.Errorf("missing repeater request")
+	}
+	if len(req.Body) > MaxRepeaterRequestBytes {
+		return nil, fmt.Errorf("request exceeds the %d byte repeater limit", MaxRepeaterRequestBytes)
+	}
+	return sendWithLimits(ctx, "proxy_repeater", req, MaxRepeaterResponseBytes, func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	})
+}
+
+func sendWithLimits(ctx context.Context, toolName string, req *Request, responseLimit int, checkRedirect func(*http.Request, []*http.Request) error) (*Response, error) {
+	if req == nil {
+		return nil, fmt.Errorf("missing request")
+	}
 	r, err := http.NewRequestWithContext(ctx, req.Method, req.URL, strings.NewReader(req.Body))
 	if err != nil {
 		return nil, err
@@ -201,19 +255,22 @@ func defaultSend(ctx context.Context, toolName string, req *Request) (*Response,
 	tr.Proxy = nil
 	tr.DialContext = intercept.PinnedDialer(toolName, true)
 	tr.DisableKeepAlives = true
-	client := &http.Client{Transport: tr, Timeout: requestTimeout, CheckRedirect: intercept.RedirectCheck(toolName)}
+	client := &http.Client{Transport: tr, Timeout: requestTimeout, CheckRedirect: checkRedirect}
 	resp, err := client.Do(r)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(responseLimit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > responseLimit {
+		return nil, fmt.Errorf("response exceeds the %d byte repeater limit", responseLimit)
+	}
 	out := &Response{Status: resp.StatusCode, Header: map[string]string{}}
 	for k := range resp.Header {
 		out.Header[k] = resp.Header.Get(k)
-	}
-	if len(body) > maxBody {
-		body = body[:maxBody]
 	}
 	out.Body = string(body)
 	return out, nil

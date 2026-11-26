@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -661,10 +662,12 @@ func (s *Server) Handler() http.Handler {
 // reads the version, and sends its token.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if !verifyJWT(extractToken(r), s.getJWTKey()) {
-		writeJSON(w, 200, map[string]any{"ok": true})
+		// The host OS is operational metadata, not an engine identity detail. The
+		// desktop needs it before login to select a shell that can actually start.
+		writeJSON(w, 200, map[string]any{"ok": true, "os": runtime.GOOS})
 		return
 	}
-	out := map[string]any{"ok": true, "service": "virusai", "version": BuildVersion}
+	out := map[string]any{"ok": true, "service": "virusai", "version": BuildVersion, "os": runtime.GOOS}
 	// Opt-in only (VIRUSAI_UPDATE_CHECK); off, this returns "" without any request.
 	if latest := updates.newerVersion(r.Context(), time.Now(), BuildVersion); latest != "" {
 		out["latest_version"] = latest

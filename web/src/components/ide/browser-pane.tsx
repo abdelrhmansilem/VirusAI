@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { ArrowLeft, ArrowRight, Camera, Code2, Globe, Loader2, RotateCw, ShieldCheck, ShieldOff } from "lucide-react";
 
+import { api } from "@/lib/api";
 import { trafficApi } from "@/lib/api/traffic";
 import { auth } from "@/lib/auth";
 import { type BrowserEvent, bridge } from "@/lib/virusai";
@@ -52,12 +53,25 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   // setProxy call and the status labels use it instead of a hardcoded port,
   // which breaks whenever the engine fell back to another port.
   const [proxyAddr, setProxyAddr] = React.useState("");
+  const [proxyTaskID, setProxyTaskID] = React.useState("");
   React.useEffect(() => {
     let on = true;
     trafficApi
       .traffic(0, 1)
       .then((r) => {
         if (on && r.proxy) setProxyAddr(r.proxy);
+      })
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+  React.useEffect(() => {
+    let on = true;
+    api
+      .proxyAttribution()
+      .then((result) => {
+        if (on && result.task_exists) setProxyTaskID(result.task_id);
       })
       .catch(() => {});
     return () => {
@@ -244,11 +258,11 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
         <Globe className="mb-4 h-10 w-10 text-muted-foreground/50" />
         <p className="font-mono text-sm font-semibold tracking-widest text-foreground">SECURITY BROWSER</p>
         <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">
-          The instrumented browser is being hardened for release. It ships in an upcoming beta — the engine&apos;s
-          recording proxy, capture and scope gate are already live, so agent-driven browsing and traffic work as usual.
+          The instrumented browser is being hardened for release and is planned for v0.3.0. The engine&apos;s recording
+          proxy, capture and scope gate remain available for the supported workflows.
         </p>
         <p className="mt-4 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-          COMING SOON
+          PLANNED FOR v0.3.0
         </p>
       </div>
     );
@@ -325,7 +339,15 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
             const next = !proxied;
             setProxied(next);
             if (isDesktopMode && api) {
-              void api.browser.setProxy(next, proxyPort);
+              if (!proxyTaskID) {
+                setError("Select a proxy attribution task in Proxy Workbench before enabling browser capture.");
+                setProxied(false);
+                return;
+              }
+              void api.browser.setProxy(next, proxyPort, proxyTaskID).catch((err) => {
+                setProxied(false);
+                setError(String(err));
+              });
             } else if (iframeRef.current && url) {
               setLoading(true);
               iframeRef.current.src = getProxyUrl(url, next);

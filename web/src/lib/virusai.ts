@@ -103,7 +103,7 @@ interface Bridge {
     devtools(tabId: string): Promise<boolean>;
     screenshot(tabId: string): Promise<string>;
     destroy(tabId: string): Promise<boolean>;
-    setProxy(enabled: boolean, port: number): Promise<boolean>;
+    setProxy(enabled: boolean, port: number, taskId?: string): Promise<boolean>;
     isProxied(): Promise<boolean>;
     onEvent(cb: (event: BrowserEvent) => void): () => void;
   };

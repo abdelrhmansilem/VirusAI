@@ -23,7 +23,7 @@ export interface Bounds {
 export class BrowserTabs {
   private views = new Map<string, WebContentsView>();
   private visible = new Set<string>();
-  private proxyOn = true;
+  private proxyOn = false;
 
   constructor(private readonly win: BrowserWindow) {}
 
@@ -31,12 +31,21 @@ export class BrowserTabs {
     return session.fromPartition(BROWSER_PARTITION);
   }
 
-  async setProxy(enabled: boolean, proxyPort: number): Promise<void> {
+  async setProxy(enabled: boolean, proxyPort: number, taskId?: string): Promise<void> {
     this.proxyOn = enabled;
     const ses = this.ses();
     if (enabled) {
+	  const attribution = taskId?.trim() ?? "";
+	  if (!attribution) {
+		this.proxyOn = false;
+		await ses.setProxy({ mode: "direct" });
+		throw new Error("Browser proxy requires an explicitly selected task for scope attribution");
+	  }
       await ses.setProxy({
-        proxyRules: `127.0.0.1:${proxyPort}`,
+        // The proxy sink consumes this Basic-auth marker before it forwards any
+        // request. `virusai-pace` turns on pacing; the password carries the
+        // task identity used by the fail-closed scope gate.
+        proxyRules: `http://virusai-pace:${encodeURIComponent(attribution)}@127.0.0.1:${proxyPort}`,
         // Loopback targets are in scope as often as public ones; Chromium skips
         // them by default, which would silently record nothing.
         proxyBypassRules: "<-loopback>",

@@ -404,7 +404,7 @@ func (s *Server) assetCounts(w http.ResponseWriter, r *http.Request) {
 	if taskID, _ := strconv.ParseInt(r.URL.Query().Get("task_id"), 10, 64); taskID > 0 {
 		counts, err = as.CountsByTypeForTask(taskID)
 	} else {
-		counts, err = as.CountsByType()
+		counts, err = as.CountsByTypeIncludingCompanies()
 	}
 	if err != nil {
 		writeErr(w, 500, err.Error())

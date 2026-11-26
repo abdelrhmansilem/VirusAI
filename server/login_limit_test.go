@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/netip"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -280,8 +281,9 @@ func TestHealthHidesVersionWithoutToken(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	s.health(w, httptest.NewRequest("GET", "/api/health", nil))
-	if got := strings.TrimSpace(w.Body.String()); w.Code != 200 || got != `{"ok":true}` {
-		t.Fatalf("no token: status=%d body=%s want {\"ok\":true}", w.Code, got)
+	var anonymous map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &anonymous); w.Code != 200 || err != nil || anonymous["ok"] != true || anonymous["os"] != runtime.GOOS {
+		t.Fatalf("no token: status=%d body=%s want ok and os=%q", w.Code, w.Body.String(), runtime.GOOS)
 	}
 
 	tok, err := signJWT(key)
@@ -293,7 +295,7 @@ func TestHealthHidesVersionWithoutToken(t *testing.T) {
 	w = httptest.NewRecorder()
 	s.health(w, r)
 	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body["version"] != BuildVersion || body["service"] != "virusai" {
-		t.Fatalf("valid token: body=%s want service and version", w.Body.String())
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body["version"] != BuildVersion || body["service"] != "virusai" || body["os"] != runtime.GOOS {
+		t.Fatalf("valid token: body=%s want service, version, and os", w.Body.String())
 	}
 }

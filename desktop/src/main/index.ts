@@ -10,6 +10,7 @@ import {
   session,
   shell,
 } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BROWSER_PARTITION, installCertPinning } from "./certpin";
@@ -23,6 +24,14 @@ import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 
 const isDev = process.argv.includes("--dev");
 const devUi = process.env.VIRUSAI_DEV_UI ?? "";
+
+// A portable archive opts in by placing portable.flag next to VirusAI.exe.
+// This runs before any app paths are requested, which is the Electron-required
+// point to redirect userData away from the installed user profile.
+const portableFlag = path.join(path.dirname(process.execPath), "portable.flag");
+if (!isDev && fs.existsSync(portableFlag)) {
+  app.setPath("userData", path.join(path.dirname(process.execPath), "userdata"));
+}
 
 let win: BrowserWindow | null = null;
 let backend: Backend | null = null;
@@ -223,7 +232,7 @@ async function boot(window: BrowserWindow): Promise<void> {
   // a one-time desktop session token. Consuming it sets the session cookie and
   // redirects to /ide, so the operator never sees a login form on their own
   // machine (web mode in a normal browser keeps the login page).
-  if (state.desktopToken) {
+  if (settings.autoLogin && state.desktopToken) {
     try {
       await window.loadURL(appUrl(`/api/auth/desktop-session?token=${encodeURIComponent(state.desktopToken)}`));
       return;
@@ -418,9 +427,9 @@ function registerIpc(): void {
     tabsForSender(event).destroy(tabId);
     return true;
   });
-  ipcMain.handle("browser:proxy", async (event, enabled: boolean, port: number) => {
+  ipcMain.handle("browser:proxy", async (event, enabled: boolean, port: number, taskId?: string) => {
     guard(event);
-    await tabsForSender(event).setProxy(enabled, port);
+    await tabsForSender(event).setProxy(enabled, port, taskId);
     return true;
   });
   ipcMain.handle("browser:proxied", (event) => {
@@ -568,11 +577,8 @@ app.whenReady().then(async () => {
     dialog.showErrorBox("VirusAI", `Startup failed:\n\n${String(err)}`);
   }
 
-  if (settings.browserViaProxy) {
-    for (const tabs of tabsByWindow.values()) {
-      await tabs.setProxy(true, settings.proxyPort).catch(() => undefined);
-    }
-  }
+  // Browser proxy attribution is task-specific. Do not restore the old global
+  // on-start proxy setting: it had no task marker and could only fail closed.
 });
 
 app.on("window-all-closed", () => {

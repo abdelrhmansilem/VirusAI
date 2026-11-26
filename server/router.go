@@ -139,6 +139,14 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "POST /api/tasks/{id}/intents/{iid}/rerun", s.rerunIntent)    // rerun one blocked/exhausted/stopped intent
 	handleRoute(mux, "POST /api/tasks/{id}/intents/rerun-blocked", s.rerunBlocked) // batch-rerun all blocked intents of this task
 	handleRoute(mux, "POST /api/active", s.setActive)
+	handleRoute(mux, "GET /api/tasks/active/id", s.activeTaskIDHandler)
+
+	// Operator proxy workbench. Repeater uses an explicit task ID and its own
+	// scope check; the active-task endpoint is display-only and never a fallback.
+	handleRoute(mux, "GET /api/proxy/attribution", s.proxyAttribution)
+	handleRoute(mux, "PUT /api/proxy/attribution", s.proxyAttribution)
+	handleRoute(mux, "GET /api/proxy/stats", s.proxyStats)
+	handleRoute(mux, "POST /api/proxy/repeater", s.proxyRepeater)
 
 	handleRoute(mux, "GET /api/llm", s.getLLM)
 	handleRoute(mux, "POST /api/llm", s.setLLM)

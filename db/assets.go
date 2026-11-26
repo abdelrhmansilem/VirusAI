@@ -1456,6 +1456,21 @@ func (s *AssetStore) CountsByType() (map[string]int, error) {
 	return scanTypeCounts(rows)
 }
 
+// CountsByTypeIncludingCompanies returns the tab counts for the Assets view in
+// one query. Keeping the company count in the same response as asset counts
+// prevents the UI from briefly showing a stale Companies tab after a mutation.
+func (s *AssetStore) CountsByTypeIncludingCompanies() (map[string]int, error) {
+	rows, err := s.db.Query(`
+SELECT type, COUNT(*) FROM assets GROUP BY type
+UNION ALL
+SELECT 'company', COUNT(*) FROM companies`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanTypeCounts(rows)
+}
+
 func scanTypeCounts(rows *sql.Rows) (map[string]int, error) {
 	out := map[string]int{}
 	for rows.Next() {

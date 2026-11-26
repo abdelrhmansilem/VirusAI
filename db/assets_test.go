@@ -814,6 +814,25 @@ func TestCountsByType(t *testing.T) {
 	}
 }
 
+func TestCountsByTypeIncludingCompanies(t *testing.T) {
+	d, av2, cs := testSetup(t)
+	defer d.Close()
+
+	companyID, _, err := cs.UpsertCompany(fmt.Sprintf("Count Company %d", time.Now().UnixNano()), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupCompany(d, companyID)
+
+	counts, err := av2.CountsByTypeIncludingCompanies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts["company"] == 0 {
+		t.Error("CountsByTypeIncludingCompanies: company count should be > 0")
+	}
+}
+
 // =====================================================================
 // Company attribution at insert time
 // =====================================================================

@@ -70,7 +70,7 @@ const api = {
     devtools: (tabId: string) => ipcRenderer.invoke("browser:devtools", tabId),
     screenshot: (tabId: string) => ipcRenderer.invoke("browser:screenshot", tabId),
     destroy: (tabId: string) => ipcRenderer.invoke("browser:destroy", tabId),
-    setProxy: (enabled: boolean, port: number) => ipcRenderer.invoke("browser:proxy", enabled, port),
+    setProxy: (enabled: boolean, port: number, taskId?: string) => ipcRenderer.invoke("browser:proxy", enabled, port, taskId),
     isProxied: () => ipcRenderer.invoke("browser:proxied"),
     onEvent: (cb: (event: unknown) => void) => {
       const handler = (_e: unknown, payload: unknown) => cb(payload);

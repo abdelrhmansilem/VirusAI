@@ -5,6 +5,8 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { Settings } from "./settings";
 
+const sensitiveDesktopToken = /(Setup token for the \/setup page:\s*)[A-Za-z0-9]+|(Desktop session token for the local shell:\s*)[A-Za-z0-9]+/g;
+
 export type BackendState = {
   running: boolean;
   starting: boolean;
@@ -232,7 +234,6 @@ export class Backend extends EventEmitter {
   private ingest(chunk: string): void {
     for (const line of chunk.split(/\r?\n/)) {
       if (!line.trim()) continue;
-      this.pushLog(line);
       // The setup token is printed once per launch until an admin password is
       // set. Surfacing it here is what makes a first run possible without
       // reading the engine's stdout by hand.
@@ -248,6 +249,9 @@ export class Backend extends EventEmitter {
         this.state.desktopToken = d[1];
         this.emit("state", this.getState());
       }
+	  // Tokens are consumed from memory by the local shell. The persistent log
+	  // must remain useful for diagnostics without becoming credential storage.
+	  this.pushLog(line.replace(sensitiveDesktopToken, (_match, setupPrefix?: string, desktopPrefix?: string) => `${setupPrefix ?? desktopPrefix}<redacted>`));
     }
   }
 

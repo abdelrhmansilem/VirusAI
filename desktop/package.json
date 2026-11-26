@@ -12,8 +12,9 @@
     "start": "npm run build && electron .",
     "dev": "npm run build && electron . --dev",
     "test": "tsc -p test/tsconfig.json && node --test .test-dist/test/certpin.test.js",
-    "dist": "npm run build && electron-builder --win portable",
-    "dist:nsis": "npm run build && electron-builder --win nsis"
+    "dist": "npm run build && electron-builder --win nsis",
+    "dist:nsis": "npm run build && electron-builder --win nsis",
+    "dist:portable": "npm run build && electron-builder --win dir && powershell -NoProfile -ExecutionPolicy Bypass -File build/package-portable.ps1"
   },
   "devDependencies": {
     "@types/node": "^22.20.0",
@@ -71,20 +72,20 @@
     "win": {
       "icon": "assets/icon.png",
       "target": [
-        "portable",
-        "nsis"
+        "nsis",
+        "zip"
       ]
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "VirusAI",
       "artifactName": "VirusAI-Setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "VirusAI-${version}.${ext}"
     }
   },
   "dependencies": {

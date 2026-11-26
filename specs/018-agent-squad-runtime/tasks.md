@@ -1,0 +1,49 @@
+﻿# Tasks: Agent Squad Runtime
+
+**Input**: `spec.md`, `plan.md` | **Created**: 2026-11-22 | **Status**: ready, not started
+
+## Phase 1: Setup and data
+
+- [ ] T001 Create `db/migrations/0010_agent_graph.sql` with `agent_nodes`, `agent_messages`, `agent_graph_snapshots` and the two indexes; version prefix 0010.
+- [ ] T002 Add `db/agent_graph.go` with `InsertNode`, `UpdateStatus`, `ListByTask`, `InsertMessage`, `PendingFor`, `MarkRead`, `SaveSnapshot`, `LoadSnapshot`.
+- [ ] T003 Add `agent/graph_test.go` test `TestGraphStoreRoundTrip` using `skipWithoutDSN(t)`.
+- [ ] T004 Verify migration applies on an existing DB and a clean DB; record both in `verify/G-run.md`.
+
+## Phase 2: Graph core (US1, US4)
+
+- [ ] T005 Define status constants and active/terminal sets in `agent/graph.go` (ported from `core/agents.py:25-38`, Apache notice in `NOTICE`).
+- [ ] T006 Implement `Coordinator.Spawn` with role lookup, skill cap 5, depth 3, duplicate-task check and subset scope check.
+- [ ] T007 Implement `Coordinator.SetStatus`, `Graph`, `Reachability`, `TerminalNotice`.
+- [ ] T008 Implement `Coordinator.Send` and `ConsumePending` with priority ordering and terminal-target refusal.
+- [ ] T009 Implement `WaitForMessage` with default 300 s, hard ceiling, single-wait-per-turn guard and idle timeout.
+- [ ] T010 Implement `Stop` with leaves-first descendant cascade and graceful cancel.
+- [ ] T011 Implement `Snapshot` and `Restore` in `agent/graph_snapshot.go`; restore parked agents only.
+- [ ] T012 Unit tests: `TestSpawnSubsetScope`, `TestSpawnDepthLimit`, `TestDuplicateTask`, `TestSkillCap`, `TestSingleWait`, `TestCascadeStop`, `TestSnapshotRestore`.
+
+## Phase 3: Tools (US1, US2, US3)
+
+- [ ] T013 Register `create_agent` in `agent/graph_tools.go` with role + scope params; return the structured child descriptor.
+- [ ] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007.
+- [ ] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results.
+- [ ] T016 Register `view_agent_graph` with indented tree + status counts.
+- [ ] T017 Register `agent_finish` with root refusal and the completion payload from FR-010.
+- [ ] T018 Register `stop_agent` with cascade and self-refusal.
+- [ ] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
+- [ ] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
+
+## Phase 4: Runtime wiring (US2, US3, US4)
+
+- [ ] T021 Connect `Spawn` to the existing worker loop from `agent/worker.go`; inherit a bounded context summary.
+- [ ] T022 Implement interrupt-on-message for a running turn using a per-agent channel; ensure the turn saves before yielding.
+- [ ] T023 Implement terminal notices for crash and unexpected exit.
+- [ ] T024 Extend `agent/budget.go` with `stop` / `pause` policy and `ResumeBudget`; park agents before the next LLM call.
+- [ ] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent.
+- [ ] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.
+
+## Phase 5: API, UI and gates
+
+- [ ] T027 Add `GET /api/tasks/{id}/agent-graph` in `server/graph_api.go` with auth and project-scope checks.
+- [ ] T028 Add `web/src/pages/AgentGraph.tsx`: read-only tree, status badges, counts, open-items count. Stop control is operator-only and audited.
+- [ ] T029 Add the route to the existing SPA router and a nav entry in the sidebar.
+- [ ] T030 Write `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md`, `G-ship.md`.
+- [ ] T031 Run the critic gate on the scope-subset and single-wait claims; record the verdict before calling the phase done.

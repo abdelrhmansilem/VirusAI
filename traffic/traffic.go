@@ -340,6 +340,26 @@ func (t *Traffic) SetScopeExempt(e ScopeExempt) {
 	}
 }
 
+// ScopeStats returns the process-local refusal counters from the proxy scope
+// gate. Recorded exchanges remain available via Count; denied exchanges are
+// deliberately not recorded because their request may contain credentials.
+func (t *Traffic) ScopeStats() ScopeStats {
+	if t == nil || t.scopeGate == nil {
+		return ScopeStats{}
+	}
+	return t.scopeGate.stats()
+}
+
+// RecordScopeBlock accounts for a refusal made by another local entry point
+// (currently the HTTP Repeater) before it sends an outbound request. Keeping
+// this in the same counter as proxy denials gives the operator one truthful
+// live block total without writing the refused request to the traffic store.
+func (t *Traffic) RecordScopeBlock(reason string) {
+	if t != nil && t.scopeGate != nil {
+		t.scopeGate.recordBlock(reason)
+	}
+}
+
 // initIndex applies the schema on a single pinned connection. Pinning is what
 // makes auto_vacuum reliable: it can only be set while the database still holds
 // no tables, and only the VACUUM that follows writes it into the file header —

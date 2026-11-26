@@ -18,6 +18,7 @@ import { llmRecordsApi } from "./api/llm-records";
 import { mcpApi } from "./api/mcp";
 import { notifyApi } from "./api/notify";
 import { projectsApi } from "./api/projects";
+import { proxyApi } from "./api/proxy";
 import { settingsApi } from "./api/settings";
 import { skillsApi } from "./api/skills";
 import { statsApi } from "./api/stats";
@@ -59,4 +60,5 @@ export const api = {
   ...commandsApi,
   ...llmRecordsApi,
   ...projectsApi,
+  ...proxyApi,
 };

@@ -17,6 +17,8 @@ export interface Settings {
   defaultProfile: string;
   /** Route browser tabs through the recording proxy. */
   browserViaProxy: boolean;
+  /** Consume the one-time local desktop session token on startup. */
+  autoLogin: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -26,7 +28,10 @@ const DEFAULTS: Settings = {
   pgPort: 8792,
   pgDsn: "",
   defaultProfile: "powershell",
-  browserViaProxy: true,
+  // A browser proxy requires a selected task marker. It is enabled explicitly
+  // from Proxy Workbench instead of being restored globally on startup.
+  browserViaProxy: false,
+  autoLogin: false,
 };
 
 function settingsPath(): string {

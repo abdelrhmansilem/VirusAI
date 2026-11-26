@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 
 import { api } from "@/lib/api";
-import type { TrafficDetail, TrafficExchange } from "@/lib/types";
+import type { Task, TrafficDetail, TrafficExchange } from "@/lib/types";
 
 interface ProxyWorkbenchProps {
   activeTaskId?: string;
@@ -132,6 +132,9 @@ function buildRawHttp(method: string, urlStr: string, headersStr: string, bodySt
 
 export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser }: ProxyWorkbenchProps) {
   const [activeTab, setActiveTab] = React.useState<TabMode>("intercept");
+  const [tasks, setTasks] = React.useState<Task[]>([]);
+  const [attributionTaskID, setAttributionTaskID] = React.useState("");
+  const [proxyStats, setProxyStats] = React.useState({ count: 0, blocked: 0, last_block_reason: "" });
 
   // ==========================================
   // Intercept State
@@ -243,6 +246,40 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
     headers: Record<string, string>;
     body: string;
   } | null>(null);
+
+  React.useEffect(() => {
+    let live = true;
+    const load = async () => {
+      const [taskResult, attribution, stats] = await Promise.allSettled([api.tasks(), api.proxyAttribution(), api.proxyStats()]);
+      if (!live) return;
+      if (taskResult.status === "fulfilled") setTasks(taskResult.value.tasks);
+      if (attribution.status === "fulfilled" && attribution.value.task_exists) setAttributionTaskID(attribution.value.task_id);
+      if (stats.status === "fulfilled") setProxyStats({ ...stats.value, last_block_reason: stats.value.last_block_reason ?? "" });
+    };
+    void load();
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        void api
+          .proxyStats()
+          .then((stats) => live && setProxyStats({ ...stats, last_block_reason: stats.last_block_reason ?? "" }))
+          .catch(() => {});
+      }
+    }, 2000);
+    return () => {
+      live = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const selectAttributionTask = async (taskID: string) => {
+    try {
+      const result = await api.setProxyAttribution(taskID);
+      setAttributionTaskID(result.task_id);
+    } catch {
+      // Keep the previous selection when persistence fails; a Repeater request
+      // still carries an explicit task and server-side enforcement stays strict.
+    }
+  };
 
   // Sync Repeater Raw when Method Select changes
   const handleRepMethodChange = (newMethod: string) => {
@@ -431,46 +468,33 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
   // Execute Repeater Request
   const handleExecuteRepeater = async () => {
-    setRepLoading(true);
-    const start = performance.now();
-    try {
-      const parsed = parseRawHttp(repRaw);
-      let targetUrl = repUrl;
-      if (parsed.path.startsWith("http://") || parsed.path.startsWith("https://")) {
-        targetUrl = parsed.path;
-      } else if (parsed.host) {
-        const scheme = repUrl.startsWith("http://") ? "http" : "https";
-        targetUrl = `${scheme}://${parsed.host}${parsed.path.startsWith("/") ? parsed.path : "/" + parsed.path}`;
-      }
-
-      const res = await fetch(targetUrl, {
-        method: parsed.method,
-        headers: parsed.headers,
-        body: ["GET", "HEAD"].includes(parsed.method) ? undefined : parsed.body || undefined,
-      });
-
-      const dur = Math.round(performance.now() - start);
-      const text = await res.text();
-      const respHeaders: Record<string, string> = {};
-      res.headers.forEach((val, key) => {
-        respHeaders[key] = val;
-      });
-
-      setRepResponse({
-        status: res.status,
-        statusText: res.statusText || (res.status === 200 ? "OK" : "Status " + res.status),
-        durationMs: dur,
-        headers: respHeaders,
-        body: text,
-      });
-    } catch (err) {
-      const dur = Math.round(performance.now() - start);
+    if (!attributionTaskID) {
       setRepResponse({
         status: 0,
-        statusText: "Connection Refused / CORS / Error",
-        durationMs: dur,
+        statusText: "Select a Task first",
+        durationMs: 0,
         headers: {},
-        body: `Error executing request: ${String(err)}\nNote: If direct browser fetch is blocked by CORS, execute request via VirusAI proxied terminal or browser.`,
+        body: "Repeater is fail-closed. Select the task that owns this target before sending a request.",
+      });
+      return;
+    }
+    setRepLoading(true);
+    try {
+      const res = await api.proxyRepeater({ task_id: attributionTaskID, raw: repRaw, url: repUrl });
+      setRepResponse({
+        status: res.status,
+        statusText: res.status_text || (res.status === 200 ? "OK" : "Status " + res.status),
+        durationMs: res.duration_ms,
+        headers: res.headers,
+        body: res.recording_error ? `${res.body}\n\n[Evidence warning] ${res.recording_error}` : res.body,
+      });
+    } catch (err) {
+      setRepResponse({
+        status: 0,
+        statusText: "Repeater refused request",
+        durationMs: 0,
+        headers: {},
+        body: `Error executing scoped request: ${String(err)}`,
       });
     } finally {
       setRepLoading(false);
@@ -568,9 +592,25 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
         {/* Proxy Status Badge */}
         <div className="flex items-center gap-2 font-mono text-[11px]">
+          <label className="flex items-center gap-1 text-muted-foreground" htmlFor="proxy-attribution-task">
+            <span>Task</span>
+            <select
+              id="proxy-attribution-task"
+              value={attributionTaskID}
+              onChange={(event) => void selectAttributionTask(event.target.value)}
+              className="max-w-40 rounded border border-border bg-background px-1.5 py-0.5 text-foreground"
+            >
+              <option value="">Select task…</option>
+              {tasks.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.name || task.description || `Task ${task.id}`} · {task.id}
+                </option>
+              ))}
+            </select>
+          </label>
           <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-medium">
             <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>127.0.0.1:8791 (MITM PROXY)</span>
+            <span>{attributionTaskID ? `Task ${attributionTaskID} · ` : "No task · "}{proxyStats.count} captured · {proxyStats.blocked} blocked</span>
           </span>
         </div>
       </div>

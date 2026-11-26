@@ -1,10 +1,14 @@
 package traffic
 
 import (
+	"encoding/json"
+	"fmt"
+	"html"
 	"log"
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 )
@@ -43,6 +47,16 @@ type scopeGate struct {
 	loader         ScopeLoader
 	loaderWithTask ScopeLoaderWithTask
 	exempt         ScopeExempt
+	blocked        atomic.Int64
+	lastReason     atomic.Value // string
+}
+
+// ScopeStats is the small, privacy-safe counter set exposed to the operator
+// UI. It intentionally has no URL, headers, or request body: the detailed
+// reason belongs in a local client error, not an API poll response.
+type ScopeStats struct {
+	Blocked         int64  `json:"blocked"`
+	LastBlockReason string `json:"last_block_reason,omitempty"`
 }
 
 func (g *scopeGate) SetLoader(l ScopeLoader)                 { g.loader = l }
@@ -120,17 +134,48 @@ func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
 	}
 }
 
-// deny installs a short, reason-bearing 403. Only the reason and (in the log
-// line, emitted by Requestheaders) the bare host are used — never the full URL,
-// headers or body, which may carry tokens or credentials.
+// deny installs an actionable 403. The response matches the caller's expected
+// representation: browsers receive a compact HTML page, while API clients get
+// JSON with a remediation hint. Only the reason and (in the log line, emitted
+// by Requestheaders) the bare host are used — never the full URL, headers or
+// body, which may carry tokens or credentials.
 func (g *scopeGate) deny(f *mproxy.Flow, reason string) {
+	g.recordBlock(reason)
 	h := make(http.Header)
-	h.Set("Content-Type", "text/plain; charset=utf-8")
+	accept := ""
+	if f != nil && f.Request != nil {
+		accept = f.Request.Header.Get("Accept")
+	}
+	if strings.Contains(strings.ToLower(accept), "text/html") {
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		body := fmt.Sprintf("<!doctype html><title>Blocked by VirusAI</title><h1>Request blocked by scope gate</h1><p>%s</p><p>Select the correct task and add the host to its approved scope before retrying.</p>", html.EscapeString(reason))
+		f.Response = &mproxy.Response{StatusCode: http.StatusForbidden, Header: h, Body: []byte(body)}
+		return
+	}
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	body, _ := json.Marshal(map[string]string{
+		"error":       "scope_blocked",
+		"reason":      reason,
+		"remediation": "Select the correct task and add the host to its approved scope before retrying.",
+	})
 	f.Response = &mproxy.Response{
 		StatusCode: http.StatusForbidden,
 		Header:     h,
-		Body:       []byte("Blocked by VirusAI scope gate: " + reason + "\n"),
+		Body:       body,
 	}
+}
+
+func (g *scopeGate) recordBlock(reason string) {
+	g.blocked.Add(1)
+	g.lastReason.Store(reason)
+}
+
+func (g *scopeGate) stats() ScopeStats {
+	stats := ScopeStats{Blocked: g.blocked.Load()}
+	if reason, ok := g.lastReason.Load().(string); ok {
+		stats.LastBlockReason = reason
+	}
+	return stats
 }
 
 // flowAuthority returns the lowercase bare host and its exact host:port
