@@ -1,0 +1,67 @@
+﻿# Tasks: Agent Families & Validation Tiers
+
+**Spec**: spec.md | **Plan**: plan.md
+**Rule**: a task is done only when its acceptance check ran and the result is linked. `[P]` means parallel.
+
+## M0 - Baseline (depends on 016/018/019/020/014/015/017/005A being at least spec-complete)
+
+- [ ] T001 Record baseline gates against HEAD and confirm all prerequisite phases are spec-complete. Acceptance: checklist entry with command output paths.
+- [ ] T002 Reconcile 016 role registry with the 9 family roles (additive, no renumber). Acceptance: role manifest diff shows 9 new roles, 0 removed.
+- [ ] T003 Owner decides the 5 open questions in spec.md §Open questions. Acceptance: decisions recorded in plan.md §1.
+
+## M1 - Family specialists (P1)
+
+- [ ] T010 [P] Write the family manifest (machine-readable, versioned) with 9 families + class sets. Files: agent/families/manifest.json (new). Acceptance: schema validates; class sets disjoint except documented shared.
+- [ ] T011 [P] Add family role prompts (one per family) declaring class ownership + preferred skills. Files: agent/promptcatalog.go (additive) + skills binding stubs. Acceptance: prompt renders with role name and class set.
+- [ ] T012 Enforce class ownership at candidate creation: refuse + record on mismatch. Files: server/findings (new/extended), db migration. Acceptance: unit test for allowed + denied + recorded violation.
+- [ ] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
+- [ ] T014 [P] Family roster view in web UI. Files: web/src/app (new route). Acceptance: lists 9 families with class counts.
+
+## M2 - Candidate ledger + dedup (P1)
+
+- [ ] T020 DB migration: candidates, ledger_submissions, dedup key index. Acceptance: migration applies on clean + existing DB.
+- [ ] T021 Ledger submit endpoint with dedup logic. Acceptance: 3-actor test (one row, three submissions).
+- [ ] T022 [P] Ledger query endpoint grouped by root cause. Acceptance: response shape documented.
+- [ ] T023 [P] Web ledger view. Acceptance: screenshot evidence.
+
+## M3 - Validation ladder (P1)
+
+- [ ] T030 State machine extension: ladder tiers + actor check (finder != validator). Acceptance: SC-002 test.
+- [ ] T031 Review rows: critic + validator verdicts with evidence paths + kill-condition. Acceptance: row written on each review.
+- [ ] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded.
+- [ ] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export.
+- [ ] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled.
+- [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.
+- [ ] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved.
+
+## M4 - Dispatch pump + leases (P2)
+
+- [ ] T040 Scheduler claim + lease row (owner + expiry). Acceptance: SC-006 (claim).
+- [ ] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue).
+- [ ] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test.
+- [ ] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009.
+
+## M5 - Scope profiles + mutating (P2)
+
+- [ ] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases).
+- [ ] T051 [P] Mutating-verb opt-in + staged execution. Acceptance: POST without opt-in -> 403 before DNS/TLS.
+- [ ] T052 [P] Misconfig hunter cached-evidence mode. Acceptance: SC-008 (zero outbound).
+
+## M6 - Budgets + project settings (P3)
+
+- [ ] T060 Project-level budget settings (or engine-global until 015). Acceptance: settings persist + apply.
+- [ ] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
+
+## M7 - Gates
+
+- [ ] T070 G-build: go build ./... + go test ./... + tsc --noEmit. Acceptance: all green.
+- [ ] T071 G-run: isolated instance 8890/8891/8892 smoke. Acceptance: health 200.
+- [ ] T072 G-scope: 4-case matrix + exact-endpoint + mutating. Acceptance: all green.
+- [ ] T073 G-evidence: evidence files for T010-T061 committed.
+- [ ] T074 G-ship: critic + validator review, qa sign-off, scribe knowledge update.
+
+## Owner actions (not agent tasks)
+
+- [ ] O-01 Decide the 5 open questions.
+- [ ] O-02 Confirm whether to adopt AgntX canary model or VirusAI-generated ephemeral canary.
+- [ ] O-03 Approve adding THIRD_PARTY_NOTICE entry for AgntX concepts.
