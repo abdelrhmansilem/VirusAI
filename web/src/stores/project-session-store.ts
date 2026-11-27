@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import { api } from "@/lib/api";
+
 export interface BrowserTab {
   id: string;
   url: string;
@@ -15,6 +17,11 @@ export interface TerminalTab {
 
 type HostOS = "windows" | "linux" | "darwin" | "unknown";
 
+// Module-level cache of the engine (Go runtime.GOOS) OS read once from
+// GET /api/health. Navigator is only a fallback when this is unavailable.
+let cachedEngineOS: HostOS | null = null;
+let engineOSFetchStarted = false;
+
 function hostOS(): HostOS {
 	if (typeof navigator === "undefined") return "unknown";
 	const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
@@ -25,8 +32,15 @@ function hostOS(): HostOS {
 	return "unknown";
 }
 
-export function defaultTerminalTab(os: HostOS = hostOS()): TerminalTab {
-	if (os === "linux" || os === "darwin") {
+function resolveDefaultOS(explicit?: HostOS): HostOS {
+	if (explicit) return explicit;
+	if (cachedEngineOS) return cachedEngineOS;
+	return hostOS();
+}
+
+export function defaultTerminalTab(os?: HostOS): TerminalTab {
+	const resolved = resolveDefaultOS(os);
+	if (resolved === "linux" || resolved === "darwin") {
 		return { id: "term-1", profile: "shell", label: "Shell" };
 	}
 	return { id: "term-1", profile: "powershell", label: "PowerShell" };
@@ -61,6 +75,10 @@ interface ProjectSessionStoreState {
   /** sessions keyed by taskId */
   sessions: Record<string, ProjectSession>;
   currentTaskId: string;
+
+  /** Engine (Go) OS read once from /api/health; null until loaded. */
+  engineOS: HostOS | null;
+  ensureEngineOS: () => void;
 
   /** Current session helpers (derived from sessions[currentTaskId]) */
   getCurrentSession: () => ProjectSession;
@@ -97,6 +115,31 @@ export const useProjectSessionStore = create<ProjectSessionStoreState>()(
     (set, get) => ({
       sessions: {},
       currentTaskId: "",
+      engineOS: null,
+
+      ensureEngineOS: () => {
+        if (typeof window === "undefined") return;
+        const current = get().engineOS;
+        if (current && current !== "unknown") return;
+        if (engineOSFetchStarted) return;
+        engineOSFetchStarted = true;
+        void (async () => {
+          try {
+            const res = await api.health();
+            const os = (res?.os ?? "").toLowerCase();
+            const mapped: HostOS =
+              os === "windows" ? "windows" : os === "darwin" ? "darwin" : os === "linux" ? "linux" : "unknown";
+            if (mapped !== "unknown") {
+              cachedEngineOS = mapped;
+              set({ engineOS: mapped });
+            } else {
+              engineOSFetchStarted = false;
+            }
+          } catch {
+            engineOSFetchStarted = false;
+          }
+        })();
+      },
 
       getCurrentSession: () => {
         const { sessions, currentTaskId } = get();
@@ -270,3 +313,14 @@ export const useProjectSessionStore = create<ProjectSessionStoreState>()(
     },
   ),
 );
+
+// One-time engine OS read on the client (SSR-safe: guarded by window check).
+if (typeof window !== "undefined") {
+  queueMicrotask(() => {
+    try {
+      useProjectSessionStore.getState().ensureEngineOS();
+    } catch {
+      // ignore
+    }
+  });
+}

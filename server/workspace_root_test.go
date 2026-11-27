@@ -101,8 +101,8 @@ func TestWorkspaceRootFallbackNoDB(t *testing.T) {
 	s := &Server{m: &Manager{dir: root}}
 
 	got := s.workspaceRootFor("")
-	if got.Source != SourceEngine || !sameWorkspacePath(got.Path, root) {
-		t.Fatalf("no task: got %+v, want engine=%s", got, root)
+	if got.Source != SourceEngine || !sameWorkspacePath(got.Path, filepath.Join(root, "workspace")) {
+		t.Fatalf("no task: got %+v, want engine=%s", got, filepath.Join(root, "workspace"))
 	}
 
 	got = s.workspaceRootFor("42")
@@ -132,7 +132,7 @@ func TestBashCwdDecorator(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("call: res=%q err=%v", res.Flatten(), err)
 	}
-	if !sameWorkspacePath(got, root) {
+	if !sameWorkspacePath(got, filepath.Join(root, "workspace")) {
 		t.Fatalf("Bash cwd = %q, want resolved root %q", got, root)
 	}
 }
@@ -150,7 +150,7 @@ func TestWorkspaceRootHTTP(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out["source"] != SourceEngine || !sameWorkspacePath(out["path"].(string), root) {
+	if out["source"] != SourceEngine || !sameWorkspacePath(out["path"].(string), filepath.Join(root, "workspace")) {
 		t.Fatalf("body %v", out)
 	}
 }

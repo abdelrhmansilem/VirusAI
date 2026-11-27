@@ -19,7 +19,7 @@ import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
 import { registerBrowserOps } from "./browser-bridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
-import { isEnginePort, resolveBackendPort, resolvePort } from "./portfinder";
+import { isEnginePort, isPortAvailable, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 
 const isDev = process.argv.includes("--dev");
@@ -28,9 +28,33 @@ const devUi = process.env.VIRUSAI_DEV_UI ?? "";
 // A portable archive opts in by placing portable.flag next to VirusAI.exe.
 // This runs before any app paths are requested, which is the Electron-required
 // point to redirect userData away from the installed user profile.
+//
+// A portable folder is not always writable: an archive extracted to a read-only
+// share, a CD, or Program Files carries the flag but cannot hold a Postgres
+// cluster. Probe before redirecting — a profile that cannot be written makes the
+// engine fail later with a confusing error. Falling back to Electron's default
+// userData keeps the app usable and is reported to the operator once.
 const portableFlag = path.join(path.dirname(process.execPath), "portable.flag");
+let portableFallbackDir = "";
 if (!isDev && fs.existsSync(portableFlag)) {
-  app.setPath("userData", path.join(path.dirname(process.execPath), "userdata"));
+  const portableData = path.join(path.dirname(process.execPath), "userdata");
+  if (isWritableDir(portableData)) {
+    app.setPath("userData", portableData);
+  } else {
+    portableFallbackDir = portableData;
+  }
+}
+
+function isWritableDir(dir: string): boolean {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.virusai-write-probe-${process.pid}`);
+    fs.writeFileSync(probe, "ok");
+    fs.rmSync(probe, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let win: BrowserWindow | null = null;
@@ -41,9 +65,11 @@ let quitting = false;
 
 const tabsByWindow = new Map<number, BrowserTabs>();
 
-if (!isDev && !app.requestSingleInstanceLock()) {
-  app.quit();
-}
+// A failed single-instance lock used to call app.quit() before `ready`, which
+// means a second launch vanished with no window and no explanation. Record the
+// failure instead and answer it with a dialog once Electron can show one.
+const gotSingleInstanceLock = isDev ? true : app.requestSingleInstanceLock();
+let focusRequested = false;
 
 // Must run before app is ready: markdown notes reference images by a relative
 // path, and a plain http page cannot load file:// — a custom scheme is the only
@@ -176,6 +202,7 @@ function createWindow(url?: string): BrowserWindow {
 
   window.once("ready-to-show", () => {
     window.show();
+    if (focusRequested && win === window) focusMainWindow();
   });
   window.on("closed", () => {
     const id = window.id;
@@ -258,6 +285,88 @@ async function boot(window: BrowserWindow): Promise<void> {
   window.show(); window.focus(); if (isDev) window.webContents.openDevTools({ mode: "detach" });
 }
 
+function focusMainWindow(): void {
+  if (!win || win.isDestroyed()) return;
+  focusRequested = false;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
+
+/**
+ * Second launch: the primary instance already received `second-instance` while
+ * this process lost the race for the lock, so choosing "Focus" only has to end
+ * this process. Never exit without showing this dialog first.
+ */
+async function offerFocusRunningInstance(): Promise<void> {
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    title: "VirusAI",
+    message: "VirusAI is already running",
+    detail: "Another VirusAI window is using this installation.",
+    buttons: ["Focus running instance", "Quit"],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (response === 0) {
+    // The primary focuses itself; if it was still booting it remembers the
+    // request (focusRequested) and focuses as soon as its window exists.
+    focusRequested = false;
+  }
+  app.quit();
+}
+
+/**
+ * The backend port is owned by something that is not our engine. Opening that
+ * origin in the privileged shell would hand the preload bridge to a foreign
+ * service that passes the loopback+port origin check, so "open" goes to the
+ * user's normal browser instead.
+ */
+async function promptPortInUse(port: number): Promise<"open" | "free" | "quit"> {
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    title: "VirusAI",
+    message: `Port ${port} is already in use`,
+    detail:
+      `Another program is listening on 127.0.0.1:${port}, the port the VirusAI engine wants.\n\n` +
+      `It does not answer as a VirusAI engine.`,
+    buttons: ["Open running instance", "Use free ports", "Quit"],
+    defaultId: 1,
+    cancelId: 2,
+    noLink: true,
+  });
+  return response === 0 ? "open" : response === 1 ? "free" : "quit";
+}
+
+/**
+ * T050: portable.flag was present but its folder is not writable. Say it once —
+ * the marker file stops a modal on every launch.
+ */
+function notifyPortableFallback(dir: string): void {
+  const marker = path.join(app.getPath("userData"), "portable-fallback.notified");
+  try {
+    if (fs.existsSync(marker)) return;
+    fs.writeFileSync(marker, new Date().toISOString(), "utf8");
+  } catch {
+    // losing the marker only means the notice can repeat; never crash on it
+  }
+  console.warn(`[desktop] portable.flag present but ${dir} is not writable; using ${app.getPath("userData")}`);
+  void dialog
+    .showMessageBox({
+      type: "warning",
+      title: "VirusAI",
+      message: "Portable mode is read-only",
+      detail:
+        `portable.flag was found next to the executable, but\n${dir}\ncannot be written to.\n\n` +
+        `VirusAI is keeping its profile in the normal user folder instead:\n${app.getPath("userData")}\n\n` +
+        `Move the VirusAI folder somewhere writable to keep it self-contained.`,
+      buttons: ["OK"],
+      noLink: true,
+    })
+    .catch(() => undefined);
+}
+
 function guard(event: Electron.IpcMainInvokeEvent): void {
   // Prevent untrusted child frames or iframes from invoking privileged IPC
   if (event.senderFrame && event.senderFrame.parent !== null) {
@@ -319,6 +428,21 @@ function registerIpc(): void {
     settings = saveSettings({ ...settings, ...patch });
     files?.setRoot(settings.workspaceRoot);
     return settings;
+  });
+
+  // T031: the web login page opts in to desktop auto-login through the bridge
+  // instead of hand-editing settings.json. Only this field is reachable from the
+  // renderer; the rest of Settings (pgDsn) stays in the main process.
+  // The value is read at boot, so a change takes effect on the next launch.
+  ipcMain.handle("app:getAutoLogin", (event) => {
+    guard(event);
+    return settings.autoLogin === true;
+  });
+
+  ipcMain.handle("app:setAutoLogin", (event, enabled: boolean) => {
+    guard(event);
+    settings = saveSettings({ ...settings, autoLogin: enabled === true });
+    return settings.autoLogin === true;
   });
 
   ipcMain.handle("backend:state", (event) => {
@@ -458,18 +582,41 @@ function registerFileProtocol(): void {
 }
 
 app.on("second-instance", () => {
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
+  // A second launch before the first window exists must not be lost: remember
+  // it and let createWindow/ready-to-show pick it up.
+  focusRequested = true;
+  focusMainWindow();
 });
 
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) {
+    await offerFocusRunningInstance();
+    return;
+  }
+
   settings = loadSettings();
 
   // Dynamic Free Port Discovery: avoid conflicts with existing services
-  const engineAlreadyUp = await isEnginePort(settings.backendPort || 8790);
-  const backendPort = await resolveBackendPort(settings.backendPort || 8790);
+  const wantedPort = settings.backendPort || 8790;
+  const engineAlreadyUp = await isEnginePort(wantedPort);
+  let backendPort = wantedPort;
+
+  // Port busy and not our engine: the old code silently moved to a free port,
+  // and the very first version exited with nothing on screen. Ask instead.
+  if (!engineAlreadyUp && !(await isPortAvailable(wantedPort))) {
+    const choice = await promptPortInUse(wantedPort);
+    if (choice === "open") {
+      await shell.openExternal(`http://127.0.0.1:${wantedPort}`).catch(() => undefined);
+      app.quit();
+      return;
+    }
+    if (choice === "quit") {
+      app.quit();
+      return;
+    }
+    backendPort = await resolveBackendPort(wantedPort);
+  }
+
   let proxyPort = settings.proxyPort || 8791;
   let pgPort = settings.pgPort || 8792;
 
@@ -489,6 +636,13 @@ app.whenReady().then(async () => {
   const splash = `data:text/html;charset=utf-8,${encodeURIComponent(splashHtml("starting the engine…"))}`;
   win = createWindow(splash);
   tabsFor(win);
+
+  if (portableFallbackDir) {
+    const line = `[desktop] portable.flag present but ${portableFallbackDir} is not writable; using ${app.getPath("userData")}`;
+    console.warn(line);
+    backend.writeLog(line);
+    notifyPortableFallback(portableFallbackDir);
+  }
 
   // The browser pane pins the local recording-proxy CA (specs/002 FR-012..FR-014).
   // certpin.ts owns the verify proc: DER-identity against the pinned CA,

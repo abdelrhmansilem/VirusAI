@@ -69,6 +69,9 @@ interface Bridge {
     checkUpdate(): Promise<UpdateStatus>;
     downloadUpdate(): Promise<boolean>;
     installUpdate(): Promise<void>;
+    // T031/C04: auto-login opt-in from the web login page (desktop only).
+    getAutoLogin?(): Promise<boolean>;
+    setAutoLogin?(enabled: boolean): Promise<boolean>;
     onUpdateStatus(cb: (status: UpdateStatus) => void): () => void;
   };
   settings: {

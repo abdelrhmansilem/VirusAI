@@ -249,25 +249,34 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
 
   React.useEffect(() => {
     let live = true;
-    const load = async () => {
-      const [taskResult, attribution, stats] = await Promise.allSettled([api.tasks(), api.proxyAttribution(), api.proxyStats()]);
+    const refresh = async () => {
+      // Pause polling in a hidden tab: stale-by-2s stats are fine, an idle
+      // background poll every 2s forever is not.
+      if (typeof document !== "undefined" && document.hidden) return;
+      const [attribution, stats] = await Promise.allSettled([api.proxyAttribution(), api.proxyStats()]);
       if (!live) return;
-      if (taskResult.status === "fulfilled") setTasks(taskResult.value.tasks);
-      if (attribution.status === "fulfilled" && attribution.value.task_exists) setAttributionTaskID(attribution.value.task_id);
-      if (stats.status === "fulfilled") setProxyStats({ ...stats.value, last_block_reason: stats.value.last_block_reason ?? "" });
-    };
-    void load();
-    const interval = setInterval(() => {
-      if (typeof document === "undefined" || !document.hidden) {
-        void api
-          .proxyStats()
-          .then((stats) => live && setProxyStats({ ...stats, last_block_reason: stats.last_block_reason ?? "" }))
-          .catch(() => {});
+      if (attribution.status === "fulfilled") {
+        setAttributionTaskID(attribution.value.task_exists ? attribution.value.task_id : "");
       }
-    }, 2000);
+      if (stats.status === "fulfilled") {
+        setProxyStats({ ...stats.value, last_block_reason: stats.value.last_block_reason ?? "" });
+      }
+    };
+    const loadTasks = async () => {
+      const result = await api.tasks();
+      if (live) setTasks(result.tasks);
+    };
+    void loadTasks().catch(() => {});
+    void refresh();
+    const interval = setInterval(() => void refresh(), 2000);
+    const onVisibility = () => {
+      if (typeof document !== "undefined" && !document.hidden) void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       live = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -608,10 +617,20 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               ))}
             </select>
           </label>
-          <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-medium">
-            <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{attributionTaskID ? `Task ${attributionTaskID} · ` : "No task · "}{proxyStats.count} captured · {proxyStats.blocked} blocked</span>
-          </span>
+        {/* Attribution and proxy-wide counters are different facts: say each
+            one exactly. The counters are engine-wide (all tasks), not scoped to
+            the task selected above. */}
+          <div className="flex flex-col items-end gap-0.5 font-mono text-[11px]">
+            <span className="text-[10px] text-muted-foreground">
+              {attributionTaskID ? `Attributing to Task ${attributionTaskID}` : "No attribution task"}
+            </span>
+            <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-medium">
+              <span className="size-2 rounded-full bg-emerald-500" />
+              <span>
+                {proxyStats.count} recorded · {proxyStats.blocked} blocked (all tasks)
+              </span>
+            </span>
+          </div>
         </div>
       </div>
 
@@ -773,11 +792,12 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 font-mono text-muted-foreground p-6 text-center">
                 <Play className="size-8 text-muted-foreground" />
-                <div className="text-sm font-semibold text-foreground">Traffic is flowing freely</div>
+                <div className="text-sm font-semibold text-foreground">No requests recorded yet</div>
                 <div className="max-w-md text-xs text-muted-foreground">
-                  Proxy <code className="text-foreground font-semibold">127.0.0.1:8791</code> is actively recording and
-                  forwarding all requests. Click <span className="text-foreground font-bold">[INTERCEPT IS OFF]</span>{" "}
-                  above to pause and tamper with requests in real-time.
+                  Intercept is off, so nothing is paused for tampering. Requests the engine proxy captures appear in{" "}
+                  <span className="text-foreground font-semibold">HTTP History</span>. Click{" "}
+                  <span className="text-foreground font-bold">[INTERCEPT IS ON]</span> above to pause and tamper in
+                  real-time.
                 </div>
               </div>
             )}

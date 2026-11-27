@@ -19,6 +19,10 @@ const api = {
     checkUpdate: () => ipcRenderer.invoke("app:checkUpdate"),
     downloadUpdate: () => ipcRenderer.invoke("app:downloadUpdate"),
     installUpdate: () => ipcRenderer.invoke("app:installUpdate"),
+    // T031: auto-login opt-in from the web login page. Takes effect on the next
+    // launch, because the engine's one-time desktop token is consumed at boot.
+    getAutoLogin: () => ipcRenderer.invoke("app:getAutoLogin") as Promise<boolean>,
+    setAutoLogin: (enabled: boolean) => ipcRenderer.invoke("app:setAutoLogin", enabled) as Promise<boolean>,
     onUpdateStatus: (cb: (status: unknown) => void) => {
       const handler = (_e: unknown, status: unknown) => cb(status);
       ipcRenderer.on("app:updateStatus", handler);

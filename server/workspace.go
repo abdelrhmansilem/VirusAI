@@ -101,6 +101,9 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]wsEntry, 0, len(ents))
 	for _, e := range ents {
+		if isHiddenWorkspaceEntry(e.Name()) {
+			continue
+		}
 		info, err := e.Info()
 		if err != nil {
 			continue
@@ -301,6 +304,17 @@ func saveUpload(hdr *multipart.FileHeader, dest string) error {
 	defer out.Close()
 	_, err = io.Copy(out, src)
 	return err
+}
+
+// isHiddenWorkspaceEntry reports whether a top-level workspace entry is an internal
+// runtime artifact that must never be shown in directory listings.
+func isHiddenWorkspaceEntry(name string) bool {
+	switch strings.ToLower(name) {
+	case "pg", "traffic", "bridge.json", "pg_ctl.log", "userdata", "keys", "engine.log",
+		"_index", "_blobs", "_ca":
+		return true
+	}
+	return strings.HasSuffix(strings.ToLower(name), ".key")
 }
 
 // sanitizeFilename strips characters unsafe for a Content-Disposition filename token.

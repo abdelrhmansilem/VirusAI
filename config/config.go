@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -54,16 +55,56 @@ func BaseDir() string {
 	return dir
 }
 
+// defaultKeyDir returns the per-user location for jwt.key and secret.key.
+func defaultKeyDir() string {
+	switch runtime.GOOS {
+	case "windows":
+		if app := os.Getenv("APPDATA"); app != "" {
+			return filepath.Join(app, "VirusAI", "keys")
+		}
+	case "darwin":
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, "Library", "Application Support", "VirusAI", "keys")
+		}
+	default:
+		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+			return filepath.Join(xdg, "virusai", "keys")
+		}
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, ".config", "virusai", "keys")
+		}
+	}
+	return filepath.Join(BaseDir(), "keys")
+}
+
+// copyLegacyKeys copies jwt.key / secret.key from the legacy base dir into dst
+// when they are missing there. Originals are never deleted.
+func copyLegacyKeys(dst string) {
+	for _, name := range []string{"jwt.key", "secret.key"} {
+		dstPath := filepath.Join(dst, name)
+		if _, err := os.Stat(dstPath); err == nil {
+			continue
+		}
+		if data, err := os.ReadFile(filepath.Join(BaseDir(), name)); err == nil {
+			_ = os.WriteFile(dstPath, data, 0o600)
+		}
+	}
+}
+
 // KeyDir holds jwt.key and secret.key: VIRUSAI_JWT_KEY_DIR (the Docker image points
-// it at the /app/keys volume) or the base dir. Never the browsable data dir.
+// it at the /app/keys volume) or a per-user location. Never the browsable data dir.
+// Legacy keys sitting in BaseDir() are copied (not moved) into the new location
+// when it is empty, so an upgrade keeps working without deleting the originals.
 func KeyDir() string {
 	dir := strings.TrimSpace(os.Getenv("VIRUSAI_JWT_KEY_DIR"))
 	if dir == "" {
-		dir = BaseDir()
+		dir = defaultKeyDir()
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}
+	_ = os.MkdirAll(dir, 0o700)
+	copyLegacyKeys(dir)
 	return dir
 }
 
@@ -164,7 +205,7 @@ func SkillDir() (string, error) {
 // DSN came from (for startup logging).
 func PostgresDSN() (dsn, source string, err error) {
 	if v := strings.TrimSpace(os.Getenv("VIRUSAI_PG_DSN")); v != "" {
-		return v, "environment variable VIRUSAI_PG_DSN", nil
+		return v, "DATABASE_URL environment", nil
 	}
 	c, err := Load()
 	if err != nil {
@@ -172,10 +213,10 @@ func PostgresDSN() (dsn, source string, err error) {
 	}
 	db := c.Database
 	if d := strings.TrimSpace(db.DSN); d != "" {
-		return d, "config file " + Path() + " (database.dsn)", nil
+		return d, "config file", nil
 	}
 	if db.Host != "" || db.DBName != "" || db.User != "" {
-		return db.buildDSN(), "config file " + Path() + " (database fields)", nil
+		return db.buildDSN(), "config file", nil
 	}
 	return "", "", fmt.Errorf("no database config found: the environment variable VIRUSAI_PG_DSN is not set, and config file %s provides no database (dsn or host/user/dbname). Create the config file or set the environment variable and retry", Path())
 }

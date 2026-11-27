@@ -81,6 +81,9 @@ func canonicalDir(p string) string {
 // taskID resolves against the active project (chat sessions, HTTP callers).
 func (s *Server) workspaceRootFor(taskID string) WorkspaceRoot {
 	engine := canonicalDir(s.m.dir)
+	workspace := filepath.Join(engine, "workspace")
+	_ = os.MkdirAll(workspace, 0o755)
+	workspace = canonicalDir(workspace)
 
 	projectRoot, hasProject := s.projectWorkspaceRoot(taskID)
 	if hasProject {
@@ -123,7 +126,9 @@ func (s *Server) fallbackRoot(taskID string, engine string) WorkspaceRoot {
 	if id, err := strconv.ParseInt(strings.TrimSpace(taskID), 10, 64); err == nil && id > 0 && engine != "" {
 		return WorkspaceRoot{Path: canonicalDir(filepath.Join(engine, "tasks", strconv.FormatInt(id, 10))), Source: SourceTask}
 	}
-	return WorkspaceRoot{Path: engine, Source: SourceEngine}
+	workspace := filepath.Join(engine, "workspace")
+	_ = os.MkdirAll(workspace, 0o755)
+	return WorkspaceRoot{Path: canonicalDir(workspace), Source: SourceEngine}
 }
 
 // safeJoin joins rel to root after proving the result stays inside root. It is

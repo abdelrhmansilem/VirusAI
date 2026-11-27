@@ -467,7 +467,7 @@ export function IdeShell() {
 
   const browserPane = (
     <Pane
-      title="Browser (:8791)"
+      title="Security Browser (v0.3)"
       actions={
         <>
           <IconButton title="New Browser Tab" onClick={addBrowserTab}>

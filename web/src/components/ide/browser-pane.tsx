@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { ArrowLeft, ArrowRight, Camera, Code2, Globe, Loader2, RotateCw, ShieldCheck, ShieldOff } from "lucide-react";
 
-import { api } from "@/lib/api";
+import { proxyApi } from "@/lib/api/proxy";
 import { trafficApi } from "@/lib/api/traffic";
 import { auth } from "@/lib/auth";
 import { type BrowserEvent, bridge } from "@/lib/virusai";
@@ -35,7 +35,7 @@ const BROWSER_PANE_DISABLED = true;
  *   reload controls, and direct fallback options when framing is denied by target CSP.
  */
 export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlChange }: Props) {
-  const api = bridge();
+  const desktopApi = bridge();
   const hostRef = React.useRef<HTMLDivElement | null>(null);
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
   const createdRef = React.useRef(false);
@@ -66,16 +66,26 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       on = false;
     };
   }, []);
+  // Proxy Workbench can change the attribution task at any time; poll while the
+  // pane is visible so enabling capture uses the task the operator selected.
+  // A cleared attribution (task_exists: false) must clear the local id too,
+  // otherwise the pane keeps naming a task the engine no longer attributes to.
   React.useEffect(() => {
     let on = true;
-    api
-      .proxyAttribution()
-      .then((result) => {
-        if (on && result.task_exists) setProxyTaskID(result.task_id);
-      })
-      .catch(() => {});
+    const sync = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      proxyApi
+        .proxyAttribution()
+        .then((result) => {
+          if (on) setProxyTaskID(result.task_exists ? result.task_id : "");
+        })
+        .catch(() => {});
+    };
+    sync();
+    const interval = window.setInterval(sync, 2000);
     return () => {
       on = false;
+      window.clearInterval(interval);
     };
   }, []);
   const proxyPort = Number(proxyAddr.split(":").pop()) || 8791;
@@ -84,7 +94,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   const [webHistory, setWebHistory] = React.useState<string[]>(startUrl ? [startUrl] : []);
   const [historyIndex, setHistoryIndex] = React.useState(0);
 
-  const isDesktopMode = Boolean(api?.isDesktop);
+  const isDesktopMode = Boolean(desktopApi?.isDesktop);
 
   // Sync with child iframe postMessage navigation & title updates
   React.useEffect(() => {
@@ -129,7 +139,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
 
   // Desktop mode: position native WebContentsView over placeholder
   React.useEffect(() => {
-    if (!api || !isDesktopMode) return;
+    if (!desktopApi || !isDesktopMode) return;
     const host = hostRef.current;
     if (!host || createdRef.current) return;
 
@@ -138,11 +148,11 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       if (!rect || rect.width < 2 || rect.height < 2) return;
       if (!createdRef.current) {
         createdRef.current = true;
-        void api.browser.create(tabId, rect, startUrl).then(() => {
-          if (!active) void api.browser.setVisible(tabId, false);
+        void desktopApi.browser.create(tabId, rect, startUrl).then(() => {
+          if (!active) void desktopApi.browser.setVisible(tabId, false);
         });
       } else {
-        void api.browser.setBounds(tabId, rect);
+        void desktopApi.browser.setBounds(tabId, rect);
       }
     };
 
@@ -155,19 +165,19 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       observer.disconnect();
       window.removeEventListener("resize", push);
       createdRef.current = false;
-      void api.browser.destroy(tabId);
+      void desktopApi.browser.destroy(tabId);
     };
-  }, [api, isDesktopMode, tabId, startUrl, active, bounds]);
+  }, [desktopApi, isDesktopMode, tabId, startUrl, active, bounds]);
 
   React.useEffect(() => {
-    if (!api || !isDesktopMode) return;
-    void api.browser.setVisible(tabId, active && visible);
-  }, [api, isDesktopMode, tabId, active, visible]);
+    if (!desktopApi || !isDesktopMode) return;
+    void desktopApi.browser.setVisible(tabId, active && visible);
+  }, [desktopApi, isDesktopMode, tabId, active, visible]);
 
   React.useEffect(() => {
-    if (!api || !isDesktopMode) return;
-    void api.browser.isProxied().then(setProxied);
-    const off = api.browser.onEvent((event: BrowserEvent) => {
+    if (!desktopApi || !isDesktopMode) return;
+    void desktopApi.browser.isProxied().then(setProxied);
+    const off = desktopApi.browser.onEvent((event: BrowserEvent) => {
       if (event.tabId !== tabId) return;
       if (event.type === "loading") setLoading(Boolean(event.loading));
       if (event.type === "navigate" && event.url) {
@@ -180,7 +190,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
       if (event.type === "gone") setError(`renderer gone: ${event.reason ?? "unknown"}`);
     });
     return off;
-  }, [api, isDesktopMode, tabId, onUrlChange]);
+  }, [desktopApi, isDesktopMode, tabId, onUrlChange]);
 
   const getProxyUrl = React.useCallback((targetUrl: string, useProxy: boolean) => {
     if (!targetUrl || targetUrl === "about:blank") {
@@ -203,8 +213,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     setAddress(target);
     onUrlChange?.(target);
 
-    if (isDesktopMode && api) {
-      void api.browser.navigate(tabId, target);
+    if (isDesktopMode && desktopApi) {
+      void desktopApi.browser.navigate(tabId, target);
     } else {
       setWebHistory((prev) => [...prev.slice(0, historyIndex + 1), target]);
       setHistoryIndex((prev) => prev + 1);
@@ -216,8 +226,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   };
 
   const handleBack = () => {
-    if (isDesktopMode && api) {
-      void api.browser.back(tabId);
+    if (isDesktopMode && desktopApi) {
+      void desktopApi.browser.back(tabId);
     } else if (historyIndex > 0) {
       const prevUrl = webHistory[historyIndex - 1];
       setHistoryIndex((idx) => idx - 1);
@@ -228,8 +238,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   };
 
   const handleForward = () => {
-    if (isDesktopMode && api) {
-      void api.browser.forward(tabId);
+    if (isDesktopMode && desktopApi) {
+      void desktopApi.browser.forward(tabId);
     } else if (historyIndex < webHistory.length - 1) {
       const nextUrl = webHistory[historyIndex + 1];
       setHistoryIndex((idx) => idx + 1);
@@ -240,8 +250,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   };
 
   const handleReload = () => {
-    if (isDesktopMode && api) {
-      void api.browser.reload(tabId);
+    if (isDesktopMode && desktopApi) {
+      void desktopApi.browser.reload(tabId);
     } else if (iframeRef.current) {
       setLoading(true);
       iframeRef.current.src = getProxyUrl(url, proxied);
@@ -338,13 +348,13 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           onClick={() => {
             const next = !proxied;
             setProxied(next);
-            if (isDesktopMode && api) {
+            if (isDesktopMode && desktopApi) {
               if (!proxyTaskID) {
                 setError("Select a proxy attribution task in Proxy Workbench before enabling browser capture.");
                 setProxied(false);
                 return;
               }
-              void api.browser.setProxy(next, proxyPort, proxyTaskID).catch((err) => {
+              void desktopApi.browser.setProxy(next, proxyPort, proxyTaskID).catch((err) => {
                 setProxied(false);
                 setError(String(err));
               });
@@ -390,9 +400,9 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
               title="Screenshot into evidence"
               className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               onClick={() =>
-                void api?.browser?.screenshot(tabId).then((file) => {
+                void desktopApi?.browser?.screenshot(tabId).then((file) => {
                   setShot(file);
-                  void api?.app?.reveal(file);
+                  void desktopApi?.app?.reveal(file);
                 })
               }
             >
@@ -402,7 +412,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
               type="button"
               title="DevTools"
               className="rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              onClick={() => void api?.browser?.devtools(tabId)}
+              onClick={() => void desktopApi?.browser?.devtools(tabId)}
             >
               <Code2 className="h-3.5 w-3.5" />
             </button>

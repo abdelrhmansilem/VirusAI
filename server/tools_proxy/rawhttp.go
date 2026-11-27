@@ -215,7 +215,7 @@ func RequestFromRaw(raw, fallbackURL string) (*Request, error) {
 // intercept.PinnedDialer, which runs the ONE gate again on the address it is
 // about to connect to (intercept/target_dial.go). No host check is added here.
 func defaultSend(ctx context.Context, toolName string, req *Request) (*Response, error) {
-	return sendWithLimits(ctx, toolName, req, maxBody, intercept.RedirectCheck(toolName))
+	return sendWithLimits(ctx, toolName, req, maxBody, intercept.RedirectCheck(toolName), true)
 }
 
 // SendRepeater performs one bounded request for the operator Repeater. It
@@ -231,10 +231,10 @@ func SendRepeater(ctx context.Context, req *Request) (*Response, error) {
 	}
 	return sendWithLimits(ctx, "proxy_repeater", req, MaxRepeaterResponseBytes, func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
-	})
+	}, false)
 }
 
-func sendWithLimits(ctx context.Context, toolName string, req *Request, responseLimit int, checkRedirect func(*http.Request, []*http.Request) error) (*Response, error) {
+func sendWithLimits(ctx context.Context, toolName string, req *Request, responseLimit int, checkRedirect func(*http.Request, []*http.Request) error, truncate bool) (*Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("missing request")
 	}
@@ -266,7 +266,11 @@ func sendWithLimits(ctx context.Context, toolName string, req *Request, response
 		return nil, err
 	}
 	if len(body) > responseLimit {
-		return nil, fmt.Errorf("response exceeds the %d byte repeater limit", responseLimit)
+		if truncate {
+			body = body[:responseLimit]
+		} else {
+			return nil, fmt.Errorf("response exceeds the %d byte repeater limit", responseLimit)
+		}
 	}
 	out := &Response{Status: resp.StatusCode, Header: map[string]string{}}
 	for k := range resp.Header {

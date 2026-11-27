@@ -1,6 +1,6 @@
 param(
   [string]$ReleaseDir = (Join-Path $PSScriptRoot '..\release'),
-  [string]$Version = '0.1.0-beta.1'
+  [string]$Version = '0.2.0-beta.1'
 )
 
 $ErrorActionPreference = 'Stop'

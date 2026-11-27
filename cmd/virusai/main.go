@@ -82,11 +82,11 @@ func run() int {
 			log.Printf("[db] external database required but not configured: %v", err)
 			return 1
 		} else {
-			log.Printf("[db] external database from %s", src)
+			log.Printf("[db] database source: %s", src)
 		}
 	case "auto":
 		if _, src, err := config.PostgresDSN(); err == nil {
-			log.Printf("[db] external database from %s", src)
+			log.Printf("[db] database source: %s", src)
 			break
 		}
 		c, err := pgkit.Start(context.Background(), pgkit.Config{
@@ -109,6 +109,7 @@ func run() int {
 		if cluster.Adopted() {
 			how = "adopted (already running)"
 		}
+		log.Printf("[db] database source: embedded cluster")
 		log.Printf("[db] embedded PostgreSQL %s on 127.0.0.1:%d (data=%s)", how, cluster.Port(), filepath.Join(*dataDir, "pg"))
 	default:
 		log.Printf("[db] unknown -pg value %q (want auto or external)", *pgMode)

@@ -24,6 +24,8 @@ export default function LoginPage() {
   const [checking, setChecking] = useState(true);
   const [agreed, setAgreed] = useState(true);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [keepSignedIn, setKeepSignedIn] = useState(false);
+  const [autoLoginAvailable, setAutoLoginAvailable] = useState(false);
   const [readToEnd, setReadToEnd] = useState(true);
   const termsBodyRef = useRef<HTMLDivElement>(null);
 
@@ -38,6 +40,17 @@ export default function LoginPage() {
     const el = termsBodyRef.current;
     if (el && el.scrollHeight <= el.clientHeight + 8) setReadToEnd(true);
   }, [termsOpen]);
+
+  useEffect(() => {
+    const bridge = typeof window !== "undefined" ? window.virusai : undefined;
+    const getAuto = bridge?.app?.getAutoLogin;
+    if (typeof getAuto === "function") {
+      setAutoLoginAvailable(true);
+      void getAuto()
+        .then((v) => setKeepSignedIn(Boolean(v)))
+        .catch(() => setKeepSignedIn(false));
+    }
+  }, []);
 
   useEffect(() => {
     const token = auth.getToken();
@@ -172,6 +185,26 @@ export default function LoginPage() {
               <Lock className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-[#8A8D93]" />
             </div>
           </div>
+
+          {/* Keep me signed in (desktop bridge only) */}
+          {autoLoginAvailable && (
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="keep-signed-in"
+                checked={keepSignedIn}
+                onCheckedChange={(v) => {
+                  const enabled = v === true;
+                  setKeepSignedIn(enabled);
+                  const bridge = typeof window !== "undefined" ? window.virusai : undefined;
+                  void bridge?.app?.setAutoLogin?.(enabled);
+                }}
+                className="border-white/20 data-[state=checked]:bg-[#C8102E] data-[state=checked]:border-[#C8102E]"
+              />
+              <Label htmlFor="keep-signed-in" className="text-xs text-[#8A8D93] cursor-pointer">
+                Keep me signed in
+              </Label>
+            </div>
+          )}
 
           {/* Rules / Terms of Engagement */}
           <div className="flex items-center gap-2 pt-1">
