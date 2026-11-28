@@ -60,8 +60,14 @@ func decodeSnapshot(t *testing.T, respHead string, raw []byte) (*evidence.Store,
 
 func TestDecodeEvidenceBodyGzipQuoteFound(t *testing.T) {
 	raw := gzipBody(t, []byte(decodeHTML))
-	if strings.Contains(string(raw), "admin") {
-		t.Fatal("fixture is not compressed")
+	// The fixture is only ~58 bytes, so flate may legitimately choose a stored
+	// (uncompressed) block and the plaintext substring survives in the stream.
+	// Assert what matters: this is a real gzip member, not the raw bytes.
+	if len(raw) < 2 || raw[0] != 0x1f || raw[1] != 0x8b {
+		t.Fatalf("fixture is not gzip: got %x", raw[:min(len(raw), 4)])
+	}
+	if bytes.Equal(raw, []byte(decodeHTML)) {
+		t.Fatal("fixture is the raw bytes, not a gzip member")
 	}
 	out, truncated, err := decodeEvidenceBody(decodeGzipHead, raw, verificationReadCap)
 	if err != nil || truncated {

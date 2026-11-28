@@ -88,6 +88,12 @@ func TestExecPython(t *testing.T) {
 	if err != nil {
 		t.Skip("python3 unavailable")
 	}
+	// On Windows the Microsoft Store python3.exe app-execution alias is
+	// discoverable via LookPath but exits 9009 with "Python was not found".
+	// Probe the interpreter for real before using it.
+	if err := exec.Command(interp, "-c", "print('ok')").Run(); err != nil {
+		t.Skipf("python3 found at %q but not runnable: %v", interp, err)
+	}
 	code := `import json,sys,os
 a = json.load(sys.stdin)
 print("stdin_target=" + a["target"])
