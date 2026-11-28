@@ -28,43 +28,36 @@ const (
 	maxWorkspaceUpload = 512 << 20 // 512 MiB per upload request
 )
 
-// wsResolve maps a user-supplied relative path to an absolute path INSIDE the work
-// dir. It returns ok=false if the path would escape the root. filepath.Clean on a
-// rooted copy collapses any ".." so nothing can climb above the root.
+// wsResolve maps a user-supplied relative path to an absolute path INSIDE the
+// resolved workspace root (015 FR-006): the active project's workspace_root, else
+// <engine>/workspace. All path validation lives in safeJoin (015 FR-007) — the
+// same function the agent fs_* tools and the Bash cwd use — so a refused path is
+// refused identically on every surface. ok=false covers both an escape and a
+// configured-but-missing project root (terminal, no fall-through).
 func (s *Server) wsResolve(rel string) (string, bool) {
-	base := filepath.Clean(s.m.dir)
-	rel = strings.TrimPrefix(strings.TrimSpace(rel), "/")
-	clean := filepath.Clean("/" + rel) // e.g. "/a/../../etc" → "/etc" (still rooted at "/")
-	abs := filepath.Clean(filepath.Join(base, clean))
-	if abs != base && !strings.HasPrefix(abs, base+string(os.PathSeparator)) {
+	root := s.workspaceRootFor("")
+	if root.Path == "" || root.Source == SourceProjectMissing {
 		return "", false
 	}
-
-	// Prevent symlink directory traversal / junction escape outside the workspace root
-	if realBase, err := filepath.EvalSymlinks(base); err == nil {
-		targetToEval := abs
-		for {
-			if realTarget, evalErr := filepath.EvalSymlinks(targetToEval); evalErr == nil {
-				if realTarget != realBase && !strings.HasPrefix(realTarget, realBase+string(os.PathSeparator)) {
-					return "", false
-				}
-				break
-			}
-			parent := filepath.Dir(targetToEval)
-			if parent == targetToEval || parent == "." {
-				break
-			}
-			targetToEval = parent
-		}
+	abs, err := safeJoin(root.Path, rel)
+	if err != nil {
+		return "", false
 	}
 	return abs, true
 }
 
-// wsRel renders an absolute path back as a workspace-relative path (forward slashes).
+// wsRootDir is the absolute workspace root the HTTP file surface operates on.
+func (s *Server) wsRootDir() string {
+	return filepath.Clean(s.workspaceRootFor("").Path)
+}
+
+// wsRel renders an absolute path back as a workspace-relative path (forward slashes)
+// against the same resolved root wsResolve joins onto. Returns "" for the root
+// itself and for anything outside it.
 func (s *Server) wsRel(abs string) string {
-	base := filepath.Clean(s.m.dir)
+	base := s.wsRootDir()
 	rel, err := filepath.Rel(base, abs)
-	if err != nil || rel == "." {
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return ""
 	}
 	return filepath.ToSlash(rel)
@@ -82,7 +75,7 @@ type wsEntry struct {
 func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 	abs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
-		writeErr(w, 400, "invalid path")
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -131,7 +124,7 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 func (s *Server) wsRead(w http.ResponseWriter, r *http.Request) {
 	abs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
-		writeErr(w, 400, "invalid path")
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -170,8 +163,8 @@ func (s *Server) wsWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	abs, ok := s.wsResolve(req.Path)
-	if !ok || abs == filepath.Clean(s.m.dir) {
-		writeErr(w, 400, "invalid path")
+	if !ok || abs == s.wsRootDir() {
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	if fi, err := os.Stat(abs); err == nil && fi.IsDir() {
@@ -199,8 +192,8 @@ func (s *Server) wsMkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	abs, ok := s.wsResolve(req.Path)
-	if !ok || abs == filepath.Clean(s.m.dir) {
-		writeErr(w, 400, "invalid path")
+	if !ok || abs == s.wsRootDir() {
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
@@ -215,10 +208,10 @@ func (s *Server) wsMkdir(w http.ResponseWriter, r *http.Request) {
 func (s *Server) wsDelete(w http.ResponseWriter, r *http.Request) {
 	abs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
-		writeErr(w, 400, "invalid path")
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
-	if abs == filepath.Clean(s.m.dir) {
+	if abs == s.wsRootDir() {
 		writeErr(w, 400, "cannot delete the workspace root directory")
 		return
 	}
@@ -237,7 +230,7 @@ func (s *Server) wsDelete(w http.ResponseWriter, r *http.Request) {
 func (s *Server) wsDownload(w http.ResponseWriter, r *http.Request) {
 	abs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
-		writeErr(w, 400, "invalid path")
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -255,7 +248,7 @@ func (s *Server) wsDownload(w http.ResponseWriter, r *http.Request) {
 func (s *Server) wsUpload(w http.ResponseWriter, r *http.Request) {
 	dirAbs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
-		writeErr(w, 400, "invalid path")
+		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
 	if fi, err := os.Stat(dirAbs); err != nil || !fi.IsDir() {
