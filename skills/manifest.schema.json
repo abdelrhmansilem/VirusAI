@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "virusai:skills/manifest.schema.json",
+  "title": "VirusAI skill library manifest",
+  "description": "skills/library.json — one row per skill in the shipped library, with provenance, trust, roles and requirement status (phase 005A, FR-001). Additional per-pack fields (e.g. 005B's `pack`) are allowed so later phases can extend entries without a schema break.",
+  "type": "object",
+  "required": ["version", "generated_at", "skills"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Manifest schema version."
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the manifest was last written. Unchanged by a no-op import run."
+    },
+    "skills": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/libraryEntry" }
+    }
+  },
+  "definitions": {
+    "libraryEntry": {
+      "type": "object",
+      "required": [
+        "name",
+        "dir",
+        "source",
+        "source_ref",
+        "imported_at",
+        "sha256",
+        "trust",
+        "tags",
+        "roles",
+        "requires",
+        "license",
+        "notes",
+        "status"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+          "description": "Skill name; equals the SKILL.md frontmatter name and the directory name (FR-003)."
+        },
+        "dir": {
+          "type": "string",
+          "pattern": "^skills/[a-z0-9][a-z0-9-]{1,63}$",
+          "description": "Skill directory relative to the repository root. Directory names compare case-insensitively everywhere (Windows safety)."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "enum": ["unknown"] },
+          "description": "Where the skill came from: 'bundled (VirusAI repository, ...)' for first-party, the source corpus path for imported skills. SC-004: zero 'unknown'."
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "enum": ["unknown"] },
+          "description": "A pin on the exact source state: 'git:<short-sha>' for git sources, 'local-snapshot:<date>' for non-git sources, 'git:<hash>' for the bundled provenance commit."
+        },
+        "imported_at": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ISO-8601 date or timestamp of the import; never changed by a no-op run."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 of the canonical SKILL.md content: UTF-8 BOM stripped, CRLF normalised to LF. Hashing the canonical form keeps the hash stable across platforms and fresh checkouts (the repo stores *.md as LF)."
+        },
+        "trust": {
+          "type": "string",
+          "enum": ["first-party", "reviewed", "unreviewed"],
+          "description": "FR-001 trust vocabulary. first-party = shipped in this repository; reviewed = passed the five selection rules in SELECTION.md; unreviewed = imported without the full review (excluded from default role sets)."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Free-form tags for the role-preference lookup (phase 016 roles.skill_tags)."
+        },
+        "roles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Roles this skill serves, from the SELECTION.md vocabulary (recon, web, api, cloud, infra, plat, idn, ai, mobile, critic, validator, rep)."
+        },
+        "requires": { "$ref": "#/definitions/requires" },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "description": "License of the skill as recorded at import time ('see source' when the repo-level file is the authority)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "The SELECTION.md 'why it earns a slot' reason or other operator notes."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "degraded"],
+          "description": "Requirement status recorded at import time (FR-004): degraded when any requires entry was unresolved."
+        },
+        "unmet": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(mcp|binary) .+"
+          },
+          "description": "The concrete unresolved requirement names ('mcp foo' / 'binary jadx'). Present only when status is degraded."
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "required": ["mcps", "binaries"],
+      "additionalProperties": false,
+      "properties": {
+        "mcps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "MCP server names the skill needs, resolved against the registered servers (FR-004)."
+        },
+        "binaries": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Binaries the skill needs, resolved against PATH at import time (FR-004)."
+        }
+      }
+    }
+  }
+}

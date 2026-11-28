@@ -1,0 +1,1165 @@
+{
+  "version": 1,
+  "generated_at": "2026-11-28T15:48:12Z",
+  "skills": [
+    {
+      "name": "api-recon",
+      "dir": "skills/api-recon",
+      "source": "bundled (VirusAI repository, skills/api-recon)",
+      "source_ref": "git:dfa2f3d",
+      "imported_at": "2026-11-21T13:03:59+02:00",
+      "sha256": "9e591b577649dd80b68e64995e363cc29b701d350d7f9ac28a8b59b7739264e1",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "recon",
+        "api"
+      ],
+      "requires": {
+        "mcps": [
+          "ScopeSentry",
+          "browser"
+        ],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "api-security",
+      "dir": "skills/api-security",
+      "source": "bundled (VirusAI repository, skills/api-security)",
+      "source_ref": "git:dfa2f3d",
+      "imported_at": "2026-11-21T13:03:59+02:00",
+      "sha256": "90d784eabb29a8ed83ff64a48c255255be631da6c0e8b56decccb02b8ab3fb07",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "web",
+        "api"
+      ],
+      "requires": {
+        "mcps": [
+          "ScopeSentry",
+          "browser"
+        ],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "bbot-recon",
+      "dir": "skills/bbot-recon",
+      "source": "bundled (VirusAI repository, skills/bbot-recon)",
+      "source_ref": "git:1e9cb38",
+      "imported_at": "2026-11-28T13:57:49+02:00",
+      "sha256": "f0836e51d17c6ef5ee276979628cb99c293555d90d3aeb1f8278338e7cbb34d8",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "recon"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "codeaudit",
+      "dir": "skills/codeaudit",
+      "source": "bundled (VirusAI repository, skills/codeaudit)",
+      "source_ref": "git:b81c623",
+      "imported_at": "2026-10-12T06:41:22+02:00",
+      "sha256": "c604e9cc998c4fa928c4f043367cd6b5a50b65b81f34fe869ec1cad373863406",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "critic",
+        "validator"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "edr-bypass-re",
+      "dir": "skills/edr-bypass-re",
+      "source": "bundled (VirusAI repository, skills/edr-bypass-re)",
+      "source_ref": "git:1e9cb38",
+      "imported_at": "2026-11-28T13:57:49+02:00",
+      "sha256": "fb402cefbb4bbd6f2b8d22e7a1c25e07ecb97f52439729458b296509e208e429",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "infra"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "patch-diff",
+      "dir": "skills/patch-diff",
+      "source": "bundled (VirusAI repository, skills/patch-diff)",
+      "source_ref": "git:04e8b37",
+      "imported_at": "2026-10-12T13:15:05+02:00",
+      "sha256": "51f822cee68a4b754a36bd3634e210f957d5f84796ce4aae5ae7af5da37b4330",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "critic",
+        "validator"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "php2shell",
+      "dir": "skills/php2shell",
+      "source": "bundled (VirusAI repository, skills/php2shell)",
+      "source_ref": "git:750f4eb",
+      "imported_at": "2026-10-21T14:52:40+02:00",
+      "sha256": "279eacb33f104c7bbc471710c97a1e5a7ecd2c66abcd9c0a7a2c9e35d73bb08d",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "playwright-cli",
+      "dir": "skills/playwright-cli",
+      "source": "bundled (VirusAI repository, skills/playwright-cli)",
+      "source_ref": "git:0ef8561",
+      "imported_at": "2026-07-26T04:27:45-04:00",
+      "sha256": "29c0b669a524d42b51934d7db9144c1c07a566d0549ae6fb6ccd810e5a3cf61b",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "rea",
+      "dir": "skills/rea",
+      "source": "bundled (VirusAI repository, skills/rea)",
+      "source_ref": "git:799defa",
+      "imported_at": "2026-10-11T19:09:08+02:00",
+      "sha256": "2182a1ba1c8debd5c6e97f7ff957e54b55bca5ae12e176f9c876f6f1f7cb33ff",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "mobile",
+        "infra"
+      ],
+      "requires": {
+        "mcps": [
+          "rea"
+        ],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "scopesentry",
+      "dir": "skills/scopesentry",
+      "source": "bundled (VirusAI repository, skills/scopesentry)",
+      "source_ref": "git:b81c623",
+      "imported_at": "2026-10-12T06:41:22+02:00",
+      "sha256": "fe4a2f8184dcb096948240142389bfe4ace4e06559b1765649e5acbe9b2710cf",
+      "trust": "first-party",
+      "tags": [],
+      "roles": [
+        "recon"
+      ],
+      "requires": {
+        "mcps": [
+          "ScopeSentry"
+        ],
+        "binaries": []
+      },
+      "license": "VirusAI (first-party)",
+      "notes": "",
+      "status": "ok"
+    },
+    {
+      "name": "aih-recon",
+      "dir": "skills/aih-recon",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-recon",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:22Z",
+      "sha256": "c41132ff5695d593199ce56835d0557ff7c6322c52dd90a89b1864a68b13ce2a",
+      "trust": "reviewed",
+      "tags": [
+        "recon"
+      ],
+      "roles": [
+        "recon"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "the recon gate, scope lock and evidence standard the other playbooks assume",
+      "status": "ok"
+    },
+    {
+      "name": "aih-subdomain-enumeration",
+      "dir": "skills/aih-subdomain-enumeration",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-subdomain-enumeration",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:22Z",
+      "sha256": "4b04fb7314da98b980022a6851443f01d6dc7ea61cc1bc6e5542db59cd5143d6",
+      "trust": "reviewed",
+      "tags": [
+        "recon"
+      ],
+      "roles": [
+        "recon"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "passive and active enumeration with dedupe and wildcard handling",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-source-leak",
+      "dir": "skills/hunt-source-leak",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-source-leak",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:26Z",
+      "sha256": "ab5146c6af333082fec036b3085838cd5beaa4d45dbd3b6e15791e0a85ea0e03",
+      "trust": "reviewed",
+      "tags": [
+        "recon",
+        "web"
+      ],
+      "roles": [
+        "recon",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "source maps, `.git`, dotenv files, build manifests - unlocks surface nothing else finds",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-spa-api",
+      "dir": "skills/hunt-spa-api",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-spa-api",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "6b37e5dde646cb603738915b39768e88685b8dd1aa53a4b7c5e04dfa491713f4",
+      "trust": "reviewed",
+      "tags": [
+        "recon",
+        "api"
+      ],
+      "roles": [
+        "recon",
+        "api"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "maps an SPA bundle to its backend routes, then tests them for missing auth",
+      "status": "ok"
+    },
+    {
+      "name": "aih-idor",
+      "dir": "skills/aih-idor",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-idor",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "22b141c40ed10ef2bb9aab89858b5979be91da82d1e3ae1aa7761262e4d7276b",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "api"
+      ],
+      "roles": [
+        "web",
+        "api"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "object-level authorization with two-account proof",
+      "status": "ok"
+    },
+    {
+      "name": "aih-auth-bypass",
+      "dir": "skills/aih-auth-bypass",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-auth-bypass",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "1596d47901ade0816179594a142bf83799680dcf5b57babeae973038d41d4e37",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "forced browsing, header and path tricks, legacy endpoint matrix",
+      "status": "ok"
+    },
+    {
+      "name": "aih-xss",
+      "dir": "skills/aih-xss",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-xss",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "c7935d92a9c8f7da5123ba612434bd4ffda076b0960f7b92b15489fb062a307a",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "server and DOM sinks, context-aware payloads",
+      "status": "ok"
+    },
+    {
+      "name": "aih-sqli",
+      "dir": "skills/aih-sqli",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-sqli",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "715fb40982bd81ed1f606ccd50db13b9d5aa15e233ca97ad5f6aaa7a38d42713",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "api"
+      ],
+      "roles": [
+        "web",
+        "api"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "error, union and time-based with ORM and WAF notes",
+      "status": "ok"
+    },
+    {
+      "name": "aih-ssrf",
+      "dir": "skills/aih-ssrf",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-ssrf",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:27Z",
+      "sha256": "264b56ff6a34eae35610dabb752093bd98b49814af55fe14d7c6c877e73f2eae",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "api",
+        "cloud"
+      ],
+      "roles": [
+        "web",
+        "api",
+        "cloud"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "metadata endpoints and filter bypass tables, OOB confirmation",
+      "status": "ok"
+    },
+    {
+      "name": "aih-file-upload",
+      "dir": "skills/aih-file-upload",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-file-upload",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "7dd2e7a6fe533914795df2df8d4c0ef73db1254833b8b775134df3b605866fcc",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "extension, magic-byte and polyglot bypass table",
+      "status": "ok"
+    },
+    {
+      "name": "aih-business-logic",
+      "dir": "skills/aih-business-logic",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-business-logic",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "2a71067c510df45b61ded1cae43f6920371958a7cb1ab1877578cb516997726c",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "workflow, quantity and state-machine abuse",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-http-smuggling",
+      "dir": "skills/hunt-http-smuggling",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-http-smuggling",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "9ebd33dbdd534d08df689a4b7fd8a8dcef770d6d0358c0cf22252d2a8cf2da45",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "infra"
+      ],
+      "roles": [
+        "web",
+        "infra"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": [
+          "curl"
+        ]
+      },
+      "license": "see source",
+      "notes": "CL.TE and H2 variants with a confirmation procedure",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-host-header",
+      "dir": "skills/hunt-host-header",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-host-header",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "ef6054768ad32a55d094884acaaa02b4bbe7d2efd811f64076bf38ff6defb8d1",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "reset-link poisoning and cache-key routing, chain to ATO",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-cache-poison",
+      "dir": "skills/hunt-cache-poison",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-cache-poison",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "a64dea2f7b69bcfbc6d03c21ca8fa0ddf78bc481ecc6531c9f6064737879f25d",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "infra"
+      ],
+      "roles": [
+        "web",
+        "infra"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "unkeyed input discovery and cache deception",
+      "status": "ok"
+    },
+    {
+      "name": "aih-api-testing",
+      "dir": "skills/aih-api-testing",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-api-testing",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "f44ccd82b0e03e398f19d10a3fc3081b2ff41ff02a4fc59508fdbea159e15705",
+      "trust": "reviewed",
+      "tags": [
+        "api"
+      ],
+      "roles": [
+        "api"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "the API-first playbook: schema, auth map, object checks",
+      "status": "ok"
+    },
+    {
+      "name": "aih-graphql",
+      "dir": "skills/aih-graphql",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-graphql",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "17c42eebac3adf35756984cb16e57d09a1667e9491005af58312c2180bda92f4",
+      "trust": "reviewed",
+      "tags": [
+        "api"
+      ],
+      "roles": [
+        "api"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "introspection, field authorization, batching abuse",
+      "status": "ok"
+    },
+    {
+      "name": "aih-jwt",
+      "dir": "skills/aih-jwt",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-jwt",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "6eac19689955356da2ee75a781e60d8257aa96f4c83f102c329b5f7ef3aa4da7",
+      "trust": "reviewed",
+      "tags": [
+        "api",
+        "web"
+      ],
+      "roles": [
+        "api",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "alg confusion, key handling and claim trust",
+      "status": "ok"
+    },
+    {
+      "name": "aih-oauth",
+      "dir": "skills/aih-oauth",
+      "source": "D:/skills/Skills-Repos/Ai-Hunting/opencode/skills/aih-oauth",
+      "source_ref": "local-snapshot:2026-10-21",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "a6d902808a33eafd00df962218b534dc68e58fa8277864047d4c84505c537ef9",
+      "trust": "reviewed",
+      "tags": [
+        "api",
+        "web"
+      ],
+      "roles": [
+        "api",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "MIT",
+      "notes": "redirect_uri, state and PKCE failure modes",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-springboot",
+      "dir": "skills/hunt-springboot",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-springboot",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "4602c5718f7a452f064b934d7f227b060e3767e9b6039f36aa10460291b61eeb",
+      "trust": "reviewed",
+      "tags": [
+        "plat",
+        "web"
+      ],
+      "roles": [
+        "plat",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "actuator surface and SpEL paths, common in enterprise targets",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-nodejs",
+      "dir": "skills/hunt-nodejs",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-nodejs",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "5a10ab815e5c5949e59d0f997c358a8a4f3c6e2ca6b3145942ab701f8c98608c",
+      "trust": "reviewed",
+      "tags": [
+        "plat",
+        "web"
+      ],
+      "roles": [
+        "plat",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "prototype pollution to sink, Express trust-proxy mistakes",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-laravel",
+      "dir": "skills/hunt-laravel",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-laravel",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "176725dc473a60e33d2d3b7614f634ee58544b6e5e96ec3b47cf1334a824bf3e",
+      "trust": "reviewed",
+      "tags": [
+        "plat",
+        "web"
+      ],
+      "roles": [
+        "plat",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "debug-mode leakage, Ignition, signed-URL abuse",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-nextjs",
+      "dir": "skills/hunt-nextjs",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-nextjs",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "b2090dbf732788d6eefa0556c99fb2ad3dc0b86b13f3cd7b8a88c55285bd8179",
+      "trust": "reviewed",
+      "tags": [
+        "plat",
+        "web"
+      ],
+      "roles": [
+        "plat",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "server actions, middleware bypass, image-proxy SSRF",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-aspnet",
+      "dir": "skills/hunt-aspnet",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-aspnet",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "1606594f88ee4e178ab61ece133e83c53db64733da838aa7bc016c9daa5f9755",
+      "trust": "reviewed",
+      "tags": [
+        "plat",
+        "web"
+      ],
+      "roles": [
+        "plat",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "ViewState and machineKey, trace and elmah disclosure",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-saml",
+      "dir": "skills/hunt-saml",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-saml",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "37070e08eb1d451408420c76a35cec184b4e9387a404dd512a8a0b7557641f32",
+      "trust": "reviewed",
+      "tags": [
+        "infra",
+        "idn"
+      ],
+      "roles": [
+        "infra",
+        "idn"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "signature wrapping, comment injection, audience gaps",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-deserialization",
+      "dir": "skills/hunt-deserialization",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-deserialization",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "4c30e08e46bc5721b12a7d92e237060c0ea440581f3295bc0912b28230ff168b",
+      "trust": "reviewed",
+      "tags": [
+        "infra",
+        "web"
+      ],
+      "roles": [
+        "infra",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "the gadget-chain decision tree per runtime",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-k8s",
+      "dir": "skills/hunt-k8s",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-k8s",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "4598198a99ed4443603282d8ce2c1dabb382573ac23ac64aab029edbe921148f",
+      "trust": "reviewed",
+      "tags": [
+        "infra",
+        "cloud"
+      ],
+      "roles": [
+        "infra",
+        "cloud"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "kubelet and API-server primitives, token abuse",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-cloud-misconfig",
+      "dir": "skills/hunt-cloud-misconfig",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-cloud-misconfig",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "dff86dce91a6b5fa95b404cd025a16a5f5d94a1c992bfc275122530cb3b1b54e",
+      "trust": "reviewed",
+      "tags": [
+        "cloud"
+      ],
+      "roles": [
+        "cloud"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "bucket, serverless and metadata checks with validation rules",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-cicd",
+      "dir": "skills/hunt-cicd",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-cicd",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "4645e37a7695a36610ae3e86d8fc3f57b45fb8a56832aac7006cece481931bc2",
+      "trust": "reviewed",
+      "tags": [
+        "cloud",
+        "infra"
+      ],
+      "roles": [
+        "cloud",
+        "infra"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "workflow injection, runner poisoning, OIDC trust abuse",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-websocket",
+      "dir": "skills/hunt-websocket",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-websocket",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "11f68926ffab55ecf91f1027280cb6e16864432b62ba079973e11bca0d3dffc1",
+      "trust": "reviewed",
+      "tags": [
+        "web"
+      ],
+      "roles": [
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "CSWSH and missing per-message authorization",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-llm-ai",
+      "dir": "skills/hunt-llm-ai",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-llm-ai",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "44968fc1b2ff3210e481aafbdf7f160d9a1fcbcce995df1edf0329cbff9b7658",
+      "trust": "reviewed",
+      "tags": [
+        "ai"
+      ],
+      "roles": [
+        "ai"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "prompt injection, tool exfiltration, system-prompt extraction",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-rag-vector",
+      "dir": "skills/hunt-rag-vector",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-rag-vector",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "979b5530e0b7f99820a45d09e270ab02a0b373c5edad44981a5d7c9d1ec4ff07",
+      "trust": "reviewed",
+      "tags": [
+        "ai"
+      ],
+      "roles": [
+        "ai"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "corpus poisoning and cross-tenant vector access",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-ato",
+      "dir": "skills/hunt-ato",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-ato",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "f2afcab5682c117c77259b1ead3eb746aeefaa70c07c019b581b79ede09c7596",
+      "trust": "reviewed",
+      "tags": [
+        "idn",
+        "web"
+      ],
+      "roles": [
+        "idn",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "the nine takeover paths and how to prove each",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-mfa-bypass",
+      "dir": "skills/hunt-mfa-bypass",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-mfa-bypass",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "453126b12df075d941f5a39552d4b17b623aaa692fe3d87442dae104384aafed",
+      "trust": "reviewed",
+      "tags": [
+        "idn"
+      ],
+      "roles": [
+        "idn"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "enforcement gaps and OTP weaknesses",
+      "status": "ok"
+    },
+    {
+      "name": "hunt-session",
+      "dir": "skills/hunt-session",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/hunt-session",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "d7e1a5c418d8f86180d9e242c9e5e2fd186efe61b3633c68f914160586968ecc",
+      "trust": "reviewed",
+      "tags": [
+        "idn",
+        "web"
+      ],
+      "roles": [
+        "idn",
+        "web"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "fixation, invalidation, token rotation",
+      "status": "ok"
+    },
+    {
+      "name": "apk-redteam-pipeline",
+      "dir": "skills/apk-redteam-pipeline",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/apk-redteam-pipeline",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "402c191f641f4ba06cdc05201ee9df49d329b259e547b038a25ce3bbeafc862b",
+      "trust": "reviewed",
+      "tags": [
+        "mobile"
+      ],
+      "roles": [
+        "mobile"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": [
+          "jadx"
+        ]
+      },
+      "license": "see source",
+      "notes": "acquisition, decompile, secrets, exported components",
+      "status": "ok"
+    },
+    {
+      "name": "cloud-iam-deep",
+      "dir": "skills/cloud-iam-deep",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/cloud-iam-deep",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:28Z",
+      "sha256": "d495d06f40392ac410fadd40e35b0a3acbe921aba99a0a9946ed5b26abc64ea9",
+      "trust": "reviewed",
+      "tags": [
+        "cloud"
+      ],
+      "roles": [
+        "cloud"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": [
+          "aws",
+          "az",
+          "gcloud"
+        ]
+      },
+      "license": "see source",
+      "notes": "what a leaked key grants and how to escalate",
+      "status": "degraded",
+      "unmet": [
+        "binary aws",
+        "binary az"
+      ]
+    },
+    {
+      "name": "triage-validation",
+      "dir": "skills/triage-validation",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/triage-validation",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:29Z",
+      "sha256": "7dd455768e31aedefbce6d416952cb0fbb276a584889f21c8c8d0407e8745741",
+      "trust": "reviewed",
+      "tags": [
+        "critic",
+        "validator",
+        "rep"
+      ],
+      "roles": [
+        "critic",
+        "validator",
+        "rep"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "the 7-question gate; the standard phase 016 enforces in code",
+      "status": "ok"
+    },
+    {
+      "name": "report-writing",
+      "dir": "skills/report-writing",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/report-writing",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:29Z",
+      "sha256": "c464af95a0eee58ac68d804b4a5db796f77af35bf7acdb031667824655ed3813",
+      "trust": "reviewed",
+      "tags": [
+        "rep"
+      ],
+      "roles": [
+        "rep"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "impact-first structure, CVSS, title formula",
+      "status": "ok"
+    },
+    {
+      "name": "evidence-hygiene",
+      "dir": "skills/evidence-hygiene",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/evidence-hygiene",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:29Z",
+      "sha256": "1200f715875c0d773e4d2e00691b92f06deb676e8ca7dafac0b8be19c168380c",
+      "trust": "reviewed",
+      "tags": [
+        "rep",
+        "validator"
+      ],
+      "roles": [
+        "rep",
+        "validator"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "cookie and PII redaction before any screenshot or HAR",
+      "status": "ok"
+    },
+    {
+      "name": "security-arsenal",
+      "dir": "skills/security-arsenal",
+      "source": "D:/skills/Skills-Repos/Claude-BugHunter/skills/security-arsenal",
+      "source_ref": "git:7c368cb7",
+      "imported_at": "2026-11-28T15:40:29Z",
+      "sha256": "c33ecb1a5653501f532b714424aadb1cf8edc5759250b55a58a574b73cb9a0f0",
+      "trust": "reviewed",
+      "tags": [
+        "web",
+        "api",
+        "infra"
+      ],
+      "roles": [
+        "web",
+        "api",
+        "infra"
+      ],
+      "requires": {
+        "mcps": [],
+        "binaries": []
+      },
+      "license": "see source",
+      "notes": "payload and bypass tables in one place, used by the class skills",
+      "status": "ok"
+    }
+  ]
+}
