@@ -108,9 +108,15 @@ func TestIngestScanOutputPG(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(dir, "escape.xml")); err != nil {
-		t.Fatal(err)
+		// Windows without elevation / Developer Mode refuses symlinks; the
+		// traversal refusals are still proven via the relative-path cases below.
+		t.Logf("symlink unavailable on this host (%v) — skipping the link escape case", err)
+	} else {
+		if _, res := call("escape.xml"); !res.IsError {
+			t.Fatalf("escape.xml accepted: %s", res.Flatten())
+		}
 	}
-	for _, p := range []string{"escape.xml", outside, "../secret.xml"} {
+	for _, p := range []string{outside, "../secret.xml"} {
 		if _, res := call(p); !res.IsError {
 			t.Fatalf("%s accepted: %s", p, res.Flatten())
 		}

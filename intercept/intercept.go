@@ -931,3 +931,12 @@ func (i *Interceptor) Decide(pendingID int64, allowed bool, approver, remoteAddr
 	i.pending.resolve(pendingID, allowed)
 	return nil
 }
+
+// TaskActorFromContext exposes the one run-context identity already stored by
+// WithTaskContext. Tool handlers that need the calling actor (phase-016 review
+// and delegation tools) must read it here — never from a model-supplied tool
+// argument, and never from a second identity mechanism. taskID is the string
+// form of the PG task id ("" when absent); agentName is the run's agent label.
+func TaskActorFromContext(ctx context.Context) (taskID, agentName string) {
+	return taskInfoFromCtx(ctx)
+}

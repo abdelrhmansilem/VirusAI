@@ -230,6 +230,9 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 		if err := d.seedBuiltins(); err != nil {
 			return fmt.Errorf("seed builtins: %w", err)
 		}
+		if _, err := d.BackfillLegacyFindingStates(context.Background()); err != nil {
+			return fmt.Errorf("backfill legacy finding states: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -365,6 +368,9 @@ ON CONFLICT (name) DO NOTHING`,
 	}
 	if err := d.seedUsers(); err != nil {
 		return fmt.Errorf("seed users: %w", err)
+	}
+	if err := d.SeedRoles(context.Background()); err != nil {
+		return fmt.Errorf("seed roles: %w", err)
 	}
 	return nil
 }

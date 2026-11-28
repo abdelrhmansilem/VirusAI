@@ -238,6 +238,10 @@ func seedPrompts(pg *db.DB) {
 // and default params get injected. MCP/skill/host tools have no row and pass through.
 func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 	agent.SetFindingTrafficBindingEnabled(func() bool { return pg.GetBool(settingAgentTrafficBinding, false) })
+	// Phase 016: the run-header role resolver reads tasks.role from the DB. Every
+	// run site fills agent.RunInfo.Role/RoleMissing from it at run start, and the
+	// ToolResolve closure below filters the tool set by that manifest.
+	agent.SetRoleResolver(roleResolverFromDB(pg))
 	// Seed the built-in domain tools (first-insert only; DO NOTHING preserves edits).
 	// No startup prune: rows we didn't seed are left alone so future user-defined
 	// custom tools (system=false, added via the UI) survive restarts.
@@ -283,12 +287,6 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 		}
 		out := tools[:0:0]
 		for _, t := range tools {
-			// Phase 014 FR-003: the SDK Bash tool keeps its handler, but its
-			// ToolContext.WorkingDir becomes the single workspace root. The
-			// decorator is installed by hostTools() next to the resolver.
-			if t.Name() == "Bash" {
-				t = withBashCwd(t)
-			}
 			row, known := byKey[t.Name()]
 			if !known { // MCP/skill/host tool: no row → untouched
 				out = append(out, t)
@@ -353,7 +351,18 @@ func wireTools(pg *db.DB, domainReg map[string]actool.CoreTool) {
 				}
 			}
 		}
-		return out
+		// Phase 014 FR-003: the SDK Bash tool keeps its handler, but its
+		// ToolContext.WorkingDir becomes the single workspace root (applied
+		// before the 016 manifest gate so the decorator is never dropped).
+		for i, t := range out {
+			if t.Name() == "Bash" {
+				out[i] = withBashCwd(t)
+				break
+			}
+		}
+		// Phase 016 G-auth: final gate. A task with a role sees only the tools its
+		// manifest grants; a role-missing (legacy) task keeps today's tool set.
+		return filterToolsForRun(ctx, pg, out)
 	})
 }
 

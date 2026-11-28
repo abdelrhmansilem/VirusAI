@@ -34,17 +34,6 @@ var noTargetTools = toolSet(
 	// and the verification link is followed only by the scope-gated browser.
 	"identity_create", "identity_wait", "identity_messages", "identity_detail",
 	"identity_release", "identity_bind_finding", "identity_providers",
-	// cross-task orchestration, findings and retests (server)
-	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
-	"list_task_findings", "add_task_hint", "get_task_worker_trace",
-	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail",
-	"update_finding_report", "get_finding_traffic", "bind_finding_traffic",
-	"get_finding_retest_context", "record_finding_retest_result",
-	"delete_assets_by_host", "create_skill", "update_skill_file",
-	// the operator runs the command, not the platform
-	"ask_operator",
-	// recorded traffic
-	"traffic_search", "traffic_get", "traffic_blob", "traffic_messages",
 	// workspace-path platform tools: the argument is a file path, not a
 	// connection (same class as fs_*), so a URL-looking path is just data.
 	"read_workspace_file", "list_workspace_files",
@@ -62,6 +51,22 @@ var noTargetTools = toolSet(
 	"browser_click", "browser_type", "browser_key", "browser_scroll",
 	"browser_wait", "browser_dom", "browser_text", "browser_console",
 	"browser_network", "browser_screenshot", "browser_tabs",
+	// cross-task orchestration, findings and retests (server)
+	// delegate validates its own scope subset with ScopeAllowsHost and dials
+	// nothing itself, so it declares no network target to the approval gate.
+	// critique_finding / validate_finding / attach_evidence take finding ids and
+	// review text — the 016 review chain never dials a target.
+	"delegate", "critique_finding", "validate_finding", "attach_evidence",
+	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
+	"list_task_findings", "add_task_hint", "get_task_worker_trace",
+	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail",
+	"update_finding_report", "get_finding_traffic", "bind_finding_traffic",
+	"get_finding_retest_context", "record_finding_retest_result",
+	"delete_assets_by_host", "create_skill", "update_skill_file",
+	// the operator runs the command, not the platform
+	"ask_operator",
+	// recorded traffic
+	"traffic_search", "traffic_get", "traffic_blob", "traffic_messages",
 )
 
 func toolSet(names ...string) map[string]bool {
