@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"log"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -35,6 +37,7 @@ func findingFilterFromQuery(q url.Values) db.FindingFilter {
 		VulnClass:          normFilter(q.Get("vulnclass")),
 		// task_id (independent of the task param, which switches to the per-task-node branch): filters the global table by task.
 		TaskID:     normFilter(q.Get("task_id")),
+		ProjectID:  projectFilterID(q),
 		Query:      q.Get("q"),
 		Sort:       q.Get("sort"),
 		AssetScope: strings.TrimSpace(q.Get("asset_scope")),
@@ -184,4 +187,40 @@ func (s *Server) deepenFinding(w http.ResponseWriter, r *http.Request) {
 		"state":     state,
 		"queued":    queued,
 	})
+}
+
+// projectFilterID parses an optional `project` query parameter (015 FR-005).
+// Returns 0 when the parameter is absent (no filter). A present-but-invalid
+// value returns -1, which callers turn into an empty result — an unknown or
+// malformed project never errors, it just matches nothing.
+func projectFilterID(q url.Values) int64 {
+	raw := strings.TrimSpace(q.Get("project"))
+	if raw == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return -1
+	}
+	return id
+}
+
+// projectTasksForFilter resolves a `project` parameter into the project's task
+// ids. has=false means "no filter"; has=true with ids==nil means unknown or
+// invalid → empty result (015 FR-005: never an error).
+func (s *Server) projectTasksForFilter(q url.Values) (ids []int64, has bool) {
+	raw := strings.TrimSpace(q.Get("project"))
+	if raw == "" {
+		return nil, false
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return nil, true
+	}
+	ids, err = s.m.pg.ProjectTaskIDs(id)
+	if err != nil {
+		log.Printf("[project] task ids for %d: %v", id, err)
+		return nil, true
+	}
+	return ids, true
 }

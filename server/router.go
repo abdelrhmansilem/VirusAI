@@ -197,6 +197,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "PATCH /api/projects/{id}", s.pgUpdateProject)
 	handleRoute(mux, "DELETE /api/projects/{id}", s.pgDeleteProject)
 	handleRoute(mux, "POST /api/projects/{id}/activate", s.pgActivateProject)
+	handleRoute(mux, "GET /api/projects/{id}/overview", s.pgProjectOverview)
 	handleRoute(mux, "GET /api/projects/{id}/sessions", s.pgListProjectSessions)
 	handleRoute(mux, "POST /api/projects/{id}/sessions", s.pgCreateProjectSession)
 	handleRoute(mux, "PATCH /api/sessions/{id}", s.pgUpdateSession)

@@ -192,28 +192,80 @@ func TestDeleteProjectRequiresSessionCount(t *testing.T) {
 	}
 
 	var mismatch *ProjectSessionMismatch
-	err := d.DeleteProject(p.ID, 0)
+	err := d.DeleteProject(p.ID, 0, 0)
 	if !errors.As(err, &mismatch) || mismatch.Count != 2 {
 		t.Fatalf("delete with 0 confirm err=%v want mismatch count 2", err)
 	}
 	if err.Error() != "project has 2 sessions" {
 		t.Fatalf("mismatch message=%q", err.Error())
 	}
-	if err := d.DeleteProject(p.ID, 1); !errors.As(err, &mismatch) || mismatch.Count != 2 {
+	if err := d.DeleteProject(p.ID, 1, 0); !errors.As(err, &mismatch) || mismatch.Count != 2 {
 		t.Fatalf("delete with 1 confirm err=%v want mismatch count 2", err)
 	}
 	if _, err := d.GetProject(p.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := d.DeleteProject(p.ID, 2); err != nil {
+	if err := d.DeleteProject(p.ID, 2, 0); err != nil {
 		t.Fatalf("delete with exact confirm: %v", err)
 	}
 	if got, err := d.GetProject(p.ID); err != nil || got != nil {
 		t.Fatalf("deleted project still readable: %+v, %v", got, err)
 	}
-	if err := d.DeleteProject(p.ID, 0); !errors.Is(err, ErrProjectNotFound) {
+	if err := d.DeleteProject(p.ID, 0, 0); !errors.Is(err, ErrProjectNotFound) {
 		t.Fatalf("delete twice err=%v want ErrProjectNotFound", err)
+	}
+}
+
+// TestDeleteProjectRequiresTaskCount is the 015 confirm_tasks guard: deleting a
+// project with bound tasks needs the exact count, otherwise the caller sees
+// ProjectTaskMismatch with the real count.
+func TestDeleteProjectRequiresTaskCount(t *testing.T) {
+	d := openTestPG(t)
+	p := newTestProject(t, d, "del-tasks")
+	t1, err := d.CreateTask("del-task-1", "goal", nil, 0, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t2, err := d.CreateTask("del-task-2", "goal", nil, 0, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tk := range []*Task{t1, t2} {
+		if _, err := d.Exec(`UPDATE tasks SET project_id=$1 WHERE id=$2`, p.ID, tk.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var taskMismatch *ProjectTaskMismatch
+	if err := d.DeleteProject(p.ID, 0, 0); !errors.As(err, &taskMismatch) || taskMismatch.Count != 2 {
+		t.Fatalf("delete without task confirm err=%v want ProjectTaskMismatch count 2", err)
+	}
+	if taskMismatch.Error() != "project has 2 tasks" {
+		t.Fatalf("mismatch message=%q", taskMismatch.Error())
+	}
+	if err := d.DeleteProject(p.ID, 0, 1); !errors.As(err, &taskMismatch) || taskMismatch.Count != 2 {
+		t.Fatalf("delete with wrong task confirm err=%v want mismatch count 2", err)
+	}
+
+	ov, err := d.ProjectOverviewCounts(p.ID)
+	if err != nil || ov.TaskCount != 2 || ov.SessionCount != 0 || ov.Name != p.Name {
+		t.Fatalf("overview %+v err=%v, want task_count 2 session_count 0", ov, err)
+	}
+
+	// Exact task confirm: the delete proceeds; tasks survive unbound (SET NULL).
+	if err := d.DeleteProject(p.ID, 0, 2); err != nil {
+		t.Fatalf("delete with exact task confirm: %v", err)
+	}
+	var orphan int
+	if err := d.QueryRow(`SELECT count(*) FROM tasks WHERE id IN ($1,$2) AND project_id IS NULL`, t1.ID, t2.ID).Scan(&orphan); err != nil {
+		t.Fatal(err)
+	}
+	if orphan != 2 {
+		t.Fatalf("unbound tasks after delete=%d, want 2 (SET NULL)", orphan)
+	}
+	if _, err := d.ProjectOverviewCounts(p.ID); !errors.Is(err, ErrProjectNotFound) {
+		t.Fatalf("overview after delete err=%v want ErrProjectNotFound", err)
 	}
 }
 

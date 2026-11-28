@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"strconv"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -44,6 +45,9 @@ type ScopeExempt func(authority string) bool
 // inert (only reachable from recorder unit tests that never start the app).
 type scopeGate struct {
 	mproxy.BaseAddon
+	// t links the gate to the recording Traffic so an allowed flow's task
+	// attribution reaches record(); nil keeps the gate usable standalone in tests.
+	t              *Traffic
 	loader         ScopeLoader
 	loaderWithTask ScopeLoaderWithTask
 	exempt         ScopeExempt
@@ -62,6 +66,19 @@ type ScopeStats struct {
 func (g *scopeGate) SetLoader(l ScopeLoader)                 { g.loader = l }
 func (g *scopeGate) SetLoaderWithTask(l ScopeLoaderWithTask) { g.loaderWithTask = l }
 func (g *scopeGate) SetExempt(e ScopeExempt)                 { g.exempt = e }
+
+// annotateFlow records the flow's task attribution (015) so the recording sink
+// can stamp exchanges with the producing task. Called for every flow that is
+// allowed through (or exempt), with the parsed id, or 0 when the request carries
+// no usable attribution.
+func (g *scopeGate) annotateFlow(f *mproxy.Flow, taskID int64) {
+	if g.t == nil || f == nil {
+		return
+	}
+	if taskID > 0 {
+		g.t.flowTasks.Store(f, taskID)
+	}
+}
 
 // ClientConnected forces lazy upstream dialing. With the library default
 // (UpstreamCert=true) go-mitmproxy opens a TLS connection to the target to fetch
@@ -92,6 +109,10 @@ func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
 		f.Request.Header.Del("X-VirusAI-Task")
 		f.Request.Header.Del("X-Task-ID")
 	}
+	// Attribution (015): keep the parsed task id for the recording sink before
+	// any control path continues. Denied flows never reach record(), so they
+	// need none.
+	g.annotateFlow(f, parseTaskHint(taskHint))
 
 	host, authority, ok := flowAuthority(f)
 	if !ok {
@@ -132,6 +153,20 @@ func (g *scopeGate) Requestheaders(f *mproxy.Flow) {
 		log.Printf("[scope] denied %s: %s", host, reason)
 		return
 	}
+}
+
+// parseTaskHint converts a routing-header task hint ("12") into its id. Non-numeric
+// or non-positive hints yield 0 (unattributed).
+func parseTaskHint(hint string) int64 {
+	hint = strings.TrimSpace(hint)
+	if hint == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(hint, 10, 64)
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
 }
 
 // deny installs an actionable 403. The response matches the caller's expected

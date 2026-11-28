@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -524,5 +525,133 @@ func TestRecordConcurrent(t *testing.T) {
 	}
 	if exchanges != n || bodies != n {
 		t.Fatalf("after concurrent writes exchanges=%d bodies=%d, want %d each", exchanges, bodies, n)
+	}
+}
+
+// TestPageTaskSetFilter is the 015 project-filter proof at the store level: a
+// task-set filter returns only exchanges attributed to those tasks, an unknown
+// set (non-nil empty) matches nothing, and nil keeps the global view.
+func TestPageTaskSetFilter(t *testing.T) {
+	tr, err := Open(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	if _, err := tr.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id)
+		VALUES ('e-t1',1,'a.test','GET','/','http://a.test/',200,'',0,0,'',1),
+		       ('e-t2',2,'b.test','GET','/','http://b.test/',200,'',0,0,'',2),
+		       ('e-none',3,'c.test','GET','/','http://c.test/',200,'',0,0,'',NULL)`); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, total, err := tr.Page(PageQuery{TaskIDs: []int64{1}}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 || rows[0].ID != "e-t1" {
+		t.Fatalf("task 1 rows=%v total=%d", rows, total)
+	}
+
+	rows, total, err = tr.Page(PageQuery{TaskIDs: []int64{1, 2}}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(rows) != 2 {
+		t.Fatalf("task set rows=%d total=%d, want 2/2", len(rows), total)
+	}
+
+	// Unknown project: an empty result, never an error.
+	rows, total, err = tr.Page(PageQuery{TaskIDs: []int64{}}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 0 || len(rows) != 0 {
+		t.Fatalf("empty task set total=%d rows=%d, want 0/0", total, len(rows))
+	}
+
+	// nil keeps the unfiltered view (all three rows, including unattributed).
+	_, total, err = tr.Page(PageQuery{}, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 {
+		t.Fatalf("nil task set total=%d, want 3", total)
+	}
+
+	// The stats count path agrees with Page.
+	n, err := tr.CountTaskSet([]int64{1, 2})
+	if err != nil || n != 2 {
+		t.Fatalf("CountTaskSet=%d err=%v, want 2", n, err)
+	}
+	n, _ = tr.CountTaskSet(nil)
+	if n != 0 {
+		t.Fatalf("CountTaskSet(nil)=%d, want 0", n)
+	}
+}
+
+// TestEnsureTaskColumnUpgrade proves an index created before task attribution
+// gains exchanges.task_id (and its index) on Open — the 015 upgrade path.
+func TestEnsureTaskColumnUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	// Create a pre-attribution index by hand: the old exchanges schema.
+	dbPath := filepath.Join(dir, "_index", "index.sqlite")
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE exchanges (
+		id TEXT PRIMARY KEY, ts INTEGER, host TEXT, method TEXT, url_template TEXT,
+		url TEXT, status INTEGER, content_type TEXT, req_len INTEGER, resp_len INTEGER, path TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
+		VALUES ('legacy',1,'old.test','GET','/','http://old.test/',200,'',0,0,'')`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	tr, err := Open(dir, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+
+	// Mirror the production check (PRAGMA table_info; the table-valued
+	// pragma_table_info form is not portable across sqlite drivers).
+	var hasColumn bool
+	pragmaRows, err := tr.DB().Query(`PRAGMA table_info(exchanges)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pragmaRows.Next() {
+		var cid int
+		var name, ctype string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := pragmaRows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			pragmaRows.Close()
+			t.Fatal(err)
+		}
+		if name == "task_id" {
+			hasColumn = true
+		}
+	}
+	if err := pragmaRows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	pragmaRows.Close()
+	if !hasColumn {
+		t.Fatal("exchanges.task_id missing after Open on a legacy index")
+	}
+	// The legacy row survived the upgrade and stays unattributed.
+	var n int
+	if err := tr.DB().QueryRow(`SELECT count(*) FROM exchanges WHERE task_id IS NULL`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("legacy rows after upgrade=%d, want 1", n)
 	}
 }

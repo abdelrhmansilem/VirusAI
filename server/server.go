@@ -679,6 +679,11 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{}
 	out["engine_mode"] = "idle"              // spec enum; overridden below when a task is active
 	out["llm_configured"] = s.engine.Ready() // is an LLM provider installed at all
+	// ?project= (015 FR-005): the dashboard's per-project snapshot alongside the
+	// global fields. An unknown or malformed id yields zeros, never an error.
+	if proj := projectFilterID(r.URL.Query()); proj != 0 {
+		out["project"] = s.projectStatsSnapshot(proj)
+	}
 	if tr := s.m.Traffic(); tr != nil {
 		c, _ := tr.Count()
 		out["traffic"] = c
@@ -766,6 +771,29 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		active = t.ID
 	}
 	list := s.m.List()
+	// ?project= (015 FR-005) narrows the list to the project's tasks; an unknown
+	// or malformed id yields an empty list, never an error.
+	if proj := projectFilterID(r.URL.Query()); proj == -1 {
+		writeJSON(w, 200, map[string]any{"tasks": []TaskDTO{}, "active": active})
+		return
+	} else if proj > 0 {
+		ids, err := s.m.pg.ProjectTaskIDs(proj)
+		if err != nil {
+			log.Printf("[tasks] project %d task ids: %v", proj, err)
+			ids = nil
+		}
+		inProject := make(map[int64]struct{}, len(ids))
+		for _, id := range ids {
+			inProject[id] = struct{}{}
+		}
+		filtered := make([]*Task, 0, len(ids))
+		for _, t := range list {
+			if _, ok := inProject[t.ExpID]; ok {
+				filtered = append(filtered, t)
+			}
+		}
+		list = filtered
+	}
 	metrics, err := s.m.PG().TaskListMetricsAll()
 	if err != nil {
 		log.Printf("[tasks] list metrics query failed — metrics zeroed: %v", err)
@@ -825,6 +853,101 @@ func (s *Server) resolvedTaskStatus(t *Task) string {
 	default:
 		return "created"
 	}
+}
+
+// projectStatsSnapshot builds the ?project= dashboard object for /api/stats
+// (015 FR-005). Counts are scoped to the project; an unknown or malformed id
+// renders zeros instead of an error. traffic_count covers exchanges attributed
+// to the project's tasks (015 exchange attribution).
+func (s *Server) projectStatsSnapshot(projectID int64) map[string]any {
+	zeros := func() map[string]any {
+		return map[string]any{
+			"id": projectID, "name": "", "task_count": 0, "finding_count": 0,
+			"session_count": 0, "asset_count": 0, "traffic_count": 0,
+		}
+	}
+	ov, err := s.m.pg.ProjectOverviewCounts(projectID)
+	if err != nil {
+		if !errors.Is(err, db.ErrProjectNotFound) {
+			log.Printf("[project] overview for %d: %v", projectID, err)
+		}
+		return zeros()
+	}
+	ids, err := s.m.pg.ProjectTaskIDs(projectID)
+	if err != nil {
+		log.Printf("[project] task ids for %d: %v", projectID, err)
+		ids = nil
+	}
+	trafficCount := 0
+	if tr := s.m.Traffic(); tr != nil && len(ids) > 0 {
+		trafficCount, _ = tr.CountTaskSet(ids)
+	}
+	return map[string]any{
+		"id":            ov.ProjectID,
+		"name":          ov.Name,
+		"task_count":    ov.TaskCount,
+		"finding_count": ov.FindingCount,
+		"session_count": ov.SessionCount,
+		"asset_count":   ov.AssetCount,
+		"traffic_count": trafficCount,
+	}
+}
+
+// projectActivity merges the per-task activity feeds of one project into a
+// single newest-first list (015 FR-005). Same cursor contract as the per-task
+// feed: the smallest returned activity id, 0 when nothing matched.
+func (s *Server) projectActivity(q url.Values, projectID int64) map[string]any {
+	since := int64(atoiDefault(q.Get("since"), 0))
+	limit := atoiDefault(q.Get("limit"), 300)
+	if limit <= 0 {
+		limit = 300
+	}
+	ids, err := s.m.pg.ProjectTaskIDs(projectID)
+	if err != nil {
+		log.Printf("[project] task ids for %d: %v", projectID, err)
+		ids = nil
+	}
+	type feedItem struct {
+		item   db.Activity
+		taskID int64
+	}
+	var merged []feedItem
+	if len(ids) > 50 {
+		ids = ids[:50] // dashboards render newest-first; cap the fan-out
+	}
+	for _, id := range ids {
+		t := s.m.ResolveTask(strconv.FormatInt(id, 10))
+		if t == nil {
+			continue
+		}
+		items, _, err := t.Store.ActivityList(nil, since, limit)
+		if err != nil {
+			log.Printf("[activity] project task=%d: %v", id, err)
+			continue
+		}
+		for _, it := range items {
+			merged = append(merged, feedItem{item: it, taskID: id})
+		}
+	}
+	sort.Slice(merged, func(i, j int) bool { return merged[i].item.ID > merged[j].item.ID })
+	if len(merged) > limit {
+		merged = merged[:limit]
+	}
+	out := make([]map[string]any, 0, len(merged))
+	cursor := int64(0)
+	for _, m := range merged {
+		entry := map[string]any{"task_id": m.taskID}
+		b, err := json.Marshal(m.item)
+		if err == nil {
+			_ = json.Unmarshal(b, &entry)
+		}
+		entry["task_id"] = m.taskID
+		out = append(out, entry)
+		if cursor == 0 || m.item.ID < cursor {
+			cursor = m.item.ID
+		}
+	}
+	return map[string]any{"items": out, "cursor": cursor}
 }
 
 func (s *Server) setActive(w http.ResponseWriter, r *http.Request) {
@@ -1800,6 +1923,18 @@ func (s *Server) frontier(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, taskNodeDTOs(fr))
 }
 
+// emptyFindingsPayload keeps the findings endpoint's response shape when the
+// project filter matches nothing (015 FR-005): a bare array without page/limit,
+// the paginated shape with them.
+func emptyFindingsPayload(q url.Values) any {
+	if q.Get("page") == "" && q.Get("limit") == "" {
+		return []FindingDTO{}
+	}
+	page := findingPaginationParam(q.Get("page"), 1, 0)
+	limit := findingPaginationParam(q.Get("limit"), 20, 200)
+	return map[string]any{"items": []FindingDTO{}, "total": 0, "page": page, "page_size": limit}
+}
+
 func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	// No task param → the global "Findings" page: read from the standalone findings table (findings survive task deletion).
 	// With a task param → that task only (task overview/Findings tab), read from exploration_nodes (nodes live as long as the task does).
@@ -1808,7 +1943,28 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	if taskParam == "" {
 		// With page/limit → server-side pagination {items,total,...}; without → a bare array (for dashboard aggregation,
 		// same compat policy as the intents endpoint). Filtering/sorting is pushed down to SQL uniformly.
+		// ?project= (015 FR-005) narrows to the project's findings; an unknown or
+		// malformed id is an empty result, never an error.
+		proj := projectFilterID(q)
+		if proj == -1 {
+			writeJSON(w, 200, emptyFindingsPayload(q))
+			return
+		}
 		if q.Get("page") == "" && q.Get("limit") == "" {
+			if proj > 0 {
+				fs, _, err := s.m.pg.ListFindingsPage(findingFilterFromQuery(q), 1, 500)
+				if err != nil {
+					writeErr(w, 500, err.Error())
+					return
+				}
+				assets := s.resolveFindingAssets(fs)
+				out := make([]FindingDTO, 0, len(fs))
+				for _, f := range fs {
+					out = append(out, findingFromDB(f, assets))
+				}
+				writeJSON(w, 200, out)
+				return
+			}
 			fs, _ := s.m.pg.ListFindings(500)
 			assets := s.resolveFindingAssets(fs)
 			out := make([]FindingDTO, 0, len(fs))
@@ -2530,7 +2686,14 @@ func csvValues(s string) []string {
 
 // activity returns the worker execution step log (incremental via ?since=seq).
 func (s *Server) activity(w http.ResponseWriter, r *http.Request) {
-	t := s.m.ResolveTask(r.URL.Query().Get("task"))
+	q := r.URL.Query()
+	// ?project= without ?task= aggregates the activity feed across the
+	// project's tasks, newest first (015 FR-005). Unknown/malformed → empty.
+	if proj := projectFilterID(q); proj != 0 && q.Get("task") == "" {
+		writeJSON(w, 200, s.projectActivity(q, proj))
+		return
+	}
+	t := s.m.ResolveTask(q.Get("task"))
 	if t == nil {
 		writeJSON(w, 200, map[string]any{"items": []any{}, "cursor": 0})
 		return
@@ -2997,7 +3160,7 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	page := atoiDefault(q.Get("page"), 0)
 	size := atoiDefault(q.Get("size"), 100)
-	ex, matched, _ := tr.Page(traffic.PageQuery{
+	pq := traffic.PageQuery{
 		Host:    q.Get("host"),
 		Method:  q.Get("method"),
 		Query:   q.Get("q"),
@@ -3008,7 +3171,14 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 		RespMax: int64(atoiDefault(q.Get("resp_max"), -1)),
 		Sort:    q.Get("sort"),
 		Order:   q.Get("order"),
-	}, page, size)
+	}
+	// ?project= (015 FR-005) narrows to exchanges attributed to the project's
+	// tasks. Unknown/malformed → an empty result, never an error.
+	if proj := projectFilterID(q); proj != 0 {
+		ids, _ := s.projectTasksForFilter(q)
+		pq.TaskIDs = ids // nil (unknown) matches nothing; empty project too
+	}
+	ex, matched, _ := tr.Page(pq, page, size)
 	count, _ := tr.Count() // global total, for the stat card
 	writeJSON(w, 200, map[string]any{
 		"enabled":   s.m.TrafficEnabled(), // reflect the capture toggle

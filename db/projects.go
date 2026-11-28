@@ -205,10 +205,20 @@ func (d *DB) ActivateProject(id int64) (*Project, error) {
 	return d.GetProject(id)
 }
 
+// ProjectTaskMismatch reports the real task count when a delete confirmation
+// does not match it (015 confirm_tasks guard). Tasks survive project deletion
+// (FK ON DELETE SET NULL), so the guard makes un-binding them a deliberate act.
+type ProjectTaskMismatch struct{ Count int }
+
+func (m *ProjectTaskMismatch) Error() string {
+	return fmt.Sprintf("project has %d tasks", m.Count)
+}
+
 // DeleteProject removes a project (sessions and memory facts cascade) only when
-// confirmSessions equals the real session count. Any other value — including
-// the absent default 0 while sessions exist — is a *ProjectSessionMismatch.
-func (d *DB) DeleteProject(id int64, confirmSessions int) error {
+// confirmSessions equals the real session count AND confirmTasks equals the real
+// bound-task count. Any other value — including the absent defaults while such
+// rows exist — is a *ProjectSessionMismatch or *ProjectTaskMismatch.
+func (d *DB) DeleteProject(id int64, confirmSessions, confirmTasks int) error {
 	tx, err := d.Begin()
 	if err != nil {
 		return err
@@ -230,10 +240,74 @@ func (d *DB) DeleteProject(id int64, confirmSessions int) error {
 	if confirmSessions != count {
 		return &ProjectSessionMismatch{Count: count}
 	}
+	var taskCount int
+	if err := tx.QueryRow(`SELECT count(*) FROM tasks WHERE project_id=$1`, id).Scan(&taskCount); err != nil {
+		return err
+	}
+	if confirmTasks != taskCount {
+		return &ProjectTaskMismatch{Count: taskCount}
+	}
 	if _, err := tx.Exec(`DELETE FROM projects WHERE id=$1`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ProjectTaskIDs returns the ids of every task bound to the project, newest
+// first (idx_tasks_project). Unknown projects simply return an empty slice.
+func (d *DB) ProjectTaskIDs(projectID int64) ([]int64, error) {
+	rows, err := d.Query(`SELECT id FROM tasks WHERE project_id=$1 ORDER BY created_at DESC, id DESC`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ProjectOverview is the per-project dashboard snapshot (015 FR-009): the
+// counts every dashboard widget renders, all scoped to one project.
+type ProjectOverview struct {
+	ProjectID    int64  `json:"project_id"`
+	Name         string `json:"name"`
+	TaskCount    int    `json:"task_count"`
+	FindingCount int    `json:"finding_count"`
+	SessionCount int    `json:"session_count"`
+	AssetCount   int    `json:"asset_count"`
+}
+
+// ProjectOverviewCounts aggregates the project's dashboard numbers in one
+// query batch. An unknown project returns ErrProjectNotFound.
+func (d *DB) ProjectOverviewCounts(projectID int64) (*ProjectOverview, error) {
+	ov := &ProjectOverview{ProjectID: projectID}
+	if err := d.QueryRow(`SELECT name FROM projects WHERE id=$1`, projectID).Scan(&ov.Name); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, ErrProjectNotFound
+		}
+		return nil, err
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM tasks WHERE project_id=$1`, projectID).Scan(&ov.TaskCount); err != nil {
+		return nil, err
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM findings f LEFT JOIN tasks t ON f.task_id=t.id WHERE t.project_id=$1`, projectID).Scan(&ov.FindingCount); err != nil {
+		return nil, err
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM project_sessions WHERE project_id=$1`, projectID).Scan(&ov.SessionCount); err != nil {
+		return nil, err
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM assets a WHERE EXISTS (
+		SELECT 1 FROM tasks t WHERE t.project_id = $1 AND t.id = ANY(a.task_ids)
+	)`, projectID).Scan(&ov.AssetCount); err != nil {
+		return nil, err
+	}
+	return ov, nil
 }
 
 // ListProjectSessions returns a project's sessions newest first.

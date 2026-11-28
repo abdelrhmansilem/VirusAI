@@ -154,8 +154,8 @@ func (s *Server) pgActivateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // pgDeleteProject is the explicit-confirmation delete: the caller must send the
-// project's real session count, so a stray DELETE can never take sessions with
-// it silently.
+// project's real session count AND real bound-task count, so a stray DELETE can
+// never take sessions with it or silently un-bind tasks (015 confirm_tasks).
 func (s *Server) pgDeleteProject(w http.ResponseWriter, r *http.Request) {
 	pg, p, ok := s.projectByID(w, r)
 	if !ok {
@@ -170,12 +170,29 @@ func (s *Server) pgDeleteProject(w http.ResponseWriter, r *http.Request) {
 		}
 		confirm = n
 	}
-	err := pg.DeleteProject(p.ID, confirm)
+	confirmTasks := 0
+	if raw := r.URL.Query().Get("confirm_tasks"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			writeErr(w, 400, "bad confirm_tasks")
+			return
+		}
+		confirmTasks = n
+	}
+	err := pg.DeleteProject(p.ID, confirm, confirmTasks)
 	var mismatch *db.ProjectSessionMismatch
 	if errors.As(err, &mismatch) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":         fmt.Sprintf("project has %d sessions", mismatch.Count),
 			"session_count": mismatch.Count,
+		})
+		return
+	}
+	var taskMismatch *db.ProjectTaskMismatch
+	if errors.As(err, &taskMismatch) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":      fmt.Sprintf("project has %d tasks", taskMismatch.Count),
+			"task_count": taskMismatch.Count,
 		})
 		return
 	}
@@ -188,6 +205,25 @@ func (s *Server) pgDeleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"deleted": true})
+}
+
+// pgProjectOverview is the per-project dashboard snapshot (015 FR-009):
+// GET /api/projects/{id}/overview
+func (s *Server) pgProjectOverview(w http.ResponseWriter, r *http.Request) {
+	pg, p, ok := s.projectByID(w, r)
+	if !ok {
+		return
+	}
+	ov, err := pg.ProjectOverviewCounts(p.ID)
+	if errors.Is(err, db.ErrProjectNotFound) {
+		writeErr(w, 404, "project not found")
+		return
+	}
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, ov)
 }
 
 func (s *Server) pgListProjectSessions(w http.ResponseWriter, r *http.Request) {

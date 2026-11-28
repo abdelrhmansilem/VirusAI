@@ -85,13 +85,21 @@ CREATE TABLE IF NOT EXISTS exchanges (
   content_type TEXT,
   req_len      INTEGER,
   resp_len     INTEGER,
-  path         TEXT
+  path         TEXT,
+  -- Task attribution (015): the proxied task that produced this exchange, as
+  -- provided by the proxy userinfo / X-VirusAI-Task routing header. NULL for
+  -- exchanges captured without attribution (legacy rows, un-attributed proxy
+  -- use) — they are engine-global history and never match a project filter.
+  task_id      INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_ex_host ON exchanges(host);
 CREATE INDEX IF NOT EXISTS idx_ex_tmpl ON exchanges(host, url_template);
 CREATE INDEX IF NOT EXISTS idx_ex_ts   ON exchanges(ts);
 CREATE INDEX IF NOT EXISTS idx_ex_status ON exchanges(status);
 CREATE INDEX IF NOT EXISTS idx_ex_resp   ON exchanges(resp_len);
+-- idx_ex_task is deliberately NOT here: on an upgraded index the exchanges table
+-- still lacks task_id when this block runs, and the CREATE INDEX would fail.
+-- ensureTaskColumn (post-initIndex) creates it for fresh AND upgraded stores.
 
 CREATE TABLE IF NOT EXISTS exchange_bodies (
   id        TEXT PRIMARY KEY,
@@ -231,6 +239,12 @@ type Traffic struct {
 	// reason; connections to them are tunneled transparently (fail-open) so the
 	// request still reaches the target — unrecorded — instead of being killed.
 	pass sync.Map // hostname(string) -> struct{}
+	// flowTasks carries per-flow task attribution from the scope gate to
+	// record()/recordStreamStart(): the scope gate reads the routing header
+	// before stripping it, and the recording sink later persists the same task
+	// id onto the exchange row so project-filtered traffic views stay a subset
+	// of the global list (015 FR-005).
+	flowTasks sync.Map // *mproxy.Flow -> int64
 	// upstream is the global egress proxy every captured request is forwarded
 	// through (nil = dial targets directly). Both the intercepted and the
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
@@ -263,6 +277,12 @@ func Open(dir, addr string) (*Traffic, error) {
 	}
 	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{})}
 	if err := t.initIndex(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// Upgraded installations created exchanges before task attribution existed;
+	// SQLite has no ADD COLUMN IF NOT EXISTS, so check and alter explicitly.
+	if err := t.ensureTaskColumn(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -309,7 +329,7 @@ func Open(dir, addr string) (*Traffic, error) {
 	// Until the server injects a loader the gate denies all traffic — the intended
 	// fail-closed startup state.
 	p.AddAddon(&sink{t: t})
-	gate := &scopeGate{}
+	gate := &scopeGate{t: t}
 	p.AddAddon(gate)
 	t.scopeGate = gate
 	t.proxy = p
@@ -563,6 +583,91 @@ func proxyCausedErr(err error) bool {
 	return false
 }
 
+// takeFlowTask returns and clears the flow's task attribution. Zero means the
+// request carried no usable task routing (engine-global capture).
+func (t *Traffic) takeFlowTask(f *mproxy.Flow) int64 {
+	if f == nil {
+		return 0
+	}
+	v, ok := t.flowTasks.LoadAndDelete(f)
+	if !ok {
+		return 0
+	}
+	id, _ := v.(int64)
+	return id
+}
+
+// ensureTaskColumn adds exchanges.task_id to an index created before task
+// attribution existed (015). Fresh databases get the column from the schema
+// block, so this is a no-op there. Runs on ONE dedicated connection: the PRAGMA
+// inspection, the ALTER and the index creation must share a schema view — a
+// pooled connection opened before the ALTER carries a stale schema cache and
+// would refuse the new column.
+func (t *Traffic) ensureTaskColumn() error {
+	ctx := context.Background()
+	conn, err := t.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	rows, err := conn.QueryContext(ctx, `PRAGMA table_info(exchanges)`)
+	if err != nil {
+		return fmt.Errorf("inspect exchanges schema: %w", err)
+	}
+	hasTaskID := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		if name == "task_id" {
+			hasTaskID = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if hasTaskID {
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, `ALTER TABLE exchanges ADD COLUMN task_id INTEGER`); err != nil {
+		return fmt.Errorf("add exchanges.task_id: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_ex_task ON exchanges(task_id)`); err != nil {
+		return fmt.Errorf("index exchanges.task_id: %w", err)
+	}
+	return nil
+}
+
+// CountTaskSet counts exchanges attributed to any of the given task ids — the
+// per-project traffic number for the dashboard (015 FR-005). A nil slice counts
+// nothing and returns 0.
+func (t *Traffic) CountTaskSet(ids []int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	var sb strings.Builder
+	sb.WriteString(`SELECT COUNT(*) FROM exchanges WHERE task_id IN (`)
+	args := make([]any, 0, len(ids))
+	for i, id := range ids {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteByte('?')
+		args = append(args, id)
+	}
+	sb.WriteString(`)`)
+	var n int
+	err := t.db.QueryRow(sb.String(), args...).Scan(&n)
+	return n, err
+}
+
 // record persists one exchange entirely in SQLite: metadata, bodies and the
 // full-text index. Nothing is written to a per-request directory — only bodies
 // above maxInlineBody spill to the content-addressed blob store.
@@ -595,10 +700,15 @@ func (t *Traffic) record(f *mproxy.Flow) {
 
 	// path stays empty for db-resident exchanges; a non-empty path marks a legacy
 	// row whose bodies still live in the old on-disk tree (see Get).
-	res, err := tx.Exec(`INSERT OR REPLACE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
-VALUES(?,?,?,?,?,?,?,?,?,?,'')`,
+	taskID := t.takeFlowTask(f)
+	var taskArg any
+	if taskID > 0 {
+		taskArg = taskID
+	}
+	res, err := tx.Exec(`INSERT OR REPLACE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id)
+VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`,
 		id, now.Unix(), host, method, tmpl, url, f.Response.StatusCode, ct,
-		len(f.Request.Body), len(f.Response.Body))
+		len(f.Request.Body), len(f.Response.Body), taskArg)
 	if err != nil {
 		log.Printf("[traffic] failed to record %s (writing index): %v", url, err)
 		return
@@ -969,6 +1079,10 @@ type PageQuery struct {
 	RespMax int64  // maximum resp_len, or -1 when unset
 	Sort    string // ts | status | resp_len (default ts)
 	Order   string // asc | desc (default desc)
+	// TaskIDs restricts rows to exchanges attributed to one of these tasks (015
+	// project filter). nil = no task filter; a non-nil empty slice matches
+	// nothing (an unknown project is an empty result, never an error).
+	TaskIDs []int64
 }
 
 // sortColumns whitelists the columns Page may order by, so the caller-supplied
@@ -1035,6 +1149,19 @@ func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total 
 	}
 	if f.RespMax >= 0 {
 		add("resp_len<=?", f.RespMax)
+	}
+	if f.TaskIDs != nil {
+		if len(f.TaskIDs) == 0 {
+			// Unknown project: an empty result, never an error.
+			add("0=1")
+		} else {
+			ph := make([]string, len(f.TaskIDs))
+			for i, id := range f.TaskIDs {
+				args = append(args, id)
+				ph[i] = "?"
+			}
+			add("task_id IN ("+strings.Join(ph, ",")+")")
+		}
 	}
 	if s := strings.TrimSpace(f.Query); s != "" {
 		like := "%" + s + "%"

@@ -301,8 +301,13 @@ func (t *Traffic) recordStreamStart(f *mproxy.Flow, kind string) (string, error)
 		return "", fmt.Errorf("beginning transaction: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op once committed
-	res, err := tx.Exec(`INSERT OR REPLACE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
-VALUES(?,?,?,?,?,?,?,?,?,?,'')`, id, now.Unix(), host, method, tmpl, display, status, ct, len(f.Request.Body), 0)
+	streamTask := t.takeFlowTask(f)
+	var streamTaskArg any
+	if streamTask > 0 {
+		streamTaskArg = streamTask
+	}
+	res, err := tx.Exec(`INSERT OR REPLACE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id)
+VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`, id, now.Unix(), host, method, tmpl, display, status, ct, len(f.Request.Body), 0, streamTaskArg)
 	if err != nil {
 		return "", fmt.Errorf("writing index: %w", err)
 	}

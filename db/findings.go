@@ -163,6 +163,7 @@ type FindingFilter struct {
 	VerificationStatus string // verified | unverified | blocked | not_assessed | false_positive
 	VulnClass          string
 	TaskID             string // task id (in string form; empty/invalid = do not filter by task)
+	ProjectID          int64  // 015 project filter through the tasks join; 0 = no filter
 	Query              string // fuzzy search keyword over name/class/summary/evidence/report body
 	Sort               string // "severity" | "time"
 	// AssetScope is a node key of the asset tree (a:<id> / c:<id> / r:<domain> /
@@ -206,6 +207,13 @@ func (f FindingFilter) where() (string, []any) {
 	} else if tid, err := strconv.ParseInt(f.TaskID, 10, 64); err == nil && tid > 0 {
 		args = append(args, tid)
 		conds = append(conds, fmt.Sprintf("f.task_id = $%d", len(args)))
+	}
+	// Project filter (015 FR-005): a finding belongs to a project through its
+	// task's project_id. An id that matches no project yields no rows — the
+	// unknown-project case is an empty result, never an error.
+	if f.ProjectID > 0 {
+		args = append(args, f.ProjectID)
+		conds = append(conds, fmt.Sprintf("t.project_id = $%d", len(args)))
 	}
 	// Asset filter: asset_ids is a jsonb array; @> ANY(...) can use
 	// idx_findings_asset_ids.
