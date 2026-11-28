@@ -41,6 +41,7 @@ import type {
   UsageStats,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useProjectStore } from "@/stores/project-store";
 
 // ── chart constants ───────────────────────────────────────────────────────────
 
@@ -131,6 +132,20 @@ function SectionTitle({
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
+  // ── project context (015) ─────────────────────────────────────────────────
+  // The dashboard reads the active project by default (FR-012) and exposes an
+  // explicit global mode; the current mode is visible in the header. Every
+  // widget below re-fetches with ?project=<activeProjectId> when it changes
+  // (handoff §2 / SC-001: the numbers change on every card).
+  const activeProject = useProjectStore((s) => s.activeProject);
+  const fetchProjects = useProjectStore((s) => s.fetchProjects);
+  const [globalMode, setGlobalMode] = React.useState(false);
+  const projectId = !globalMode && activeProject ? String(activeProject.id) : "";
+
+  React.useEffect(() => {
+    void fetchProjects();
+  }, [fetchProjects]);
+
   // data state
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [findings, setFindings] = React.useState<Finding[]>([]);
@@ -159,7 +174,7 @@ export default function DashboardPage() {
       if (loading) return;
       loading = true;
       try {
-        const tr = await api.tasks();
+        const tr = await api.tasks(projectId || undefined);
         if (!alive) return;
         const nextSignature = JSON.stringify(tr.tasks);
         if (nextSignature !== signature) {
@@ -178,7 +193,7 @@ export default function DashboardPage() {
       alive = false;
       stopPolling();
     };
-  }, []);
+  }, [projectId]);
 
   // The remaining fast sources stay batched so one poll causes a single render.
   React.useEffect(() => {
@@ -189,11 +204,11 @@ export default function DashboardPage() {
       loading = true;
       try {
         const [findings, stats, settings, pending, activity, tokens, conversationTokens] = await Promise.all([
-          api.findings(),
-          api.stats(),
+          api.findings(undefined, projectId || undefined),
+          api.stats(undefined, projectId || undefined),
           api.settings(),
           api.interceptPending(),
-          api.activity(undefined, { limit: 30 }),
+          api.activity(undefined, { limit: 30, project: projectId || undefined }),
           api.tokenStats(),
           api.conversationTokens(),
         ]);
@@ -217,7 +232,7 @@ export default function DashboardPage() {
       alive = false;
       stopPolling();
     };
-  }, []);
+  }, [projectId]);
 
   // slow poll: traffic, assets, system-static (every 15s)
   React.useEffect(() => {
@@ -225,7 +240,7 @@ export default function DashboardPage() {
     const load = async () => {
       try {
         const [traf, counts, agentList, mcpList, skillList, toolList, profileList, usage] = await Promise.all([
-          api.traffic(0, 50),
+          api.traffic(0, 50, "", "", "", { project: projectId || undefined }),
           api.assetCounts(),
           api.agents(),
           api.mcpServers(),
@@ -253,7 +268,7 @@ export default function DashboardPage() {
       alive = false;
       stopPolling();
     };
-  }, []);
+  }, [projectId]);
 
   // ── derived ───────────────────────────────────────────────────────────────
 
@@ -324,6 +339,14 @@ export default function DashboardPage() {
   const activeProfile = llmProfiles.find((p) => p.is_default);
   const enabledTools = tools.filter((t) => t.enabled);
   const pendingCount = pending.length;
+
+  // 015: per-project snapshot from GET /api/stats?project=<id> (absent in
+  // global mode). The asset/traffic cards read it so every number card tracks
+  // the active project; the task/findings cards already narrow via the scoped
+  // lists, and the traffic list is scoped by the same ?project=.
+  const projectSnapshot = projectId ? (stats?.project ?? null) : null;
+  const assetNodesTotal = projectSnapshot ? projectSnapshot.asset_count : totalAssets;
+  const trafficTotal = projectSnapshot ? projectSnapshot.traffic_count : traffic.length;
 
   // ── token stats per LLM profile ──────────────────────────────────────────
   // tasks whose llm_profile_id is null/undefined used the active default profile
@@ -494,11 +517,41 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 pb-6">
-      {/* ── Header ── */}
-      <div>
+      {/* ── Header (FR-012: the scope mode is visible, not implied) ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">Overview</h1>
-          <p className="text-xs text-muted-foreground">System-wide status · live refresh</p>
+          <p className="text-xs text-muted-foreground">
+            {projectId
+              ? `Project: ${activeProject?.name || `#${projectId}`} · live refresh`
+              : "All projects (global) · live refresh"}
+          </p>
+        </div>
+        <div className="flex gap-0.5 rounded-md border bg-muted/30 p-0.5">
+          <button
+            type="button"
+            disabled={!activeProject}
+            onClick={() => setGlobalMode(false)}
+            title={activeProject ? `Scope the dashboard to ${activeProject.name}` : "No active project"}
+            className={cn(
+              "rounded px-2.5 py-1 text-[10px] font-medium transition-colors",
+              projectId ? "bg-foreground text-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+              !activeProject && "opacity-40",
+            )}
+          >
+            Project
+          </button>
+          <button
+            type="button"
+            onClick={() => setGlobalMode(true)}
+            title="Show the global union across projects"
+            className={cn(
+              "rounded px-2.5 py-1 text-[10px] font-medium transition-colors",
+              projectId ? "text-muted-foreground hover:text-foreground" : "bg-foreground text-background shadow-sm",
+            )}
+          >
+            All projects
+          </button>
         </div>
       </div>
 
@@ -547,9 +600,11 @@ export default function DashboardPage() {
             <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <NetworkIcon className="size-3" /> Asset nodes
             </div>
-            <div className="text-2xl font-semibold tabular-nums">{totalAssets}</div>
+            <div className="text-2xl font-semibold tabular-nums">{assetNodesTotal}</div>
           </CardHeader>
-          <CardContent className="text-[10px] text-muted-foreground">Shared across tasks</CardContent>
+          <CardContent className="text-[10px] text-muted-foreground">
+            {projectSnapshot ? "In this project" : "Shared across tasks"}
+          </CardContent>
         </Card>
 
         {/* Traffic exchanges */}
@@ -558,7 +613,7 @@ export default function DashboardPage() {
             <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
               <ActivityIcon className="size-3" /> Traffic exchanges
             </div>
-            <div className="text-2xl font-semibold tabular-nums">{traffic.length}</div>
+            <div className="text-2xl font-semibold tabular-nums">{trafficTotal}</div>
           </CardHeader>
           <CardContent className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             {settings?.traffic_capture ? (

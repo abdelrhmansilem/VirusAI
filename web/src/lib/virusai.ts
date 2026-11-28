@@ -10,6 +10,7 @@
  */
 
 import { auth } from "@/lib/auth";
+import type { WorkspaceRootInfo } from "@/lib/types";
 
 export interface DirEntry {
   name: string;
@@ -128,6 +129,28 @@ function createWebBridge(): Bridge {
     return headers;
   };
 
+  // requestJson + responseError keep the backend's JSON error body (e.g. the
+  // shared 015 refusal "access denied: path escapes workspace root") instead of
+  // flattening failures to a bare HTTP status text.
+  const responseError = async (res: Response, fallback: string): Promise<string> => {
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body.error === "string" && body.error.trim()) return body.error.trim();
+    } catch {
+      // Non-JSON body: keep the status-based fallback.
+    }
+    return `${fallback}: ${res.statusText}`;
+  };
+  const requestJson = async <T>(url: string, init?: RequestInit): Promise<T> => {
+    const res = await fetch(url, {
+      ...init,
+      headers: { ...getAuthHeader(), ...((init?.headers as Record<string, string> | undefined) ?? {}) },
+    });
+    if (!res.ok) throw new Error(await responseError(res, `${init?.method ?? "GET"} failed`));
+    if (res.status === 204) return undefined as T;
+    return res.json() as Promise<T>;
+  };
+
   return {
     isDesktop: false,
     app: {
@@ -191,7 +214,16 @@ function createWebBridge(): Bridge {
       },
     },
     fs: {
+      // 015 FR-006: the resolver (GET /api/workspace/root) owns the root. Report
+      // its path unless the resolver says the project root is missing, in which
+      // case keep the legacy default instead of silently re-rooting elsewhere.
       async root() {
+        try {
+          const info = await requestJson<WorkspaceRootInfo>("/api/workspace/root");
+          if (info.path && info.source !== "project-missing") return info.path;
+        } catch {
+          // Engine unreachable: keep the legacy default below.
+        }
         return "workspace";
       },
       async setRoot(path: string) {
@@ -199,11 +231,7 @@ function createWebBridge(): Bridge {
       },
       async list(relPath: string): Promise<DirEntry[]> {
         const query = relPath ? `?path=${encodeURIComponent(relPath)}` : "";
-        const res = await fetch(`/api/workspace/list${query}`, {
-          headers: getAuthHeader(),
-        });
-        if (!res.ok) throw new Error(`Failed to list: ${res.statusText}`);
-        const data = await res.json();
+        const data = await requestJson<{ entries?: DirEntry[] }>(`/api/workspace/list${query}`);
         return (data.entries || []).map(
           (e: { name: string; path: string; dir: boolean; size: number; mtime: number }) => ({
             name: e.name,
@@ -215,29 +243,27 @@ function createWebBridge(): Bridge {
         );
       },
       async read(relPath: string): Promise<string> {
-        const res = await fetch(`/api/workspace/read?path=${encodeURIComponent(relPath)}`, {
-          headers: getAuthHeader(),
-        });
-        if (!res.ok) throw new Error(`Failed to read ${relPath}: ${res.statusText}`);
-        const data = await res.json();
+        const data = await requestJson<{ binary?: boolean; content?: string }>(
+          `/api/workspace/read?path=${encodeURIComponent(relPath)}`,
+        );
         if (data.binary) throw new Error("Binary file cannot be viewed in text editor");
         return data.content ?? "";
       },
       async write(relPath: string, content: string): Promise<boolean> {
-        const res = await fetch("/api/workspace/write", {
+        await requestJson<{ ok: boolean }>("/api/workspace/write", {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...getAuthHeader() },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ path: relPath, content }),
         });
-        return res.ok;
+        return true;
       },
       async mkdir(relPath: string): Promise<boolean> {
-        const res = await fetch("/api/workspace/mkdir", {
+        await requestJson<{ ok: boolean }>("/api/workspace/mkdir", {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...getAuthHeader() },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ path: relPath }),
         });
-        return res.ok;
+        return true;
       },
       async rename(from: string, to: string): Promise<boolean> {
         const content = await this.read(from);
@@ -246,11 +272,10 @@ function createWebBridge(): Bridge {
         return true;
       },
       async remove(relPath: string): Promise<boolean> {
-        const res = await fetch(`/api/workspace/delete?path=${encodeURIComponent(relPath)}`, {
+        await requestJson<{ ok: boolean }>(`/api/workspace/delete?path=${encodeURIComponent(relPath)}`, {
           method: "DELETE",
-          headers: getAuthHeader(),
         });
-        return res.ok;
+        return true;
       },
     },
     browser: {

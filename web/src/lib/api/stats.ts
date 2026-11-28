@@ -1,10 +1,18 @@
 import type { CoverageGraphData, Stats, UsageStats } from "@/lib/types";
 
-import { get, tq } from "./core";
+import { get } from "./core";
 
 export const statsApi = {
   // ---- stats ----
-  stats: (task?: string) => get<Stats>(`/stats${tq(task)}`),
+  // project (015 FR-005): optional ?project=<id> adds a `project` snapshot with
+  // per-project counts; the global fields keep their meaning (SC-003).
+  stats: (task?: string, project?: string | number) => {
+    const p = new URLSearchParams();
+    if (task) p.set("task", task);
+    if (project !== undefined && project !== "") p.set("project", String(project));
+    const q = p.toString();
+    return get<Stats>(`/stats${q ? `?${q}` : ""}`);
+  },
   // Asset test coverage (rough estimate, for reference): share of in-scope assets touched by facts + total/tested per type.
   taskCoverage: (id: string) =>
     get<{

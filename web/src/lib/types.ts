@@ -1342,6 +1342,39 @@ export interface Stats {
   roe_enabled: boolean;
   findings_confirmed: number;
   active_task?: Partial<Task>;
+  // 015 FR-005: present only when the request carried ?project=<id>; counts are
+  // scoped to that project (zeros for an unknown id, never an error).
+  project?: StatsProjectSnapshot;
+}
+
+// Per-project dashboard snapshot returned inside GET /api/stats?project=<id>.
+export interface StatsProjectSnapshot {
+  id: number;
+  name: string;
+  task_count: number;
+  finding_count: number;
+  session_count: number;
+  asset_count: number;
+  traffic_count: number;
+}
+
+// GET /api/projects/{id}/overview — the one-call per-project snapshot (015 FR-009).
+export interface ProjectOverview {
+  project_id: number;
+  name: string;
+  task_count: number;
+  finding_count: number;
+  session_count: number;
+  asset_count: number;
+}
+
+// GET /api/workspace/root — the resolver's chosen file root and its source
+// (015 FR-006). source is one of "project" | "task" | "engine" | "project-missing".
+export interface WorkspaceRootInfo {
+  path: string;
+  source: string;
+  task_id?: string;
+  exists: boolean;
 }
 
 // ---- Intercept Rules ----

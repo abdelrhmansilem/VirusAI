@@ -1,6 +1,16 @@
-import type { MemoryFact, Project, ProjectSession } from "@/lib/types";
+import { MOCK } from "@/lib/mock/enabled";
+import type { MemoryFact, Project, ProjectOverview, ProjectSession } from "@/lib/types";
 
-import { arr, del, get, patch, post } from "./core";
+import { arr, del, get, getToken, patch, post } from "./core";
+
+// Result of DELETE /api/projects/{id}: deleted=true on success; on the 409 guard
+// the body carries the real session/task counts the operator must confirm
+// (015 FR-011, mirroring the confirm_sessions pattern).
+export interface ProjectDeleteResult {
+  deleted: boolean;
+  session_count?: number;
+  task_count?: number;
+}
 
 export const projectsApi = {
   // ---- Phase 004: Projects & Durable Memory ----
@@ -9,12 +19,30 @@ export const projectsApi = {
     post<{ project: Project }>("/projects", input).then((r) => r.project),
   activeProject: () => get<{ project: Project | null }>("/projects/active").then((r) => r.project),
   getProject: (id: number | string) => get<{ project: Project }>(`/projects/${id}`).then((r) => r.project),
+  // 015 FR-009: one-call per-project dashboard snapshot (task/finding/session/asset counts).
+  projectOverview: (id: number | string) => get<ProjectOverview>(`/projects/${id}/overview`),
   updateProject: (id: number | string, input: { name?: string; description?: string; workspace_root?: string }) =>
     patch<{ project: Project }>(`/projects/${id}`, input).then((r) => r.project),
   activateProject: (id: number | string) =>
     post<{ project: Project }>(`/projects/${id}/activate`, {}).then((r) => r.project),
-  deleteProject: (id: number | string, confirmSessions = 0) =>
-    del<{ deleted: boolean }>(`/projects/${id}?confirm_sessions=${confirmSessions}`),
+  // 015 FR-011: delete now requires BOTH confirm counts (confirm_sessions alone no
+  // longer deletes a project that has tasks). A 409 is returned as a result object
+  // (not thrown) because the body carries the real counts for the retry confirm;
+  // the raw fetch is what makes that body readable (core `del` would flatten it).
+  deleteProject: async (id: number | string, confirmSessions = 0, confirmTasks = 0): Promise<ProjectDeleteResult> => {
+    if (MOCK) return { deleted: true };
+    const token = getToken();
+    const r = await fetch(
+      `/api/projects/${encodeURIComponent(String(id))}?confirm_sessions=${confirmSessions}&confirm_tasks=${confirmTasks}`,
+      { method: "DELETE", headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    );
+    if (r.status === 409) {
+      const body = (await r.json().catch(() => ({}))) as { session_count?: number; task_count?: number };
+      return { deleted: false, session_count: body.session_count, task_count: body.task_count };
+    }
+    if (!r.ok) throw new Error(`DELETE /projects/${id}: ${r.status}`);
+    return r.json() as Promise<{ deleted: boolean }>;
+  },
   projectSessions: (id: number | string) =>
     get<{ sessions: ProjectSession[] }>(`/projects/${id}/sessions`).then((r) => arr(r.sessions)),
   createProjectSession: (id: number | string, title = "") =>

@@ -32,7 +32,15 @@ import { arr, del, findingFilterParams, get, getToken, http, patch, post, tq } f
 export const explorationApi = {
   // ---- exploration (per task) ----
   frontier: (task?: string) => get<TaskNode[]>(`/exploration/frontier${tq(task)}`).then(arr),
-  findings: (task?: string) => get<Finding[]>(`/exploration/findings${tq(task)}`).then(arr),
+  // project (015 FR-005): optional ?project=<id> narrows the list to findings
+  // whose task belongs to the project; an unknown id yields an empty list.
+  findings: (task?: string, project?: string | number) => {
+    const p = new URLSearchParams();
+    if (task) p.set("task", task);
+    if (project !== undefined && project !== "") p.set("project", String(project));
+    const q = p.toString();
+    return get<Finding[]>(`/exploration/findings${q ? `?${q}` : ""}`).then(arr);
+  },
   findingsPage: (q: FindingQuery) => {
     const p = findingFilterParams(q);
     p.set("page", String(q.page));
@@ -212,12 +220,14 @@ export const explorationApi = {
       assets: r.assets ?? {},
     }));
   },
-  activity: (task?: string, opts?: { intent?: string; since?: number; limit?: number }) => {
+  activity: (task?: string, opts?: { intent?: string; since?: number; limit?: number; project?: string | number }) => {
     const q = new URLSearchParams();
     if (task) q.set("task", task);
     if (opts?.intent) q.set("intent", opts.intent);
     if (opts?.since) q.set("since", String(opts.since));
     if (opts?.limit) q.set("limit", String(opts.limit));
+    // 015 FR-005: aggregate the project's tasks' feeds; each item carries task_id.
+    if (opts?.project !== undefined && opts.project !== "") q.set("project", String(opts.project));
     return get<{ items: Activity[]; cursor: number }>(`/exploration/activity?${q.toString()}`).then((r) => ({
       items: arr(r.items),
       cursor: r.cursor ?? 0,

@@ -4,6 +4,23 @@ import { api } from "@/lib/api";
 import type { Project } from "@/lib/types";
 import { bridge } from "@/lib/virusai";
 
+// 015 FR-010: activate the project, then point the engine at the project's most
+// recent task (the scoped task list is newest-first) — or leave the task pointer
+// alone when the project has no tasks / the scoped list is unavailable. A project
+// id is never sent to the active-task endpoint.
+async function activateProjectAndTask(p: Project) {
+  await api.activateProject(p.id).catch(() => {});
+  try {
+    const tr = await api.tasks(p.id);
+    const first = tr.tasks[0];
+    if (first?.id) {
+      await api.setActive(String(first.id)).catch(() => {});
+    }
+  } catch {
+    // no task pointer change
+  }
+}
+
 interface ProjectStoreState {
   projects: Project[];
   activeProject: Project | null;
@@ -31,32 +48,14 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
 
     try {
       set({ loading: true, error: null });
-      const [list, active, taskRes] = await Promise.all([
+      // 015 FR-010: a project is not a task — the list no longer merges tasks
+      // into the project list (which used to fabricate projects with task ids).
+      const [list, active] = await Promise.all([
         api.projects().catch(() => [] as Project[]),
         api.activeProject().catch(() => null),
-        api.tasks().catch(() => null),
       ]);
 
       const combined: Project[] = Array.isArray(list) ? [...list] : [];
-
-      if (taskRes && Array.isArray(taskRes.tasks) && taskRes.tasks.length > 0) {
-        for (const t of taskRes.tasks) {
-          const tName = t.name || t.description || `Task #${t.id}`;
-          if (!combined.some((p) => p.name.toLowerCase() === tName.toLowerCase() || String(p.id) === String(t.id))) {
-            combined.push({
-              id: Number(t.id) || Date.now(),
-              name: tName,
-              description: t.description,
-              workspace_root: "",
-              active: taskRes.active === t.id,
-              created_at: t.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              session_count: 0,
-              fact_count: 0,
-            });
-          }
-        }
-      }
 
       let currentActive = active;
       if (!currentActive && combined.length > 0) {
@@ -80,7 +79,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   selectProject: async (p) => {
     try {
       set({ loading: true, activeProject: p });
-      await Promise.allSettled([api.activateProject(p.id), api.setActive(String(p.id))]);
+      await activateProjectAndTask(p);
 
       const b = bridge();
       if (p.workspace_root && b?.fs?.setRoot) {
@@ -171,37 +170,37 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => ({
   deleteProject: async (p: Project) => {
     set({ loading: true, error: null });
     try {
-      // 1. Delete project from backend
+      // 015 FR-011: the delete guard needs BOTH confirm counts. Seed them from
+      // the one-call overview snapshot; a 409 body carries the real counts and
+      // drives a corrective retry (session/task totals may have moved).
+      let sessions = p.session_count || 0;
+      let tasks = 0;
       try {
-        await api.deleteProject(p.id, p.session_count || 0);
-      } catch (delErr: any) {
-        try {
-          const sessions = await api.projectSessions(p.id).catch(() => []);
-          await api.deleteProject(p.id, sessions.length);
-        } catch (innerErr) {
-          console.warn("api.deleteProject error:", innerErr);
-        }
+        const ov = await api.projectOverview(p.id);
+        sessions = ov.session_count;
+        tasks = ov.task_count;
+      } catch {
+        // Overview unavailable — attempt with the counts we already hold.
       }
 
-      // 2. Also attempt deleting corresponding task if exists
-      try {
-        await api.deleteTask(String(p.id), {
-          delete_assets: false,
-          delete_traffic: false,
-          delete_files: false,
-          delete_findings: false,
-          delete_llm_records: false,
-        });
-      } catch {}
+      let result = await api.deleteProject(p.id, sessions, tasks);
+      for (let i = 0; i < 2 && !result.deleted; i++) {
+        if (result.session_count === undefined && result.task_count === undefined) break;
+        if (result.session_count !== undefined) sessions = result.session_count;
+        if (result.task_count !== undefined) tasks = result.task_count;
+        result = await api.deleteProject(p.id, sessions, tasks);
+      }
+      if (!result.deleted) {
+        throw new Error(`Project "${p.name}" delete was refused: confirm the exact session and task counts.`);
+      }
 
-      // 3. Update store state
+      // Update store state
       const remaining = get().projects.filter((proj) => proj.id !== p.id);
       let newActive = get().activeProject;
       if (newActive?.id === p.id) {
         newActive = remaining.length > 0 ? remaining[0] : null;
         if (newActive) {
-          await api.activateProject(newActive.id).catch(() => {});
-          await api.setActive(String(newActive.id)).catch(() => {});
+          await activateProjectAndTask(newActive);
           if (typeof window !== "undefined") {
             window.dispatchEvent(new CustomEvent("virusai:project-switched", { detail: newActive }));
           }

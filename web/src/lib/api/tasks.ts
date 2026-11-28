@@ -20,8 +20,12 @@ import { arr, del, get, patch, post, put } from "./core";
 
 export const tasksApi = {
   // ---- tasks ----
-  tasks: () =>
-    get<{ tasks: Task[]; active: string }>("/tasks").then((r) => ({ tasks: arr(r.tasks), active: r.active ?? "" })),
+  // project (015 FR-005): optional ?project=<id> narrows the list to the
+  // project's tasks; an unknown id yields an empty list, never an error.
+  tasks: (project?: string | number) =>
+    get<{ tasks: Task[]; active: string }>(
+      `/tasks${project !== undefined && project !== "" ? `?project=${encodeURIComponent(String(project))}` : ""}`,
+    ).then((r) => ({ tasks: arr(r.tasks), active: r.active ?? "" })),
   task: (id: string) => get<Task>(`/tasks/${encodeURIComponent(id)}`),
   createTask: (input: {
     name?: string;

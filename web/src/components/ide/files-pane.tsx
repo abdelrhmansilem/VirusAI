@@ -34,6 +34,7 @@ import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "reac
 
 import { MarkdownPreview } from "@/components/ide/markdown-preview";
 import { NOTE_TEMPLATES, type NoteTemplate } from "@/components/ide/notes-templates";
+import { workspaceApi } from "@/lib/api/workspace";
 import { bridge, type DirEntry } from "@/lib/virusai";
 import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
@@ -63,6 +64,7 @@ export function FilesPane({
   const api = bridge();
   const resolvedThemeMode = usePreferencesStore((s) => s.resolvedThemeMode);
   const [root, setRoot] = React.useState("");
+  const [rootSource, setRootSource] = React.useState("");
   const [nodes, setNodes] = React.useState<Record<string, NodeState>>({});
   const [selected, setSelected] = React.useState<string>("");
   const [content, setContent] = React.useState<string>("");
@@ -121,16 +123,34 @@ export function FilesPane({
   React.useEffect(() => {
     if (!api) return;
     const refreshWorkspace = async () => {
+      // 015 FR-006 / handoff §2: the resolver owns the root. GET /api/workspace/root
+      // is re-read on mount and on every project switch, and the tree re-roots at
+      // the reported path — unless the source is "project-missing", in which case
+      // the previous (bridge) root is kept instead of silently re-rooting.
+      let nextRoot = "";
+      let nextSource = "";
       try {
-        const val = await api.fs.root();
-        setRoot(val);
-        setNodes({});
-        setSelected("");
-        setContent("");
-        void loadDir("");
+        const info = await workspaceApi.workspaceRoot();
+        if (info.source !== "project-missing" && info.path) {
+          nextRoot = info.path;
+          nextSource = info.source;
+        }
       } catch (e) {
-        console.warn("Failed to refresh workspace root", e);
+        console.warn("Failed to read workspace root from engine", e);
       }
+      if (!nextRoot) {
+        try {
+          nextRoot = await api.fs.root();
+        } catch {
+          nextRoot = "";
+        }
+      }
+      setRoot(nextRoot);
+      setRootSource(nextSource);
+      setNodes({});
+      setSelected("");
+      setContent("");
+      void loadDir("");
     };
 
     void refreshWorkspace();
@@ -542,11 +562,20 @@ export function FilesPane({
   const treeSurface = (
     <div className="flex h-full w-full min-w-0 flex-col border-l border-border bg-card/60 backdrop-blur-xs overflow-hidden">
       <div className="flex items-center justify-between gap-1 border-b border-border px-2 py-1 bg-card/80">
+        {/* 015 §3: the header shows the resolver's reported root source
+            (project / task / engine), not a hardcoded engine-dir label. */}
         <span
-          className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold"
-          title={root}
+          className="flex min-w-0 items-center gap-1"
+          title={root ? `${root}${rootSource ? ` (root source: ${rootSource})` : ""}` : undefined}
         >
-          {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
+          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
+            {root ? root.split(/[\\/]/).pop() || "workspace" : "workspace"}
+          </span>
+          {rootSource && (
+            <span className="shrink-0 rounded border border-border bg-muted/40 px-1 py-px font-mono text-[9px] text-muted-foreground">
+              {rootSource}
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-0.5">
           {/* New File Button */}

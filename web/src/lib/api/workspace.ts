@@ -1,10 +1,13 @@
 import { MOCK } from "@/lib/mock/enabled";
-import type { WorkspaceFile, WorkspaceListing } from "@/lib/types";
+import type { WorkspaceFile, WorkspaceListing, WorkspaceRootInfo } from "@/lib/types";
 
 import { del, get, getToken, post } from "./core";
 
 export const workspaceApi = {
   // ---- workspace file manager (workDir) ----
+  // 015 FR-006: the resolver's chosen root and its source (project/task/engine).
+  // This is the only source of a file root for the Files pane.
+  workspaceRoot: () => get<WorkspaceRootInfo>("/workspace/root"),
   workspaceList: (path = "") => get<WorkspaceListing>(`/workspace/list?path=${encodeURIComponent(path)}`),
   workspaceRead: (path: string) => get<WorkspaceFile>(`/workspace/read?path=${encodeURIComponent(path)}`),
   workspaceWrite: (path: string, content: string) =>

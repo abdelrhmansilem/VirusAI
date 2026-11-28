@@ -20,6 +20,8 @@ export const trafficApi = {
       respMax?: string;
       sort?: string;
       order?: string;
+      // 015 FR-005: exchanges attributed to the project's tasks; count stays global.
+      project?: string | number;
     } = {},
   ) =>
     get<TrafficResp>(
@@ -33,7 +35,10 @@ export const trafficApi = {
         (opts.respMin ? `&resp_min=${encodeURIComponent(opts.respMin)}` : "") +
         (opts.respMax ? `&resp_max=${encodeURIComponent(opts.respMax)}` : "") +
         (opts.sort ? `&sort=${encodeURIComponent(opts.sort)}` : "") +
-        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : ""),
+        (opts.order ? `&order=${encodeURIComponent(opts.order)}` : "") +
+        (opts.project !== undefined && opts.project !== ""
+          ? `&project=${encodeURIComponent(String(opts.project))}`
+          : ""),
     ),
   trafficExchange: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
   trafficDetail: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
