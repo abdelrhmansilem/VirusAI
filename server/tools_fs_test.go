@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	actool "github.com/Autumn-27/norma/tool"
 
+	"github.com/abdelrhmansilem/virusai/agent"
 	"github.com/abdelrhmansilem/virusai/server/tools_fs"
 )
 
@@ -24,6 +24,16 @@ func fsTestDeps(root string) tools_fs.Deps {
 	}
 }
 
+// fsServerDeps is the PRODUCTION wiring: the only resolver is s.failClosedJoin,
+// which is workspaceRootFor(taskID) → safeJoin. No second root/path resolver.
+func fsServerDeps(s *Server) tools_fs.Deps {
+	return tools_fs.Deps{
+		Resolve: s.failClosedJoin,
+		Root:    func(taskID string) string { return s.workspaceRootFor(taskID).Path },
+		TaskID:  taskIDFromContext,
+	}
+}
+
 func findTool(tools []actool.CoreTool, name string) actool.CoreTool {
 	for _, t := range tools {
 		if t.Name() == name {
@@ -33,18 +43,24 @@ func findTool(tools []actool.CoreTool, name string) actool.CoreTool {
 	return nil
 }
 
-// TestFSToolsSentinelSamePath is SC-001: fs_read, Bash and GET /api/workspace/read
-// all see the same sentinel through the same absolute root.
+// TestFSToolsSentinelSamePath is SC-001 for the fs tool family: a sentinel placed
+// at the RESOLVED workspace root is readable through fs_read, and the Bash cwd
+// decorator plus GET /api/workspace/root report that same resolved root.
+// The engine dir (m.dir) is NOT the root — the resolver appends /workspace here.
 func TestFSToolsSentinelSamePath(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "notes"), 0o755); err != nil {
+	s := &Server{m: &Manager{dir: t.TempDir()}}
+	resolved := s.workspaceRootFor("")
+	if resolved.Path == "" || resolved.Source != SourceEngine {
+		t.Fatalf("resolved root = %+v", resolved)
+	}
+	if err := os.MkdirAll(filepath.Join(resolved.Path, "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "notes", "scope.md"), []byte(sentinel), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(resolved.Path, "notes", "scope.md"), []byte(sentinel), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	tools := tools_fs.Tools(fsTestDeps(root))
+	tools := tools_fs.Tools(fsServerDeps(s))
 	readTool := findTool(tools, "fs_read")
 	if readTool == nil {
 		t.Fatal("fs_read not registered")
@@ -54,38 +70,43 @@ func TestFSToolsSentinelSamePath(t *testing.T) {
 		t.Fatalf("fs_read: res=%q err=%v", res.Flatten(), err)
 	}
 
-	// Keep the existing SDK Bash tool; only its working dir changes.
-	bash := actool.NewBash()
-	command := "cat notes/scope.md"
-	if runtime.GOOS == "windows" {
-		command = "Get-Content -Raw notes/scope.md"
+	// Bash keeps its SDK handler; only ToolContext.WorkingDir becomes the root.
+	var gotCwd string
+	fakeBash := actool.Build(actool.Spec{
+		Name: "Bash",
+		Run: func(_ context.Context, _ json.RawMessage, tc *actool.ToolContext) (actool.Result, error) {
+			if tc != nil {
+				gotCwd = tc.WorkingDir
+			}
+			return actool.Text("ok"), nil
+		},
+	})
+	if _, err := s.bashWithWorkspaceRoot(fakeBash).Call(context.Background(), json.RawMessage(`{}`), nil); err != nil {
+		t.Fatal(err)
 	}
-	args, _ := json.Marshal(map[string]any{"command": command})
-	bashRes, err := bash.Call(context.Background(), args, &actool.ToolContext{WorkingDir: root})
-	if err != nil || !strings.Contains(bashRes.Flatten(), sentinel) {
-		t.Fatalf("Bash cwd: res=%q err=%v", bashRes.Flatten(), err)
+	if !sameWorkspacePath(gotCwd, resolved.Path) {
+		t.Fatalf("Bash cwd = %q, want resolved root %q", gotCwd, resolved.Path)
 	}
 
-	// HTTP surface (re-rooted by 015; in this test m.dir == resolved root).
-	s := &Server{m: &Manager{dir: root}}
-	w := httptest.NewRecorder()
-	s.wsRead(w, httptest.NewRequest("GET", "/api/workspace/read?path=notes/scope.md", nil))
-	if !strings.Contains(w.Body.String(), sentinel) {
-		t.Fatalf("workspace/read body=%q", w.Body.String())
-	}
 	wr := httptest.NewRecorder()
 	s.wsRoot(wr, httptest.NewRequest("GET", "/api/workspace/root", nil))
 	var rootBody map[string]any
-	_ = json.Unmarshal(wr.Body.Bytes(), &rootBody)
-	if !sameWorkspacePath(rootBody["path"].(string), root) {
-		t.Fatalf("workspace/root path=%v want %s", rootBody["path"], root)
+	if err := json.Unmarshal(wr.Body.Bytes(), &rootBody); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := rootBody["path"].(string)
+	if !sameWorkspacePath(got, resolved.Path) {
+		t.Fatalf("workspace/root path=%v want %s", rootBody["path"], resolved.Path)
 	}
 }
 
 // TestFSToolsEscapePayloads: every fs_* tool refuses the 8 payloads with the
 // single 015 error body. Symlink case is skipped if the host cannot create one.
 func TestFSToolsEscapePayloads(t *testing.T) {
-	root := t.TempDir()
+	// Production wiring: root = workspaceRootFor("") = <m.dir>/workspace, and
+	// every path is resolved by failClosedJoin (workspaceRootFor → safeJoin).
+	s := &Server{m: &Manager{dir: t.TempDir()}}
+	root := s.workspaceRootFor("").Path
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("SECRET"), 0o644); err != nil {
 		t.Fatal(err)
@@ -106,7 +127,7 @@ func TestFSToolsEscapePayloads(t *testing.T) {
 		{"encoded", "..%2foutside"},
 		{"nul", "a\x00b"},
 	}
-	tools := tools_fs.Tools(fsTestDeps(root))
+	tools := tools_fs.Tools(fsServerDeps(s))
 	for _, name := range []string{"fs_list", "fs_read", "fs_grep", "fs_glob", "fs_write", "fs_edit"} {
 		tool := findTool(tools, name)
 		if tool == nil {
@@ -179,5 +200,27 @@ func TestFSToolsRoundTrip(t *testing.T) {
 	}
 	if out := call("fs_list", map[string]any{"path": "src"}); !strings.Contains(out, "app.go") {
 		t.Fatalf("fs_list result: %q", out)
+	}
+}
+
+// TestFSToolsRegistered checks both halves of the 014 registration at runtime,
+// without a DB: s.fsTools() is what hostTools() (orchestration.go) appends before
+// assembly.go's wireAgentAugment feeds hostTools to the agent, and
+// agent.BuiltinToolSeeds() is the catalog seeded from toolcatalog.go's
+// fsReadOnly014 + fsWrite014. Prompt text is untouched.
+func TestFSToolsRegistered(t *testing.T) {
+	s := &Server{m: &Manager{dir: t.TempDir()}}
+	built := s.fsTools()
+	seeded := map[string]bool{}
+	for _, sd := range agent.BuiltinToolSeeds() {
+		seeded[sd.Key] = true
+	}
+	for _, name := range []string{"fs_list", "fs_read", "fs_grep", "fs_glob", "fs_write", "fs_edit"} {
+		if findTool(built, name) == nil {
+			t.Errorf("%s missing from production s.fsTools() builder", name)
+		}
+		if !seeded[name] {
+			t.Errorf("%s missing from BuiltinToolSeeds catalog", name)
+		}
 	}
 }

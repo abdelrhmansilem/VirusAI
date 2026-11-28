@@ -18,7 +18,7 @@ import (
 // random loopback port. It never reads the configured DSN and never touches the
 // installed cluster on 8792: the only database involved is created inside this
 // test's own cluster and is gone when t.TempDir() is cleaned up.
-func openBackfillTestDB(t *testing.T) *DB {
+func openBackfillTestDB(t *testing.T) (*DB, string) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -55,7 +55,7 @@ func openBackfillTestDB(t *testing.T) *DB {
 		t.Fatalf("Open isolated database: %v", err)
 	}
 	t.Cleanup(func() { d.Close() })
-	return d
+	return d, cluster.DSN()
 }
 
 // captureBackfillLog records the one log line BackfillProjectTaskLinks writes
@@ -74,7 +74,7 @@ func captureBackfillLog(t *testing.T, run func() (int64, error)) (int64, string)
 }
 
 func TestProjectTaskLinkMigrationAndBackfill(t *testing.T) {
-	d := openBackfillTestDB(t)
+	d, _ := openBackfillTestDB(t)
 	ctx := context.Background()
 
 	// Migration 0008 was applied by Open on this fresh, isolated database.
@@ -209,5 +209,83 @@ func TestProjectTaskLinkMigrationAndBackfill(t *testing.T) {
 	}
 	if strings.Contains(loggedAgain, "backfill adopted") {
 		t.Fatalf("second run logged %q, want no adoption line", loggedAgain)
+	}
+}
+
+// TestOpenRunsProjectTaskBackfillAndReopenIsNoop proves the startup wiring:
+// an orphan task present before an ordinary Open is adopted by that Open, and a
+// subsequent Open neither re-adopts nor deletes anything.
+func TestOpenRunsProjectTaskBackfillAndReopenIsNoop(t *testing.T) {
+	d, dsn := openBackfillTestDB(t)
+	ctx := context.Background()
+
+	// A known active project is the adoption target.
+	project, err := d.CreateProject("startup-backfill", "", "")
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	if _, err := d.ActivateProject(project.ID); err != nil {
+		t.Fatalf("activate project: %v", err)
+	}
+	orphan, err := d.CreateTask("startup-orphan", "legacy goal", nil, 0, 300)
+	if err != nil {
+		t.Fatalf("create orphan task: %v", err)
+	}
+	var projectsBefore int
+	if err := d.QueryRowContext(ctx, `SELECT count(*) FROM projects`).Scan(&projectsBefore); err != nil {
+		t.Fatal(err)
+	}
+
+	// The helper's Open ran before the orphan existed. This ordinary Open must
+	// adopt the orphan and log the count.
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(prev)
+
+	d2, err := Open(dsn)
+	if err != nil {
+		t.Fatalf("Open with orphan present: %v", err)
+	}
+	defer d2.Close()
+	logged := buf.String()
+	if !strings.Contains(logged, "backfill: adopted 1 orphan task(s)") {
+		t.Fatalf("Open log=%q, want a line reporting 1 adopted task", logged)
+	}
+	var projectID int64
+	if err := d2.QueryRowContext(ctx, `SELECT project_id FROM tasks WHERE id=$1`, orphan.ID).Scan(&projectID); err != nil {
+		t.Fatalf("read orphan task after Open: %v", err)
+	}
+	if projectID != project.ID {
+		t.Fatalf("orphan adopted into project %d, want active project %d", projectID, project.ID)
+	}
+
+	// A second Open is a no-op: zero adoptions, no "into project" line from the
+	// backfill itself, the row stays bound, and no project is deleted.
+	buf.Reset()
+	d3, err := Open(dsn)
+	if err != nil {
+		t.Fatalf("second Open: %v", err)
+	}
+	defer d3.Close()
+	loggedAgain := buf.String()
+	if !strings.Contains(loggedAgain, "backfill: adopted 0 orphan task(s)") {
+		t.Fatalf("second Open log=%q, want a line reporting 0 adopted tasks", loggedAgain)
+	}
+	if strings.Contains(loggedAgain, "into project") {
+		t.Fatalf("second Open log=%q, want no adoption-into-project line", loggedAgain)
+	}
+	if err := d3.QueryRowContext(ctx, `SELECT project_id FROM tasks WHERE id=$1`, orphan.ID).Scan(&projectID); err != nil {
+		t.Fatalf("read orphan task after second Open: %v", err)
+	}
+	if projectID != project.ID {
+		t.Fatalf("orphan moved to project %d after second Open, want %d", projectID, project.ID)
+	}
+	var projectsAfter int
+	if err := d3.QueryRowContext(ctx, `SELECT count(*) FROM projects`).Scan(&projectsAfter); err != nil {
+		t.Fatal(err)
+	}
+	if projectsAfter != projectsBefore {
+		t.Fatalf("projects after second Open=%d, before=%d: startup deleted a project", projectsAfter, projectsBefore)
 	}
 }

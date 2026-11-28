@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net/url"
 	"os"
 	"strings"
@@ -208,6 +209,23 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 		// whose own lock request would wait on conn forever.
 		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
+		}
+		// Adopt legacy, unattributed tasks right after the migrations that
+		// created tasks.project_id (0008) land, still under the startup lock.
+		// Guard on the column so migration-unit tests that supply a partial FS
+		// (no 0008) do not run a backfill against a schema that lacks it.
+		var linkReady bool
+		if err := conn.QueryRowContext(context.Background(), `SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name='tasks' AND column_name='project_id')`).Scan(&linkReady); err != nil {
+			return fmt.Errorf("check project task-link schema: %w", err)
+		}
+		if linkReady {
+			adopted, err := d.BackfillProjectTaskLinks(context.Background())
+			if err != nil {
+				return fmt.Errorf("backfill project task links: %w", err)
+			}
+			log.Printf("[db] project task-link backfill: adopted %d orphan task(s)", adopted)
 		}
 		if err := d.seedBuiltins(); err != nil {
 			return fmt.Errorf("seed builtins: %w", err)
