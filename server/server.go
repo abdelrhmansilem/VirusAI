@@ -46,6 +46,11 @@ type Server struct {
 	engine *Engine
 	ctx    context.Context
 
+	// headless marks a run started without an interactive operator (cmd
+	// --headless). The 018 squad delivery rules read it: completion messages
+	// to terminal agents are refused not_delivered in headless mode.
+	headless bool
+
 	skillDir string // root directory for skill subdirectories
 	keyDir   string
 	jwtMu    sync.RWMutex
@@ -161,6 +166,11 @@ type triggeredRun struct {
 	// targetGate: the source task had the target gate on when the event fired; a
 	// merged run is gated if any of its fires is. Never carries pins.
 	targetGate bool
+}
+
+// WithHeadless marks the server as a headless run (018 delivery rules).
+func WithHeadless(v bool) Option {
+	return func(s *Server) { s.headless = v }
 }
 
 func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDir string, opts ...Option) *Server {
@@ -788,8 +798,12 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered := make([]*Task, 0, len(ids))
 		for _, t := range list {
-			if _, ok := inProject[t.ExpID]; ok {
-				filtered = append(filtered, t)
+			// Task.ID is the string form of tasks.id; ExpID is the exploration
+			// id (a different sequence) and must never be matched against it.
+			if tid, err := strconv.ParseInt(t.ID, 10, 64); err == nil {
+				if _, ok := inProject[tid]; ok {
+					filtered = append(filtered, t)
+				}
 			}
 		}
 		list = filtered

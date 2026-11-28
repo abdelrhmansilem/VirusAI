@@ -64,6 +64,9 @@ var familyToolPrefixes = map[string][]string{
 	"browser":       {"browser_"},
 	"browser-read":  {"browser_read", "browser_get", "browser_snapshot"},
 	"ide":           {"ide_"},
+	// 018 agent-squad runtime: the six squad tools. Manager-only by default —
+	// a role sees them when its tool_families includes "squad".
+	"squad":         {"create_agent", "send_message_to_agent", "wait_for_agents", "view_agent_graph", "agent_finish", "stop_agent", "squad_"},
 }
 
 func hasCapability(caps []string, cap string) bool {

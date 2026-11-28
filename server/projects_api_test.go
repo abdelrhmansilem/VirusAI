@@ -221,6 +221,13 @@ func TestProjectsAPIActivationAndDeleteGuard(t *testing.T) {
 
 func TestProjectSessionsAPI(t *testing.T) {
 	_, m, request := p4aHarness(t)
+	// A shared dev DB restores the manager's active pointer to the newest
+	// leftover task on Open; this test pins the no-active-task contract.
+	{
+		m.mu.Lock()
+		m.active = ""
+		m.mu.Unlock()
+	}
 	projectID, _ := p4aNewProject(t, m, request, "sess")
 
 	// Empty body: no decode, snapshot {} because no task is active.

@@ -317,7 +317,7 @@ func (s *Server) browserTools() []actool.CoreTool {
 // orchestrationTools returns the cross-task tool set. Bound per-agent via the
 // tools table (default: no binding — opt-in for orchestration agents).
 func (s *Server) orchestrationTools() []actool.CoreTool {
-	return []actool.CoreTool{
+	tools := []actool.CoreTool{
 		s.toolListTasks(),
 		s.toolListLLMProfiles(),
 		s.toolSpawnTask(),
@@ -339,6 +339,9 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolAttachEvidence(),
 		s.toolRecordCoverage(),
 	}
+	// Phase 018 agent-squad runtime: the six graph tools.
+	tools = append(tools, s.squadTools()...)
+	return tools
 }
 
 // --- schema helpers ---

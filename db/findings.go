@@ -882,3 +882,28 @@ func (d *DB) FindingMetaByNodeID(taskID int64) (map[int64]FindingMeta, error) {
 	}
 	return out, rows.Err()
 }
+
+
+// FindingIDsByWorker lists the finding ids a worker (actor label) filed on one
+// task, newest first — the 018 agent_finish "filed_report_ids" source. An
+// empty actor returns nothing.
+func (d *DB) FindingIDsByWorker(actor string, taskID int64) ([]int64, error) {
+	actor = strings.TrimSpace(actor)
+	if actor == "" {
+		return []int64{}, nil
+	}
+	rows, err := d.Query(`SELECT id FROM findings WHERE worker=$1 AND task_id=$2 ORDER BY id DESC`, actor, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

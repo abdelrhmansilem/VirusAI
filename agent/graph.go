@@ -1,0 +1,763 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/abdelrhmansilem/virusai/db"
+)
+
+// Phase 018: native agent-squad runtime — the coordinator over the persisted
+// agent graph (db/agent_graph.go). Ported from Strix v1.7.1
+// strix/core/agents.py:25-684 (Apache-2.0); see NOTICE for attribution.
+// Statuses, active/terminal sets and the structured completion contract follow
+// 018 FR-002..FR-018; scope subset checks follow 016 FR-004 semantics.
+
+// Agent lifecycle statuses (018 FR-002 — exact set).
+const (
+	AgentStatusRunning     = "running"
+	AgentStatusWaiting     = "waiting"
+	AgentStatusBudgetPaused = "budget_paused"
+	AgentStatusCompleted   = "completed"
+	AgentStatusStopped     = "stopped"
+	AgentStatusCrashed     = "crashed"
+	AgentStatusFailed      = "failed"
+)
+
+// IsAgentStatusActive reports whether the node still counts toward the
+// run-completion condition (018 FR-018).
+func IsAgentStatusActive(status string) bool {
+	switch status {
+	case AgentStatusRunning, AgentStatusWaiting, AgentStatusBudgetPaused:
+		return true
+	}
+	return false
+}
+
+// IsAgentStatusTerminal reports whether the node is finished for good.
+func IsAgentStatusTerminal(status string) bool {
+	switch status {
+	case AgentStatusCompleted, AgentStatusStopped, AgentStatusCrashed, AgentStatusFailed:
+		return true
+	}
+	return false
+}
+
+// Spawn limits (018 FR-003) and wait limits (FR-008/FR-014).
+const (
+	MaxAgentDepth      = 3
+	MaxAgentSkills     = 5
+	PreferredSkillsMin = 1
+	PreferredSkillsMax = 3
+	DefaultWaitSeconds = 300
+	MaxWaitSeconds     = 900
+	MaxIdleRechecks    = 3
+)
+
+// Message types and priorities (018 FR-006).
+var (
+	agentMessageTypes    = map[string]bool{"query": true, "instruction": true, "information": true, "completion": true}
+	agentMessagePrioriti = map[string]bool{"low": true, "normal": true, "high": true, "urgent": true}
+)
+
+// ErrRefusal is a structured spawn/delivery refusal; Reason is the stable
+// machine reason the tools surface.
+type ErrRefusal struct {
+	Reason  string
+	Details string
+}
+
+func (e *ErrRefusal) Error() string {
+	if e.Details == "" {
+		return e.Reason
+	}
+	return e.Reason + ": " + e.Details
+}
+
+// SpawnInput is the validated input of Coordinator.Spawn.
+type SpawnInput struct {
+	ParentID       string
+	Name           string
+	Task           string
+	Role           string
+	Skills         []string
+	InheritContext bool
+	Scope          json.RawMessage // {kind,value} rows or omit to inherit the full parent scope
+}
+
+// ChildDescriptor is the structured create_agent result (018 US1): what the
+// manager needs to reason about coverage without parsing prose.
+type ChildDescriptor struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Role     string   `json:"role"`
+	Skills   []string `json:"skills"`
+	ParentID string   `json:"parent_id"`
+	Depth    int      `json:"depth"`
+	TaskID   int64    `json:"task_id"`
+	Status   string   `json:"status"`
+}
+
+// Coordinator owns one task's agent graph: persistence, mailboxes, waits and
+// the crash-safety snapshot. Runtime hooks (spawnProcess, onInterrupt) are
+// injected by the engine wiring; tests inject fakes.
+type Coordinator struct {
+	DB     *db.DB
+	TaskID int64
+	// ctx cancels blocked waits on engine shutdown; nil = never cancel (tests).
+	ctx context.Context
+
+	mu         sync.Mutex
+	interrupts sync.Map // node id -> chan struct{} (message interrupts, T022)
+	waits      sync.Map // node id -> bool (single-wait-per-turn guard, FR-008)
+	spawnHook  func(parent db.AgentNode, child *db.AgentNode) (int64, error) // returns child task id
+	parkHook   func(nodeID string) error
+	resumeHook func(nodeID string) error
+	stopHook   func(nodeID string, graceful bool) error
+}
+
+// NewCoordinator builds a coordinator over an open DB for one task.
+func NewCoordinator(database *db.DB, taskID int64) *Coordinator {
+	return &Coordinator{DB: database, TaskID: taskID}
+}
+
+// SetCancelContext wires engine shutdown into blocked waits.
+func (c *Coordinator) SetCancelContext(ctx context.Context) { c.ctx = ctx }
+
+// SetSpawnHook installs the runtime callback that starts a child's worker loop
+// (018 T-021) and returns the created child task id. Nil = graph-only (tests).
+func (c *Coordinator) SetSpawnHook(f func(parent db.AgentNode, child *db.AgentNode) (int64, error)) {
+	c.spawnHook = f
+}
+
+// SetParkResumeHooks install the budget park/resume runtime callbacks (T-024).
+func (c *Coordinator) SetParkResumeHooks(park, resume func(nodeID string) error) {
+	c.parkHook = park
+	c.resumeHook = resume
+}
+
+// SetStopHook installs the graceful-stop runtime callback (FR-012).
+func (c *Coordinator) SetStopHook(f func(nodeID string, graceful bool) error) {
+	c.stopHook = f
+}
+
+// NewNodeID returns an 8-hex-char node id (018 US1: 8-character id). Exported
+// for the server wiring, which creates the lazily-ensured root vertex.
+func NewNodeID() string { return newAgentID() }
+
+// newAgentID returns an 8-hex-char node id (018 US1: 8-character id).
+func newAgentID() string {
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		// Deterministic fallback: crypto/rand is unavailable only on broken
+		// systems; a timestamp-derived id keeps the run alive.
+		return fmt.Sprintf("%08x", time.Now().UnixNano()&0xffffffff)
+	}
+	return hex.EncodeToString(b)
+}
+
+// RoleOf returns the caller's role from the run context (016 header).
+func roleSnapshotFor(role string) (json.RawMessage, error) {
+	return json.Marshal(map[string]any{"role": role})
+}
+
+// Spawn validates and creates one child node (018 FR-003/FR-004).
+func (c *Coordinator) Spawn(ctx context.Context, in SpawnInput) (*ChildDescriptor, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Task = strings.TrimSpace(in.Task)
+	in.Role = strings.TrimSpace(in.Role)
+	if in.Name == "" || in.Task == "" {
+		return nil, &ErrRefusal{Reason: "invalid_spawn", Details: "name and task are required"}
+	}
+	if in.ParentID == "" {
+		return nil, &ErrRefusal{Reason: "invalid_spawn", Details: "parent id is required"}
+	}
+	parent, err := c.DB.GetAgentNode(in.ParentID)
+	if err != nil {
+		return nil, &ErrRefusal{Reason: "parent_not_found", Details: err.Error()}
+	}
+
+	role, err := c.DB.GetRole(ctx, in.Role)
+	if err != nil || role == nil {
+		return nil, &ErrRefusal{Reason: "unknown_role", Details: in.Role}
+	}
+	if !role.Active {
+		return nil, &ErrRefusal{Reason: "role_inactive", Details: in.Role}
+	}
+
+	depth := c.depthOf(parent)
+	if depth >= MaxAgentDepth {
+		return nil, &ErrRefusal{Reason: "max_depth", Details: fmt.Sprintf("limit is %d", MaxAgentDepth)}
+	}
+	if len(in.Skills) > MaxAgentSkills {
+		return nil, &ErrRefusal{Reason: "skill_cap", Details: fmt.Sprintf("maximum is %d, requested %d", MaxAgentSkills, len(in.Skills))}
+	}
+
+	nodes, err := c.DB.ListByTask(c.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nodes {
+		if n.Task == in.Task {
+			return nil, &ErrRefusal{Reason: "duplicate_task", Details: n.ID}
+		}
+	}
+
+	// Scope subset (FR-004): omit = inherit the parent's scope verbatim;
+	// provided = every row must be a strict subset of the parent's rows.
+	scope := in.Scope
+	if len(scope) == 0 {
+		scope = parent.Scope
+	} else if err := scopeIsSubset(scope, parent.Scope); err != nil {
+		return nil, &ErrRefusal{Reason: "scope_widening", Details: err.Error()}
+	}
+
+	snapshot, err := roleSnapshotFor(role.Name)
+	if err != nil {
+		return nil, err
+	}
+	child := &db.AgentNode{
+		ID:           newAgentID(),
+		TaskID:       c.TaskID,
+		ParentID:     &parent.ID,
+		Name:         in.Name,
+		RoleKey:      role.Name,
+		RoleSnapshot: snapshot,
+		Status:       AgentStatusRunning,
+		Task:         in.Task,
+		Skills:       mustJSON(in.Skills),
+		Scope:        scope,
+	}
+	if err := c.DB.InsertNode(child); err != nil {
+		return nil, err
+	}
+
+	// Runtime hook: start the child's worker loop (T-021). Graph-only mode
+	// (no hook) keeps the node and lets tests drive lifecycle by hand.
+	if c.spawnHook != nil {
+		childTaskID, err := c.spawnHook(*parent, child)
+		if err != nil {
+			_, _ = c.DB.UpdateStatus(child.ID, AgentStatusFailed, "")
+			return nil, err
+		}
+		child.ChildTaskID = &childTaskID
+		if _, err := c.DB.Exec(`UPDATE agent_nodes SET child_task_id=$2 WHERE id=$1`, child.ID, childTaskID); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := c.saveSnapshot(); err != nil {
+		return nil, err
+	}
+	skills := []string{}
+	_ = json.Unmarshal(child.Skills, &skills)
+	return &ChildDescriptor{
+		ID:       child.ID,
+		Name:     child.Name,
+		Role:     child.RoleKey,
+		Skills:   skills,
+		ParentID: parent.ID,
+		Depth:    depth + 1,
+		TaskID:   c.TaskID,
+		Status:   child.Status,
+	}, nil
+}
+
+// depthOf counts ancestors up to the root.
+func (c *Coordinator) depthOf(n *db.AgentNode) int {
+	depth := 0
+	cur := n
+	for cur != nil && cur.ParentID != nil && depth < MaxAgentDepth+2 {
+		parent, err := c.DB.GetAgentNode(*cur.ParentID)
+		if err != nil {
+			break
+		}
+		cur = parent
+		depth++
+	}
+	return depth
+}
+
+// scopeRow is one {kind,value} pair of a node's scope JSON.
+type scopeRow struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+func scopeRows(raw json.RawMessage) ([]scopeRow, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	// {} is the "no explicit scope" shape: the node inherits the run's scope,
+	// which the subset check treats as admitting anything narrower.
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "{}" || trimmed == "null" {
+		return nil, nil
+	}
+	var rows []scopeRow
+	if err := json.Unmarshal(raw, &rows); err == nil {
+		return rows, nil
+	}
+	// A bare array of host strings is admitted for tool ergonomics.
+	var hosts []string
+	if err := json.Unmarshal(raw, &hosts); err == nil {
+		out := make([]scopeRow, 0, len(hosts))
+		for _, h := range hosts {
+			out = append(out, scopeRow{Kind: "host", Value: h})
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("scope must be an array of {kind,value} rows or hosts")
+}
+
+// scopeIsSubset proves child ⊆ parent row-by-row (018 FR-004, 016 semantics:
+// same kind and value, or a host value admitted by the parent's cidr/ip rows).
+func scopeIsSubset(child, parent json.RawMessage) error {
+	cRows, err := scopeRows(child)
+	if err != nil {
+		return err
+	}
+	pRows, err := scopeRows(parent)
+	if err != nil {
+		return err
+	}
+	if len(pRows) == 0 {
+		// nil/"{}" = the parent carries the run's full scope: any narrower
+		// subset is admissible. An explicit empty array would refuse all rows,
+		// but an empty scope is stored as {} by InsertNode, so empty rows here
+		// always mean inherit.
+		return nil
+	}
+	for _, cr := range cRows {
+		ok := false
+		for _, pr := range pRows {
+			switch {
+			case strings.EqualFold(cr.Kind, pr.Kind) && strings.EqualFold(cr.Value, pr.Value):
+				ok = true
+			// Domain containment: a subdomain (or deeper root_domain spelling)
+			// under a root_domain parent row is strictly narrower.
+			case (pr.Kind == "root_domain" && cr.Kind == "subdomain") &&
+				domainContained(cr.Value, pr.Value):
+				ok = true
+			case pr.Kind == "root_domain" && cr.Kind == "root_domain" &&
+				domainContained(cr.Value, pr.Value):
+				ok = true
+			// A host child value is narrower than a cidr/ip parent row.
+			case (pr.Kind == "cidr" || pr.Kind == "ip") &&
+				(cr.Kind == "host" || cr.Kind == "") && valueInNet(cr.Value, pr.Value):
+				ok = true
+			}
+			if ok {
+				break
+			}
+		}
+		if !ok {
+			return fmt.Errorf("%s %q is not inside the parent scope", cr.Kind, cr.Value)
+		}
+	}
+	return nil
+}
+
+// domainContained reports whether value is the parent domain itself or a
+// subdomain of it (case-insensitive, dot-boundary respected).
+func domainContained(value, parent string) bool {
+	value = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(value), "."))
+	parent = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(parent), "."))
+	if value == "" || parent == "" {
+		return false
+	}
+	return value == parent || strings.HasSuffix(value, "."+parent)
+}
+
+// valueInNet reports whether host is contained in the parent net value. The
+// engine keeps this dependency-free: same-string match plus a prefix check for
+// cidr literals is enough for the graph layer's refusal fast-path.
+func valueInNet(host, net string) bool {
+	host = strings.TrimSpace(host)
+	net = strings.TrimSpace(net)
+	if strings.EqualFold(host, net) {
+		return true
+	}
+	if i := strings.IndexByte(net, '/'); i > 0 {
+		base := net[:i]
+		return strings.EqualFold(host, base)
+	}
+	return false
+}
+
+func mustJSON(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return json.RawMessage(`[]`)
+	}
+	return b
+}
+
+// SetStatus moves a node (coordinator-owned transitions) and refreshes the
+// snapshot. Refuses moves out of terminal states.
+func (c *Coordinator) SetStatus(nodeID, status, waitKind string) (*db.AgentNode, error) {
+	cur, err := c.DB.GetAgentNode(nodeID)
+	if err != nil {
+		return nil, err
+	}
+	if IsAgentStatusTerminal(cur.Status) {
+		return nil, &ErrRefusal{Reason: "terminal", Details: cur.Status}
+	}
+	n, err := c.DB.UpdateStatus(nodeID, status, waitKind)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.saveSnapshot(); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// GraphView is the structured graph the tool and the HTTP endpoint share
+// (018 FR-009): an indented tree plus per-status counts.
+type GraphView struct {
+	TaskID int64            `json:"task_id"`
+	Tree   []*GraphNodeRow `json:"tree"`
+	Counts map[string]int `json:"counts"`
+	Total  int            `json:"total"`
+	Active int            `json:"active"`
+}
+
+// GraphNodeRow is one line of the tree, depth-preordered.
+type GraphNodeRow struct {
+	ID       string   `json:"id"`
+	ParentID *string  `json:"parent_id,omitempty"`
+	Name     string   `json:"name"`
+	Role     string   `json:"role"`
+	Status   string   `json:"status"`
+	Task     string   `json:"task"`
+	Skills   []string `json:"skills"`
+	Depth    int      `json:"depth"`
+	Self     bool     `json:"self"`
+	Children []*GraphNodeRow `json:"children,omitempty"`
+}
+
+// Graph builds the tree for the given caller id (marked Self).
+func (c *Coordinator) Graph(callerID string) (*GraphView, error) {
+	nodes, err := c.DB.ListByTask(c.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*GraphNodeRow{}
+	var roots []*GraphNodeRow
+	for _, n := range nodes {
+		skills := []string{}
+		_ = json.Unmarshal(n.Skills, &skills)
+		byID[n.ID] = &GraphNodeRow{
+			ID: n.ID, ParentID: n.ParentID, Name: n.Name, Role: n.RoleKey,
+			Status: n.Status, Task: n.Task, Skills: skills,
+		}
+	}
+	for _, n := range nodes {
+		row := byID[n.ID]
+		if n.ParentID != nil {
+			if p, ok := byID[*n.ParentID]; ok {
+				p.Children = append(p.Children, row)
+				continue
+			}
+		}
+		roots = append(roots, row)
+	}
+	var tree []*GraphNodeRow
+	var walk func(rows []*GraphNodeRow, depth int)
+	walk = func(rows []*GraphNodeRow, depth int) {
+		for _, r := range rows {
+			r.Depth = depth
+			r.Self = r.ID == callerID
+			tree = append(tree, r)
+			if len(r.Children) > 0 {
+				walk(r.Children, depth+1)
+			}
+		}
+	}
+	walk(roots, 0)
+
+	counts := map[string]int{}
+	active := 0
+	for _, n := range nodes {
+		counts[n.Status]++
+		if IsAgentStatusActive(n.Status) {
+			active++
+		}
+	}
+	return &GraphView{TaskID: c.TaskID, Tree: tree, Counts: counts, Total: len(nodes), Active: active}, nil
+}
+
+// Reachability lists nodeID's descendants (depth-last), for stop cascades.
+func (c *Coordinator) Reachability(nodeID string) ([]string, error) {
+	nodes, err := c.DB.ListByTask(c.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	children := map[string][]string{}
+	for _, n := range nodes {
+		if n.ParentID != nil {
+			children[*n.ParentID] = append(children[*n.ParentID], n.ID)
+		}
+	}
+	var out []string
+	var walk func(id string)
+	walk = func(id string) {
+		for _, ch := range children[id] {
+			out = append(out, ch)
+			walk(ch)
+		}
+	}
+	walk(nodeID)
+	return out, nil
+}
+
+// Send delivers one message to a recipient mailbox (018 FR-006/FR-007).
+// Running targets get an interrupt signal; parked targets are woken; terminal
+// targets refuse with not_delivered in headless mode (headless=true).
+func (c *Coordinator) Send(sender, recipient, msgType, priority, body string, headless bool) (*db.AgentMessage, string, error) {
+	if recipient == sender {
+		return nil, "refused_self", &ErrRefusal{Reason: "send_to_self", Details: "use a private note or a lifecycle tool"}
+	}
+	if !agentMessageTypes[msgType] {
+		return nil, "invalid_type", &ErrRefusal{Reason: "invalid_type", Details: msgType}
+	}
+	if !agentMessagePrioriti[priority] {
+		return nil, "invalid_priority", &ErrRefusal{Reason: "invalid_priority", Details: priority}
+	}
+	node, err := c.DB.GetAgentNode(recipient)
+	if err != nil {
+		return nil, "no_target", err
+	}
+	if IsAgentStatusTerminal(node.Status) {
+		if headless {
+			return nil, "not_delivered", &ErrRefusal{Reason: "not_delivered", Details: "target status: " + node.Status}
+		}
+	}
+	var senderName string
+	if sender != "" {
+		if s, err := c.DB.GetAgentNode(sender); err == nil {
+			senderName = s.Name
+		}
+	}
+	msg, err := c.DB.InsertMessage(&db.AgentMessage{
+		TaskID:    c.TaskID,
+		Sender:    sender,
+		Recipient: recipient,
+		Type:      msgType,
+		Priority:  priority,
+		Body:      body,
+	})
+	if err != nil {
+		return nil, "error", err
+	}
+	switch {
+	case node.Status == AgentStatusBudgetPaused && c.resumeHook != nil:
+		_ = c.resumeHook(recipient)
+		_, _ = c.SetStatus(recipient, AgentStatusWaiting, "")
+	case IsAgentStatusTerminal(node.Status):
+		// interactive mode: parked as mailbox for the operator view; nothing to wake
+	default:
+		if ch, ok := c.interrupts.Load(recipient); ok {
+			select {
+			case ch.(chan struct{}) <- struct{}{}:
+			default:
+			}
+		}
+	}
+	if senderName != "" {
+		_ = senderName // reserved for attribution display; ids stay the contract
+	}
+	if err := c.saveSnapshot(); err != nil {
+		return nil, "error", err
+	}
+	return msg, "delivered", nil
+}
+
+// ConsumePending drains and marks-read a recipient's mailbox (FR-006).
+func (c *Coordinator) ConsumePending(recipient string) ([]*db.AgentMessage, error) {
+	msgs, err := c.DB.PendingFor(recipient)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(msgs))
+	for _, m := range msgs {
+		ids = append(ids, m.ID)
+	}
+	if err := c.DB.MarkRead(ids); err != nil {
+		return nil, err
+	}
+	return msgs, nil
+}
+
+// WaitResult is the wait_for_agents outcome (FR-008).
+type WaitResult struct {
+	Status     string           `json:"status"` // delivered | timed_out | duplicate_wait | refused
+	WaitedSecs int              `json:"waited_seconds"`
+	Messages   []*db.AgentMessage `json:"messages,omitempty"`
+}
+
+// WaitForMessage blocks the caller once per turn until any message arrives or
+// the timeout expires (default 300 s, hard ceiling, single-wait guard).
+func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*WaitResult, error) {
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = DefaultWaitSeconds
+	}
+	if timeoutSeconds > MaxWaitSeconds {
+		timeoutSeconds = MaxWaitSeconds
+	}
+	// Single-wait-per-turn (FR-008): the guard survives a timed-out wait — the
+	// node stays parked in waiting — and is cleared only by a delivered message
+	// (or ConsumePending), so a second wait in the same turn is immediate.
+	if _, loaded := c.waits.LoadOrStore(callerID, true); loaded {
+		return &WaitResult{Status: "duplicate_wait"}, nil
+	}
+
+	if _, err := c.DB.GetAgentNode(callerID); err != nil {
+		return nil, err
+	}
+	if _, err := c.DB.UpdateStatus(callerID, AgentStatusWaiting, "agents"); err != nil {
+		return nil, err
+	}
+
+	// Drain anything already queued first.
+	if msgs, err := c.ConsumePending(callerID); err == nil && len(msgs) > 0 {
+		c.clearWait(callerID)
+		return &WaitResult{Status: "delivered", Messages: msgs}, nil
+	}
+
+	ch := make(chan struct{}, 1)
+	c.interrupts.Store(callerID, ch)
+	defer func() {
+		c.interrupts.Delete(callerID)
+	}()
+
+	deadline := time.NewTimer(time.Duration(timeoutSeconds) * time.Second)
+	defer deadline.Stop()
+	select {
+	case <-ch:
+		msgs, err := c.ConsumePending(callerID)
+		if err != nil {
+			return nil, err
+		}
+		if len(msgs) == 0 {
+			return &WaitResult{Status: "timed_out"}, nil
+		}
+		// Delivered: clear the wait guard and return to running.
+		c.clearWait(callerID)
+		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
+		return &WaitResult{Status: "delivered", Messages: msgs}, nil
+	case <-deadline.C:
+		// Timed out: the node honestly stays waiting; the idle recheck (FR-014)
+		// or the next delivered message resumes it.
+		return &WaitResult{Status: "timed_out", WaitedSecs: timeoutSeconds}, nil
+	case <-c.ctxFor(callerID).Done():
+		return nil, errors.New("coordinator canceled")
+	}
+}
+
+// clearWait drops the single-wait guard and refreshes the snapshot.
+func (c *Coordinator) clearWait(nodeID string) {
+	c.waits.Delete(nodeID)
+	_ = c.saveSnapshot()
+}
+
+// ctxFor returns the cancellation context (engine shutdown) or Background.
+func (c *Coordinator) ctxFor(nodeID string) context.Context {
+	if c.ctx != nil {
+		return c.ctx
+	}
+	return context.Background()
+}
+
+// TerminalNotice posts the no-one-waits-forever notice to parentID when a
+// child reached a terminal state without a completion report (018 FR-011).
+func (c *Coordinator) TerminalNotice(node *db.AgentNode, reason string) error {
+	if node.ParentID == nil {
+		return nil
+	}
+	body := map[string]any{
+		"node_id": node.ID, "name": node.Name, "status": node.Status, "reason": reason,
+		"task": node.Task,
+	}
+	raw, _ := json.Marshal(body)
+	_, _, err := c.Send("", *node.ParentID, "information", "high",
+		"terminal notice: "+string(raw), false)
+	return err
+}
+
+// Stop marks one node stopped (graceful: current turn finishes first via the
+// stop hook) and optionally cascades descendants leaves-first (018 FR-012).
+func (c *Coordinator) Stop(callerID, targetID string, cascade bool, reason string) ([]string, error) {
+	if targetID == callerID {
+		return nil, &ErrRefusal{Reason: "stop_self", Details: "use agent_finish or the run controls"}
+	}
+	target, err := c.DB.GetAgentNode(targetID)
+	if err != nil {
+		return nil, err
+	}
+	if IsAgentStatusTerminal(target.Status) {
+		return []string{}, nil
+	}
+	// Leaves first: collect descendants, reverse, stop each, then the target.
+	var order []string
+	if cascade {
+		desc, err := c.Reachability(targetID)
+		if err != nil {
+			return nil, err
+		}
+		for i := len(desc) - 1; i >= 0; i-- {
+			order = append(order, desc[i])
+		}
+	}
+	order = append(order, targetID)
+	stopped := []string{}
+	for _, id := range order {
+		n, err := c.DB.GetAgentNode(id)
+		if err != nil || IsAgentStatusTerminal(n.Status) {
+			continue
+		}
+		if c.stopHook != nil {
+			_ = c.stopHook(id, true)
+		}
+		if _, err := c.DB.UpdateStatus(id, AgentStatusStopped, ""); err == nil {
+			stopped = append(stopped, id)
+			if id != targetID {
+				_ = c.TerminalNotice(n, "cascade stop")
+			}
+		}
+	}
+	if err := c.saveSnapshot(); err != nil {
+		return nil, err
+	}
+	return stopped, nil
+}
+
+// saveSnapshot persists the crash-safety snapshot (FR-015). Failures are
+// logged-not-fatal: the DB rows are the source of truth; the snapshot only
+// accelerates resume.
+func (c *Coordinator) saveSnapshot() error {
+	nodes, err := c.DB.ListByTask(c.TaskID)
+	if err != nil {
+		return err
+	}
+	msgs := map[string][]db.AgentMessage{}
+	for _, n := range nodes {
+		pending, _ := c.DB.PendingFor(n.ID)
+		for _, m := range pending {
+			msgs[n.ID] = append(msgs[n.ID], *m)
+		}
+	}
+	raw, err := json.Marshal(map[string]any{"nodes": nodes, "pending": msgs})
+	if err != nil {
+		return err
+	}
+	return c.DB.SaveSnapshot(c.TaskID, raw)
+}

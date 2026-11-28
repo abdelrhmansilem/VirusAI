@@ -126,6 +126,33 @@ func BuiltinToolSeeds() []ToolSeed {
 	// and schema, so a no-op CoreTool is enough to construct it here (the agent
 	// package cannot import the server packages that own those tools).
 	out = append(out, platform014Seeds()...)
+	// Phase 018 agent-squad runtime: the six graph tools. Seeded unbound ([]) —
+	// per-agent visibility comes from the 016 role manifest ("squad" family,
+	// manager-only by default), not from seed bindings.
+	out = append(out, squad018Seeds()...)
+	return out
+}
+
+// squad018Seeds seeds the 018 agent-squad runtime tools into the catalog so
+// the roles table can grant them through the "squad" family. The real handlers
+// live in server/graph_tools.go (they need the per-task coordinator).
+func squad018Seeds() []ToolSeed {
+	names := []string{
+		"create_agent", "send_message_to_agent", "wait_for_agents",
+		"view_agent_graph", "agent_finish", "stop_agent",
+	}
+	descs := map[string]string{
+		"create_agent":         "Spawn one focused subagent: one job, a role, 1-3 skills and a scope subset of yours",
+		"send_message_to_agent": "Message another agent (query/instruction/information/completion) with a priority",
+		"wait_for_agents":      "Block once until any agent messages you or the timeout hits (default 300s)",
+		"view_agent_graph":     "See the run's agent tree with roles, statuses and counts",
+		"agent_finish":         "Finish your agent with the structured completion report to your parent",
+		"stop_agent":           "Gracefully stop another agent, optionally cascading to descendants",
+	}
+	out := make([]ToolSeed, 0, len(names))
+	for _, n := range names {
+		out = append(out, tool014Seed(n, descs[n]+" ("+n+")", []string{}))
+	}
 	return out
 }
 

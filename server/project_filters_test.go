@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"strconv"
 	"net/http"
 	"testing"
 )
@@ -12,19 +13,24 @@ import (
 
 // bindTaskToProject links a manager task to a project directly in PG, mirroring
 // the one-context binding 015 introduced (tasks.project_id).
-func bindTaskToProject(t *testing.T, m *Manager, taskExpID, projectID int64) {
+func bindTaskToProject(t *testing.T, m *Manager, taskID, projectID int64) {
 	t.Helper()
-	if _, err := m.pg.Exec(`UPDATE tasks SET project_id=$1 WHERE id=$2`, projectID, taskExpID); err != nil {
+	if _, err := m.pg.Exec(`UPDATE tasks SET project_id=$1 WHERE id=$2`, projectID, taskID); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func insertScopedFinding(t *testing.T, m *Manager, taskExpID int64, name, severity string) {
+func insertScopedFinding(t *testing.T, m *Manager, taskID int64, name, severity string) {
 	t.Helper()
 	if _, err := m.pg.Exec(`INSERT INTO findings (task_id, vulnclass, name, severity, summary, evidence)
-		VALUES ($1,'generic',$2,$3,'s','e')`, taskExpID, name, severity); err != nil {
+		VALUES ($1,'generic',$2,$3,'s','e')`, taskID, name, severity); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func tasksID(t *Task) int64 {
+	id, _ := strconv.ParseInt(t.ID, 10, 64)
+	return id
 }
 
 func TestProjectsOverviewAndTaskGuard(t *testing.T) {
@@ -37,8 +43,8 @@ func TestProjectsOverviewAndTaskGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = m.DeleteTask(task.ID, DeleteTaskOptions{}) })
-	bindTaskToProject(t, m, task.ExpID, aID)
-	insertScopedFinding(t, m, task.ExpID, "ov-finding", "high")
+	bindTaskToProject(t, m, tasksID(task), aID)
+	insertScopedFinding(t, m, tasksID(task), "ov-finding", "high")
 
 	code, out := request(http.MethodGet, fmt.Sprintf("/api/projects/%d/overview", aID), "")
 	if code != http.StatusOK {
@@ -74,7 +80,7 @@ func TestProjectsOverviewAndTaskGuard(t *testing.T) {
 	}
 	// Tasks survive project deletion (FK ON DELETE SET NULL).
 	var unbound int
-	if err := m.pg.QueryRow(`SELECT count(*) FROM tasks WHERE id=$1 AND project_id IS NULL`, task.ExpID).Scan(&unbound); err != nil {
+	if err := m.pg.QueryRow(`SELECT count(*) FROM tasks WHERE id=$1 AND project_id IS NULL`, tasksID(task)).Scan(&unbound); err != nil {
 		t.Fatal(err)
 	}
 	if unbound != 1 {
@@ -101,9 +107,9 @@ func TestProjectScopedListEndpoints(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = m.DeleteTask(taskA.ID, DeleteTaskOptions{}); _, _ = m.DeleteTask(taskB.ID, DeleteTaskOptions{}) })
 	bindTaskToProject(t, m, taskA.ExpID, aID)
-	insertScopedFinding(t, m, taskA.ExpID, "sc-a1", "high")
-	insertScopedFinding(t, m, taskA.ExpID, "sc-a2", "low")
-	insertScopedFinding(t, m, taskB.ExpID, "sc-b1", "critical")
+	insertScopedFinding(t, m, tasksID(taskA), "sc-a1", "high")
+	insertScopedFinding(t, m, tasksID(taskA), "sc-a2", "low")
+	insertScopedFinding(t, m, tasksID(taskB), "sc-b1", "critical")
 
 	// Findings — paginated shape. (The bare-array dashboard shape is exercised
 	// by the contract tests; request() here only decodes objects.)
