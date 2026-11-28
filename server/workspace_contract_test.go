@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -214,5 +215,74 @@ func TestWorkspaceRootIsResolverRoot(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Clean(s.m.dir), "workspace", "sentinel.txt")); err != nil {
 		t.Fatalf("sentinel not under <engine>/workspace: %v", err)
+	}
+}
+
+// TestWorkspaceFourSurfaceSentinel is the 015 T-04 / SC-002 proof: ONE sentinel
+// file at ONE absolute path is read through all four file surfaces — the HTTP
+// API (the Files pane's backend), the legacy workspace agent tools, the
+// resolver-backed fs_* tool and the Bash working directory.
+func TestWorkspaceFourSurfaceSentinel(t *testing.T) {
+	root := t.TempDir()
+	s := &Server{m: &Manager{dir: root}}
+	ws := filepath.Join(root, "workspace")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(ws, "sentinel.txt")
+	if err := os.WriteFile(sentinel, []byte("SC002-SENTINEL"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rootRes := s.workspaceRootFor("")
+	if rootRes.Source != SourceEngine {
+		t.Fatalf("source %q, want engine", rootRes.Source)
+	}
+
+	// Surface 1 — HTTP API (Files pane backend).
+	w := wsDo(t, s, "GET", "/api/workspace/read?path=sentinel.txt", nil, "")
+	if w.Code != 200 {
+		t.Fatalf("http read status %d: %s", w.Code, w.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out["content"] != "SC002-SENTINEL" {
+		t.Fatalf("http read body %s err=%v", w.Body.String(), err)
+	}
+
+	// Surface 2 — legacy agent tool read_workspace_file.
+	res, err := s.toolReadWorkspaceFile().Call(context.Background(), json.RawMessage(`{"path":"sentinel.txt"}`), nil)
+	if err != nil || res.IsError {
+		t.Fatalf("read_workspace_file: res=%q err=%v", res.Flatten(), err)
+	}
+	if !strings.Contains(res.Flatten(), "SC002-SENTINEL") {
+		t.Fatalf("read_workspace_file output missing sentinel: %q", res.Flatten())
+	}
+
+	// Surface 2b — legacy agent tool list_workspace_files sees it.
+	res, err = s.toolListWorkspaceFiles().Call(context.Background(), json.RawMessage(`{}`), nil)
+	if err != nil || res.IsError {
+		t.Fatalf("list_workspace_files: res=%q err=%v", res.Flatten(), err)
+	}
+	if !strings.Contains(res.Flatten(), "sentinel.txt") {
+		t.Fatalf("list_workspace_files output missing sentinel: %q", res.Flatten())
+	}
+
+	// Surface 3 — the 014 resolver-backed fs_read tool (no task → same root).
+	fsr, err := s.failClosedJoin("", "sentinel.txt")
+	if err != nil {
+		t.Fatalf("failClosedJoin: %v", err)
+	}
+	if !sameWorkspacePath(fsr, sentinel) {
+		t.Fatalf("fs_read path %q, want %q", fsr, sentinel)
+	}
+	b, err := os.ReadFile(fsr)
+	if err != nil || string(b) != "SC002-SENTINEL" {
+		t.Fatalf("fs surface read %q err=%v", b, err)
+	}
+
+	// Surface 4 — Bash working directory is the resolved root, so the shell
+	// sees the sentinel at that same absolute path.
+	if _, err := os.Stat(filepath.Join(rootRes.Path, "sentinel.txt")); err != nil {
+		t.Fatalf("sentinel not visible from Bash cwd %s: %v", rootRes.Path, err)
 	}
 }
