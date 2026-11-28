@@ -16,16 +16,16 @@ before it is built and is only closed when its gate evidence is written down.
 | 009 | `009-unified-ide-omni-ui` | Unified IDE inside persistent AppSidebar, standalone function routes (Terminal/Browser/Proxy), Project Switcher, right-side explorer, squeezable Omni Agent HUD (Ctrl+Space), and ergonomic Light/Dark themes | Implemented & verified |
 | 010 | `010-workspace-proxy-omni-polish` | Local project folder selection, review-first IDE default, sticky header, split collapse fix, background omni-context, Burp-style raw request editor, and full Light/Dark proxy theme audit | In progress |
 | 011 | `011-web-app-platform` | Complete adaptation of ARTEX web frontend to VirusAI: in-app FolderPickerModal, dual-engine proxied browser, Burp-style raw editor, full brand cleansing, and static export | Implemented & verified |
-| 005A | `005A-skill-library` | Curated import of 40 external skills plus the 10 bundled, with provenance manifest, requirement validation, role binding and a Skills page | Approved 2026-11-19 as a planning baseline - no code |
+| 005A | `005A-skill-library` | Curated import of 40 external skills plus the 10 bundled, with provenance manifest, requirement validation, role binding and a Skills page | In progress 2026-11-28 - manifest/importer/QA being landed (see specs/HANDOFF-2026-11-28.md) |
 | 012 | `012-desktop-production-hardening` | Desktop distribution, data durability, port collision, onboarding, schema and auto-update fixes plus AGPL attribution | In progress |
 | 013 | `013-code-review-fixes` | 15 code-review items across security quick wins, maintainability and observability | In progress |
-| 014 | `014-platform-control-plane` | Agents gain audited, scope-gated control of files, terminal, proxy, browser and IDE | Approved 2026-11-19 as a planning baseline - no code |
-| 015 | `015-project-context` | `tasks.project_id`, one workspace root for operator and AI, per-project dashboard, Workspace page retired | Approved 2026-11-19 as a planning baseline - no code |
-| 016 | `016-agent-squad` | Role registry, delegation contract, finding state machine, separated critic and validator | Approved 2026-11-19 as a planning baseline - no code |
-| 017 | `017-security-hardening` | Close the R2 review blockers: browser token leak, SSRF and scope-gate bypass, tool re-enable, demo-auth branch | Planning baseline - no code written |
+| 014 | `014-platform-control-plane` | Agents gain audited, scope-gated control of files, terminal, proxy, browser and IDE | Implemented 2026-11-27 (code T-01..T-08 + verify + QA); packaged-desktop G-ship gate owned by the 023 release work |
+| 015 | `015-project-context` | `tasks.project_id`, one workspace root for operator and AI, per-project dashboard, Workspace page retired | Implemented + UI landed 2026-11-28 (fabc622) - QA verdict: Implemented (engine + UI) |
+| 016 | `016-agent-squad` | Role registry, delegation contract, finding state machine, separated critic and validator | Implemented 2026-11-28 (d89e4c3, ported from the validated integration line; migration 0010_agent_squad.sql) |
+| 017 | `017-security-hardening` | Close the R2 review blockers: browser token leak, SSRF and scope-gate bypass, tool re-enable, demo-auth branch | Implemented 2026-11-21 (8851c02, S1-S8) |
 
 | 005B | `005B-strix-skill-pack` | Strix skill pack: sourced skills, tool-agnostic conversion, skill budget (spec complete, no code) |
-| 018 | `018-agent-squad-runtime` | Native agent graph: spawn, mailboxes, wait, lifecycle, budget, graph view (spec complete, no code) |
+| 018 | `018-agent-squad-runtime` | Native agent graph: spawn, mailboxes, wait, lifecycle, budget, graph view | In progress 2026-11-28 (8277e32: store+coordinator+tools+11 coordinator tests green; remaining: budget policy, idle resume, graph API+UI, verify) |
 | 019 | `019-hunting-methodology` | Shared threat model, scan modes, finding chain, coverage reconciliation (spec complete, no code) |
 | 020 | `020-finding-integrity` | Strict report schema, server-side CVSS, FP gate, dedupe, SARIF and exports (spec complete, no code) |
 | 021 | `021-external-strix-engine` | Optional external Strix engine behind a default-deny scope fence (spec complete, no code) |
@@ -48,4 +48,4 @@ Active plan: `PLAN-2026-11-19.md` orders the open work as 017 (release blockers)
 - Renumbering is not allowed. A dropped phase keeps its directory and gains `status: dropped`.
 ## Strix integration (2026-11-22)
 
-The Strix-to-VirusAI phases are specified in `STRIX-INTEGRATION-PLAN.md` (coverage matrix, port modes, phase order and gates). They extend the frozen plan; they do not replace or renumber any phase. All six are spec-complete with no code written. Build order: 018, 019, 020, 005B (parallel with 018), 021, 022.
+The Strix-to-VirusAI phases are specified in `STRIX-INTEGRATION-PLAN.md` (coverage matrix, port modes, phase order and gates). They extend the frozen plan; they do not replace or renumber any phase. 018 is in progress (see specs/HANDOFF-2026-11-28.md for exact remaining work); 019, 020, 005B, 021, 022 remain spec-complete with no code. Build order: 018, 019, 020, 005B (parallel with 018), 021, 022.
