@@ -1,4 +1,4 @@
-﻿# Tasks: Agent Squad Runtime
+# Tasks: Agent Squad Runtime
 
 **Input**: `spec.md`, `plan.md` | **Created**: 2026-11-22 | **Status**: ready, not started
 
@@ -18,7 +18,7 @@
 - [ ] T009 Implement `WaitForMessage` with default 300 s, hard ceiling, single-wait-per-turn guard and idle timeout.
 - [ ] T010 Implement `Stop` with leaves-first descendant cascade and graceful cancel.
 - [ ] T011 Implement `Snapshot` and `Restore` in `agent/graph_snapshot.go`; restore parked agents only.
-- [ ] T012 Unit tests: `TestSpawnSubsetScope`, `TestSpawnDepthLimit`, `TestDuplicateTask`, `TestSkillCap`, `TestSingleWait`, `TestCascadeStop`, `TestSnapshotRestore`.
+- [x] T012 Unit tests: `TestSpawnSubsetScope`, `TestSpawnDepthLimit`, `TestDuplicateTask`, `TestSkillCap`, `TestSingleWait`, `TestCascadeStop`, `TestSnapshotRestore`.
 
 ## Phase 3: Tools (US1, US2, US3)
 
@@ -28,8 +28,8 @@
 - [ ] T016 Register `view_agent_graph` with indented tree + status counts.
 - [ ] T017 Register `agent_finish` with root refusal and the completion payload from FR-010.
 - [ ] T018 Register `stop_agent` with cascade and self-refusal.
-- [ ] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
-- [ ] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
+- [x] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
+- [x] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
 
 ## Phase 4: Runtime wiring (US2, US3, US4)
 
@@ -42,8 +42,8 @@
 
 ## Phase 5: API, UI and gates
 
-- [ ] T027 Add `GET /api/tasks/{id}/agent-graph` in `server/graph_api.go` with auth and project-scope checks.
-- [ ] T028 Add `web/src/pages/AgentGraph.tsx`: read-only tree, status badges, counts, open-items count. Stop control is operator-only and audited.
-- [ ] T029 Add the route to the existing SPA router and a nav entry in the sidebar.
+- [x] T027 Add `GET /api/tasks/{id}/agent-graph` in `server/graph_api.go` with auth and project-scope checks.
+- [x] T028 Add `web/src/pages/AgentGraph.tsx`: read-only tree, status badges, counts, open-items count. Stop control is operator-only and audited.
+- [x] T029 Add the route to the existing SPA router and a nav entry in the sidebar.
 - [ ] T030 Write `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md`, `G-ship.md`.
 - [ ] T031 Run the critic gate on the scope-subset and single-wait claims; record the verdict before calling the phase done.

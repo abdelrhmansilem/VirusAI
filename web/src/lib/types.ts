@@ -1772,3 +1772,25 @@ export interface MemoryFact {
   created_at: string;
   last_used_at?: string | null;
 }
+
+// 018 agent-squad runtime: one node of a task's persisted squad graph.
+export interface AgentGraphNode {
+  id: string;
+  parent_id?: string;
+  name: string;
+  role: string;
+  status: string;
+  task: string;
+  skills?: string[];
+  depth: number;
+  self: boolean;
+}
+
+// 018: GET /api/tasks/{id}/agent-graph — depth-preordered tree plus counts.
+export interface AgentGraphView {
+  task_id: number;
+  tree: AgentGraphNode[];
+  counts: Record<string, number>;
+  total: number;
+  active: number;
+}

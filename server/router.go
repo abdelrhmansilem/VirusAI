@@ -108,6 +108,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "GET /api/findings/{id}/reviews", s.findingReviews)
 	handleRoute(mux, "POST /api/tasks/{id}/coverage/record", s.findingRecordCoverage)
 	handleRoute(mux, "GET /api/tasks/{id}/squad-coverage", s.squadCoverage)
+	handleRoute(mux, "GET /api/tasks/{id}/agent-graph", s.taskAgentGraph)           // 018 T-027: read-only squad graph
+	handleRoute(mux, "POST /api/tasks/{id}/agent-graph/stop", s.taskAgentGraphStop) // 018 T-028: audited operator stop
 	handleRoute(mux, "GET /api/tasks/{id}/asset-refs", s.taskAssetRefs)
 	handleRoute(mux, "POST /api/tasks/{id}/assets", s.attachTaskAssets)
 	handleRoute(mux, "DELETE /api/tasks/{id}/assets/{assetID}", s.detachTaskAsset)

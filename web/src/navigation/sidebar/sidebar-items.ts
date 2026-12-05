@@ -80,6 +80,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "commands", title: "Tool Execution", url: "/function/commands", icon: Terminal },
       { id: "llm-records", title: "LLM Recording", url: "/function/llm-records", icon: Radio },
       { id: "assets", title: "Assets", url: "/function/assets", icon: Network },
+      { id: "agent-graph", title: "Agent Graph", url: "/function/agent-graph", icon: Bot },
       { id: "sync", title: "Asset Sync", url: "/function/sync", icon: FolderSync },
     ],
   },

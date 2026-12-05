@@ -66,7 +66,7 @@ var familyToolPrefixes = map[string][]string{
 	"ide":           {"ide_"},
 	// 018 agent-squad runtime: the six squad tools. Manager-only by default —
 	// a role sees them when its tool_families includes "squad".
-	"squad":         {"create_agent", "send_message_to_agent", "wait_for_agents", "view_agent_graph", "agent_finish", "stop_agent", "squad_"},
+	"squad": {"create_agent", "send_message_to_agent", "wait_for_agents", "view_agent_graph", "agent_finish", "stop_agent", "squad_"},
 }
 
 func hasCapability(caps []string, cap string) bool {
@@ -124,7 +124,32 @@ func manifestForRole(ctx context.Context, pg *db.DB, roleName string) (caps, fam
 		}
 		families = kept
 	}
+	// 018: the agent-squad family is capability-gated, not operator-editable.
+	// Strip "squad" from every role without `manage` (an operator edit must not
+	// promote a finder), then grant it to roles that carry `manage`. This is the
+	// same shape as the finderFamilies rule above, in the other direction.
+	managed := hasCapability(caps, db.CapabilityManage)
+	kept := families[:0]
+	for _, f := range families {
+		if managed || !strings.EqualFold(strings.TrimSpace(f), "squad") {
+			kept = append(kept, f)
+		}
+	}
+	families = kept
+	if managed && !hasFamily(families, "squad") {
+		families = append(families, "squad")
+	}
 	return caps, families, nil
+}
+
+// hasFamily reports whether the manifest lists family (case/space-insensitive).
+func hasFamily(families []string, family string) bool {
+	for _, f := range families {
+		if strings.EqualFold(strings.TrimSpace(f), family) {
+			return true
+		}
+	}
+	return false
 }
 
 // ManifestForRole is the DB-backed role manifest resolver: it loads the role by

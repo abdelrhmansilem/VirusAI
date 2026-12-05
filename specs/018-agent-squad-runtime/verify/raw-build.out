@@ -1,0 +1,21 @@
+# G-build evidence — 2026-12-05T10:46:14.5097718+02:00 — HEAD fda527b + working tree
+# go version: go version go1.27.0 windows/amd64
+
+## go build ./...
+exit=0
+## go vet ./agent ./server
+exit=0
+
+## web: npx tsc --noEmit -p tsconfig.json
+exit=0
+## web: biome check (changed files)
+npm error npx canceled due to missing packages and no YES option: ["biome@0.3.3"]
+npm error A complete log of this run can be found in: D:\Temp\opencode\npm-cache\_logs\2026-12-05T08_47_01_679Z-debug-0.log
+exit=1
+# rerun from web/ with node_modules present:
+  
+System.Management.Automation.RemoteException
+Checked 4 files in 1701ms. No fixes applied.
+Found 3 warnings.
+Found 7 infos.
+exit=0
