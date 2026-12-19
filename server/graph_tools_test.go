@@ -27,10 +27,10 @@ func squadTestHarness(t *testing.T) (*Server, *agent.Coordinator, *db.AgentNode,
 	}
 	t.Cleanup(func() { _, _ = m.DeleteTask(task.ID, DeleteTaskOptions{}) })
 	taskID64, _ := strconv.ParseInt(task.ID, 10, 64)
-	c := agent.NewCoordinator(m.PG(), taskID64)
-	c.SetCancelContext(context.Background())
+	c := s.squadCoordinatorFor(taskID64)
+	// (spawn hook + cancel ctx wired by squadCoordinatorFor)
 	root := &db.AgentNode{
-		ID: agent.NewNodeID(), TaskID: task.ExpID, Name: "root",
+		ID: agent.NewNodeID(), TaskID: taskID64, Name: "root",
 		RoleKey: "manager", Status: agent.AgentStatusRunning, Task: "root job",
 	}
 	root.RoleSnapshot, _ = json.Marshal(map[string]any{"role": "manager"})

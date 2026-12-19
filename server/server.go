@@ -210,6 +210,11 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		defer s.cfgMu.Unlock()
 		return s.llmOn
 	})
+	// 018 agent-squad runtime seams: the running turn's interrupt channel (T022),
+	// the policy=pause park (T024) and the child-task terminal notice (T023).
+	s.engine.SetSquadTurn(s.squadTurn)
+	s.engine.SetBudgetPause(s.pauseTaskForBudget)
+	m.SetTerminalHook(s.onSquadTerminal)
 	// Wire DB-stored prompt templates into the agents (new design plan §3.3 / §5a). With no
 	// override row, agents keep their built-in defaults — behavior is unchanged.
 	if m.pg != nil {

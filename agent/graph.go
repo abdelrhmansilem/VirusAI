@@ -22,13 +22,13 @@ import (
 
 // Agent lifecycle statuses (018 FR-002 — exact set).
 const (
-	AgentStatusRunning     = "running"
-	AgentStatusWaiting     = "waiting"
+	AgentStatusRunning      = "running"
+	AgentStatusWaiting      = "waiting"
 	AgentStatusBudgetPaused = "budget_paused"
-	AgentStatusCompleted   = "completed"
-	AgentStatusStopped     = "stopped"
-	AgentStatusCrashed     = "crashed"
-	AgentStatusFailed      = "failed"
+	AgentStatusCompleted    = "completed"
+	AgentStatusStopped      = "stopped"
+	AgentStatusCrashed      = "crashed"
+	AgentStatusFailed       = "failed"
 )
 
 // IsAgentStatusActive reports whether the node still counts toward the
@@ -115,8 +115,9 @@ type Coordinator struct {
 	ctx context.Context
 
 	mu         sync.Mutex
-	interrupts sync.Map // node id -> chan struct{} (message interrupts, T022)
-	waits      sync.Map // node id -> bool (single-wait-per-turn guard, FR-008)
+	interrupts map[string]*interruptSlot                                     // node id -> turn/wait wake channel (T022)
+	waits      sync.Map                                                      // node id -> bool (single-wait-per-turn guard, FR-008)
+	stalled    map[string]bool                                               // node id -> stall notice already sent this idle period (FR-014)
 	spawnHook  func(parent db.AgentNode, child *db.AgentNode) (int64, error) // returns child task id
 	parkHook   func(nodeID string) error
 	resumeHook func(nodeID string) error
@@ -130,6 +131,150 @@ func NewCoordinator(database *db.DB, taskID int64) *Coordinator {
 
 // SetCancelContext wires engine shutdown into blocked waits.
 func (c *Coordinator) SetCancelContext(ctx context.Context) { c.ctx = ctx }
+
+// interruptSlot is the per-node wake channel. A running turn and a blocked wait
+// share one slot (refcounted), so a delivery during wait_for_agents is not lost
+// when the wait returns and the turn keeps running (T022).
+type interruptSlot struct {
+	ch   chan struct{}
+	refs int
+}
+
+// acquireInterrupt registers one consumer on the node's wake channel.
+func (c *Coordinator) acquireInterrupt(nodeID string) chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.interrupts == nil {
+		c.interrupts = map[string]*interruptSlot{}
+	}
+	s := c.interrupts[nodeID]
+	if s == nil {
+		s = &interruptSlot{ch: make(chan struct{}, 1)}
+		c.interrupts[nodeID] = s
+	}
+	s.refs++
+	return s.ch
+}
+
+// releaseInterrupt drops one consumer; the channel is removed with the last one.
+func (c *Coordinator) releaseInterrupt(nodeID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := c.interrupts[nodeID]
+	if s == nil {
+		return
+	}
+	s.refs--
+	if s.refs <= 0 {
+		delete(c.interrupts, nodeID)
+	}
+}
+
+// signalInterrupt wakes the node's turn or wait without blocking.
+func (c *Coordinator) signalInterrupt(nodeID string) {
+	c.mu.Lock()
+	s := c.interrupts[nodeID]
+	c.mu.Unlock()
+	if s == nil {
+		return
+	}
+	select {
+	case s.ch <- struct{}{}:
+	default:
+	}
+}
+
+// BeginTurn arms the node's interrupt channel for one running turn and returns
+// the release func the caller defers (T022). Send stays the only producer.
+func (c *Coordinator) BeginTurn(nodeID string) func() {
+	c.acquireInterrupt(nodeID)
+	var once sync.Once
+	return func() { once.Do(func() { c.releaseInterrupt(nodeID) }) }
+}
+
+// TurnInterrupt drains the messages a delivery left for a running turn. It is
+// called at a tool-call boundary, i.e. after the previous tool result is saved
+// (T022). It reports whether a message was waiting.
+func (c *Coordinator) TurnInterrupt(nodeID string) (string, bool) {
+	c.mu.Lock()
+	s := c.interrupts[nodeID]
+	c.mu.Unlock()
+	if s == nil {
+		return "", false
+	}
+	select {
+	case <-s.ch:
+	default:
+		return "", false
+	}
+	msgs, err := c.ConsumePending(nodeID)
+	if err != nil || len(msgs) == 0 {
+		return "", false
+	}
+	c.clearWait(nodeID) // a delivery clears the wait guard and the recheck count
+	return formatAgentMessages(msgs), true
+}
+
+// formatAgentMessages renders a mailbox drain for the model.
+func formatAgentMessages(msgs []*db.AgentMessage) string {
+	var b strings.Builder
+	for _, m := range msgs {
+		fmt.Fprintf(&b, "[from %s · %s · %s] %s\n", m.Sender, m.Type, m.Priority, m.Body)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// Park marks the node budget_paused and invokes the runtime park hook (T-024).
+func (c *Coordinator) Park(nodeID, reason string) error {
+	if _, err := c.SetStatus(nodeID, AgentStatusBudgetPaused, reason); err != nil {
+		return err
+	}
+	if c.parkHook != nil {
+		return c.parkHook(nodeID)
+	}
+	return nil
+}
+
+// Resume returns a budget_paused node to waiting and invokes the runtime resume
+// hook (T-024). Any other status is left alone.
+func (c *Coordinator) Resume(nodeID string) error {
+	n, err := c.DB.GetAgentNode(nodeID)
+	if err != nil {
+		return err
+	}
+	if n.Status != AgentStatusBudgetPaused {
+		return nil
+	}
+	if c.resumeHook != nil {
+		if err := c.resumeHook(nodeID); err != nil {
+			return err
+		}
+	}
+	_, err = c.SetStatus(nodeID, AgentStatusWaiting, "budget")
+	return err
+}
+
+// markStalled records the one stall notice of an idle period; first=true only
+// for the caller that has to send it.
+func (c *Coordinator) markStalled(nodeID string) (first bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stalled == nil {
+		c.stalled = map[string]bool{}
+	}
+	if c.stalled[nodeID] {
+		return false
+	}
+	c.stalled[nodeID] = true
+	return true
+}
+
+// clearStalled forgets the stall notice after a delivery.
+func (c *Coordinator) clearStalled(nodeID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.stalled, nodeID)
+}
 
 // SetSpawnHook installs the runtime callback that starts a child's worker loop
 // (018 T-021) and returns the created child task id. Nil = graph-only (tests).
@@ -423,24 +568,24 @@ func (c *Coordinator) SetStatus(nodeID, status, waitKind string) (*db.AgentNode,
 // GraphView is the structured graph the tool and the HTTP endpoint share
 // (018 FR-009): an indented tree plus per-status counts.
 type GraphView struct {
-	TaskID int64            `json:"task_id"`
+	TaskID int64           `json:"task_id"`
 	Tree   []*GraphNodeRow `json:"tree"`
-	Counts map[string]int `json:"counts"`
-	Total  int            `json:"total"`
-	Active int            `json:"active"`
+	Counts map[string]int  `json:"counts"`
+	Total  int             `json:"total"`
+	Active int             `json:"active"`
 }
 
 // GraphNodeRow is one line of the tree, depth-preordered.
 type GraphNodeRow struct {
-	ID       string   `json:"id"`
-	ParentID *string  `json:"parent_id,omitempty"`
-	Name     string   `json:"name"`
-	Role     string   `json:"role"`
-	Status   string   `json:"status"`
-	Task     string   `json:"task"`
-	Skills   []string `json:"skills"`
-	Depth    int      `json:"depth"`
-	Self     bool     `json:"self"`
+	ID       string          `json:"id"`
+	ParentID *string         `json:"parent_id,omitempty"`
+	Name     string          `json:"name"`
+	Role     string          `json:"role"`
+	Status   string          `json:"status"`
+	Task     string          `json:"task"`
+	Skills   []string        `json:"skills"`
+	Depth    int             `json:"depth"`
+	Self     bool            `json:"self"`
 	Children []*GraphNodeRow `json:"children,omitempty"`
 }
 
@@ -559,18 +704,12 @@ func (c *Coordinator) Send(sender, recipient, msgType, priority, body string, he
 		return nil, "error", err
 	}
 	switch {
-	case node.Status == AgentStatusBudgetPaused && c.resumeHook != nil:
-		_ = c.resumeHook(recipient)
-		_, _ = c.SetStatus(recipient, AgentStatusWaiting, "")
+	case node.Status == AgentStatusBudgetPaused:
+		_ = c.Resume(recipient) // an explicit delivery is a resume (T-024)
 	case IsAgentStatusTerminal(node.Status):
 		// interactive mode: parked as mailbox for the operator view; nothing to wake
 	default:
-		if ch, ok := c.interrupts.Load(recipient); ok {
-			select {
-			case ch.(chan struct{}) <- struct{}{}:
-			default:
-			}
-		}
+		c.signalInterrupt(recipient)
 	}
 	if senderName != "" {
 		_ = senderName // reserved for attribution display; ids stay the contract
@@ -599,8 +738,8 @@ func (c *Coordinator) ConsumePending(recipient string) ([]*db.AgentMessage, erro
 
 // WaitResult is the wait_for_agents outcome (FR-008).
 type WaitResult struct {
-	Status     string           `json:"status"` // delivered | timed_out | duplicate_wait | refused
-	WaitedSecs int              `json:"waited_seconds"`
+	Status     string             `json:"status"` // delivered | timed_out | duplicate_wait | refused
+	WaitedSecs int                `json:"waited_seconds"`
 	Messages   []*db.AgentMessage `json:"messages,omitempty"`
 }
 
@@ -633,11 +772,8 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	}
 
-	ch := make(chan struct{}, 1)
-	c.interrupts.Store(callerID, ch)
-	defer func() {
-		c.interrupts.Delete(callerID)
-	}()
+	ch := c.acquireInterrupt(callerID)
+	defer c.releaseInterrupt(callerID)
 
 	deadline := time.NewTimer(time.Duration(timeoutSeconds) * time.Second)
 	defer deadline.Stop()
@@ -655,17 +791,32 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	case <-deadline.C:
-		// Timed out: the node honestly stays waiting; the idle recheck (FR-014)
-		// or the next delivered message resumes it.
+		// Idle recheck (FR-014): before parking the node, re-check the mailbox at
+		// most MaxIdleRechecks times. A message that landed as the deadline fired
+		// is delivered instead of lost; an empty mailbox surfaces one stall
+		// notice to the parent. The count is fixed, so this cannot spin.
+		for i := 0; i < MaxIdleRechecks; i++ {
+			if msgs, err := c.ConsumePending(callerID); err == nil && len(msgs) > 0 {
+				c.clearWait(callerID)
+				_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
+				return &WaitResult{Status: "delivered", WaitedSecs: timeoutSeconds, Messages: msgs}, nil
+			}
+		}
+		if c.markStalled(callerID) {
+			_ = c.StallNotice(callerID)
+		}
+		// The node honestly stays waiting; the next delivered message resumes it.
 		return &WaitResult{Status: "timed_out", WaitedSecs: timeoutSeconds}, nil
 	case <-c.ctxFor(callerID).Done():
 		return nil, errors.New("coordinator canceled")
 	}
 }
 
-// clearWait drops the single-wait guard and refreshes the snapshot.
+// clearWait drops the single-wait guard, the idle stall latch and refreshes the
+// snapshot.
 func (c *Coordinator) clearWait(nodeID string) {
 	c.waits.Delete(nodeID)
+	c.clearStalled(nodeID)
 	_ = c.saveSnapshot()
 }
 
@@ -690,6 +841,22 @@ func (c *Coordinator) TerminalNotice(node *db.AgentNode, reason string) error {
 	raw, _ := json.Marshal(body)
 	_, _, err := c.Send("", *node.ParentID, "information", "high",
 		"terminal notice: "+string(raw), false)
+	return err
+}
+
+// StallNotice surfaces a waiting node that got no message through all idle
+// rechecks to its parent (018 FR-014). One notice per idle period.
+func (c *Coordinator) StallNotice(nodeID string) error {
+	node, err := c.DB.GetAgentNode(nodeID)
+	if err != nil || node.ParentID == nil {
+		return err
+	}
+	body, _ := json.Marshal(map[string]any{
+		"node_id": node.ID, "name": node.Name, "status": node.Status,
+		"reason": fmt.Sprintf("stalled: no message after %d idle rechecks", MaxIdleRechecks),
+		"task":   node.Task,
+	})
+	_, _, err = c.Send("", *node.ParentID, "information", "high", "stall notice: "+string(body), false)
 	return err
 }
 
@@ -729,6 +896,7 @@ func (c *Coordinator) Stop(callerID, targetID string, cascade bool, reason strin
 		}
 		if _, err := c.DB.UpdateStatus(id, AgentStatusStopped, ""); err == nil {
 			stopped = append(stopped, id)
+			c.signalInterrupt(id) // wake a wait so the stop is not held by a blocked turn
 			if id != targetID {
 				_ = c.TerminalNotice(n, "cascade stop")
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,17 +45,80 @@ func (s *Server) squadCoordinatorFor(taskID int64) *agent.Coordinator {
 	c.SetStopHook(func(nodeID string, graceful bool) error {
 		return s.stopSquadChildTask(nodeID)
 	})
+	// 018 T024: budget park/resume. Park pauses the node's child task so no
+	// further LLM call runs; resume clears the pause and returns the node to
+	// waiting (the explicit resume the policy requires).
+	c.SetParkResumeHooks(
+		func(nodeID string) error { return s.stopSquadChildTask(nodeID) },
+		func(nodeID string) error { return s.resumeSquadChildTask(nodeID) },
+	)
 	actual, _ := squadCoordinators.LoadOrStore(taskID, c)
 	return actual.(*agent.Coordinator)
 }
 
+// squadNodeForTask resolves a task's own agent-graph node. A squad child is a
+// node in its PARENT's graph (tasks.parent_ref); the root is the root vertex of
+// its own graph. nil when the task has no graph yet.
+func (s *Server) squadNodeForTask(taskID int64) (*db.AgentNode, *agent.Coordinator) {
+	if taskID <= 0 || s.m == nil {
+		return nil, nil
+	}
+	if t, ok := s.m.Task(strconv.FormatInt(taskID, 10)); ok && t.ParentRef != "" {
+		if parentID, err := strconv.ParseInt(t.ParentRef, 10, 64); err == nil && parentID > 0 {
+			if c := s.squadCoordinatorFor(parentID); c != nil {
+				if nodes, err := c.DB.ListByTask(parentID); err == nil {
+					for _, n := range nodes {
+						if n.ChildTaskID != nil && *n.ChildTaskID == taskID {
+							return n, c
+						}
+					}
+				}
+			}
+		}
+		return nil, nil
+	}
+	c := s.squadCoordinatorFor(taskID)
+	if c == nil {
+		return nil, nil
+	}
+	nodes, err := c.DB.ListByTask(taskID)
+	if err != nil {
+		return nil, nil
+	}
+	for _, n := range nodes {
+		if n.ParentID == nil && n.ChildTaskID == nil {
+			return n, c
+		}
+	}
+	return nil, nil
+}
+
+// squadTurn arms the running task's graph-node interrupt channel for one turn
+// (018 T022) and returns the tool-boundary drain plus its release func.
+func (s *Server) squadTurn(taskID int64) (func() (string, bool), func()) {
+	node, c := s.squadNodeForTask(taskID)
+	if node == nil || c == nil {
+		return nil, nil
+	}
+	release := c.BeginTurn(node.ID)
+	return func() (string, bool) { return c.TurnInterrupt(node.ID) }, release
+}
+
 // callerSquadNode resolves the calling agent's node for the current run. Child
-// runs are found by child_task_id; the root run lazily ensures its root vertex
-// with the run's role header (016).
+// runs are found by child_task_id in their parent's graph; the root run lazily
+// ensures its root vertex with the run's role header (016).
 func (s *Server) callerSquadNode(ctx context.Context) (*db.AgentNode, *agent.Coordinator, error) {
 	ri := agent.RunInfoFrom(ctx)
 	if ri.TaskID <= 0 {
 		return nil, nil, fmt.Errorf("agent graph tools require a task run")
+	}
+	if node, c := s.squadNodeForTask(ri.TaskID); node != nil {
+		return node, c, nil
+	}
+	// A child task's node lives in its parent's graph; never lazily create a root
+	// in the child's own graph (that would split the run in two).
+	if t, ok := s.m.Task(strconv.FormatInt(ri.TaskID, 10)); ok && t.ParentRef != "" {
+		return nil, nil, fmt.Errorf("agent node for task %d not found in its parent graph", ri.TaskID)
 	}
 	c := s.squadCoordinatorFor(ri.TaskID)
 	if c == nil {
@@ -63,11 +127,6 @@ func (s *Server) callerSquadNode(ctx context.Context) (*db.AgentNode, *agent.Coo
 	nodes, err := c.DB.ListByTask(ri.TaskID)
 	if err != nil {
 		return nil, nil, err
-	}
-	for _, n := range nodes {
-		if n.ChildTaskID != nil && *n.ChildTaskID == ri.TaskID {
-			return n, c, nil
-		}
 	}
 	// Root run: ensure the root vertex once.
 	for _, n := range nodes {
@@ -150,6 +209,131 @@ func (s *Server) stopSquadChildTask(nodeID string) error {
 		_, _ = s.applyTaskControlWithCause(t, "pause", agent.AbortPausedByOrchestrator)
 	}
 	return nil
+}
+
+// resumeSquadChildTask is the park hook's inverse (T024): resume the child task
+// if the park paused it and clear the budget wrap-up latch so dispatch can go on.
+func (s *Server) resumeSquadChildTask(nodeID string) error {
+	node, err := s.m.PG().GetAgentNode(nodeID)
+	if err != nil || node.ChildTaskID == nil {
+		return nil
+	}
+	id := strconv.FormatInt(*node.ChildTaskID, 10)
+	if t, ok := s.m.Task(id); ok && t != nil && t.lifecycleSnapshot().Paused {
+		if _, err := s.applyTaskControlWithCause(t, "resume", nil); err != nil {
+			return err
+		}
+	}
+	s.engine.budgetResume(id)
+	return nil
+}
+
+// pauseTaskForBudget is the policy=pause enforcement (T024): pause the task and
+// park every active node of its graph as budget_paused before the next LLM call.
+func (s *Server) pauseTaskForBudget(taskID, reason string) {
+	t, ok := s.m.Task(taskID)
+	if !ok || t == nil {
+		return
+	}
+	if !t.lifecycleSnapshot().Paused {
+		if _, err := s.applyTaskControlWithCause(t, "pause",
+			agent.Causef("budget_paused", "Budget exhausted (policy=pause)", "%s", reason)); err != nil {
+			log.Printf("[budget] task %s pause failed: %v", taskID, err)
+		}
+	}
+	s.parkSquadNodes(taskID, reason)
+}
+
+// parkSquadNodes parks the task's active graph nodes and pauses their child
+// tasks, so a parked run stops issuing work (FR-013).
+func (s *Server) parkSquadNodes(taskID, reason string) {
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return
+	}
+	c := s.squadCoordinatorFor(id)
+	if c == nil {
+		return
+	}
+	nodes, err := c.DB.ListByTask(id)
+	if err != nil {
+		return
+	}
+	for _, n := range nodes {
+		if !agent.IsAgentStatusActive(n.Status) {
+			continue
+		}
+		if _, err := c.SetStatus(n.ID, agent.AgentStatusBudgetPaused, reason); err != nil {
+			continue
+		}
+		if n.ChildTaskID != nil && *n.ChildTaskID != id {
+			if ct, ok := s.m.Task(strconv.FormatInt(*n.ChildTaskID, 10)); ok && ct != nil {
+				_, _ = s.applyTaskControlWithCause(ct, "pause", agent.AbortPausedByOrchestrator)
+			}
+		}
+	}
+}
+
+// resumeSquadNodeForTask is the operator resume path (T024): a budget_paused
+// node returns to waiting and the budget wrap-up latch is cleared.
+func (s *Server) resumeSquadNodeForTask(taskID string) {
+	id, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil || id <= 0 {
+		return
+	}
+	node, c := s.squadNodeForTask(id)
+	if node != nil && c != nil && node.Status == agent.AgentStatusBudgetPaused {
+		_ = c.Resume(node.ID)
+		return
+	}
+	s.engine.budgetResume(taskID)
+}
+
+// onSquadTerminal turns a squad child's terminal task end into a graph terminal
+// state and a notice to its parent (018 T023/FR-011). A child that already
+// posted its completion (node terminal) or was stopped by the coordinator is
+// left alone, so the notice is sent at most once.
+func (s *Server) onSquadTerminal(taskID int64, status, endReason string) {
+	t, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+	if !ok || t == nil || t.ParentRef == "" {
+		return
+	}
+	parentID, err := strconv.ParseInt(t.ParentRef, 10, 64)
+	if err != nil || parentID <= 0 {
+		return
+	}
+	c := s.squadCoordinatorFor(parentID)
+	if c == nil {
+		return
+	}
+	nodes, err := c.DB.ListByTask(parentID)
+	if err != nil {
+		return
+	}
+	var node *db.AgentNode
+	for _, n := range nodes {
+		if n.ChildTaskID != nil && *n.ChildTaskID == taskID {
+			node = n
+			break
+		}
+	}
+	if node == nil || agent.IsAgentStatusTerminal(node.Status) {
+		return
+	}
+	next := agent.AgentStatusCompleted
+	switch status {
+	case "timeout", "failed":
+		next = agent.AgentStatusFailed
+	}
+	reason := "task ended without a completion report: " + status
+	if endReason != "" {
+		reason += " (" + endReason + ")"
+	}
+	updated, err := c.SetStatus(node.ID, next, "")
+	if err != nil {
+		return // another writer already made it terminal: no duplicate notice
+	}
+	_ = c.TerminalNotice(updated, reason)
 }
 
 // squadTools builds the six runtime tools, each wrapped by the one auditor
@@ -313,19 +497,19 @@ func (s *Server) toolAgentFinish() actool.CoreTool {
 	return wrTool("agent_finish",
 		"Finish YOUR agent: posts the structured completion report to your parent and closes your node. Refused for the root agent (use finish_scan instead). findings is narrative only — file real findings with report_finding first.",
 		objSchema(map[string]any{
-			"result_summary":       strParam("what was actually done"),
-			"findings":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "narrative findings list; file real ones with report_finding"},
-			"open_items":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what you could not resolve (becomes a coverage gap)"},
-			"success":              map[string]any{"type": "boolean", "description": "did the task complete"},
+			"result_summary":        strParam("what was actually done"),
+			"findings":              map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "narrative findings list; file real ones with report_finding"},
+			"open_items":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "what you could not resolve (becomes a coverage gap)"},
+			"success":               map[string]any{"type": "boolean", "description": "did the task complete"},
 			"final_recommendations": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		}, "result_summary", "success"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
-				ResultSummary       string   `json:"result_summary"`
-				Findings            []string `json:"findings"`
-				OpenItems           []string `json:"open_items"`
-				Success             bool     `json:"success"`
-				ReportToParent      *bool    `json:"report_to_parent"`
+				ResultSummary        string   `json:"result_summary"`
+				Findings             []string `json:"findings"`
+				OpenItems            []string `json:"open_items"`
+				Success              bool     `json:"success"`
+				ReportToParent       *bool    `json:"report_to_parent"`
 				FinalRecommendations []string `json:"final_recommendations"`
 			}
 			_ = json.Unmarshal(in, &a)

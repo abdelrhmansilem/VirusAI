@@ -58,6 +58,10 @@ var noTargetTools = toolSet(
 	// review text — the 016 review chain never dials a target.
 	"delegate", "critique_finding", "validate_finding", "attach_evidence",
 	"list_tasks", "list_llm_profiles", "spawn_task", "pause_task", "get_task_graph",
+	// phase 018 agent graph (2026-11-28): orchestration over the platform's own
+	// task/agent records; never dials a network target.
+	"create_agent", "send_message_to_agent", "wait_for_agents", "view_agent_graph",
+	"agent_finish", "stop_agent",
 	"list_task_findings", "add_task_hint", "get_task_worker_trace",
 	"list_task_worker_traces", "search_task_worker_traces", "get_task_node_detail",
 	"update_finding_report", "get_finding_traffic", "bind_finding_traffic",

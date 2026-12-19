@@ -142,6 +142,8 @@ func (s *Server) applyTaskControlWithCause(t *Task, action string, pauseCause er
 		}
 		out.Queued = queued
 		out.Status = map[bool]string{true: "queued", false: "running"}[queued]
+		// 018 T024: a resumed task's parked graph node returns to waiting.
+		s.resumeSquadNodeForTask(t.ID)
 	default:
 		return out, fmt.Errorf("action must be pause|resume")
 	}

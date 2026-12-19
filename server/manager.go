@@ -277,6 +277,9 @@ type Manager struct {
 	// capture is on it becomes the MITM's upstream; when capture is off it is
 	// injected into agent bash env / WebFetch directly. See ProxyAddr.
 	globalProxy string
+	// terminalHook observes a won terminal task-status write (018 T023). Set once
+	// at startup by the server; nil = nobody listens.
+	terminalHook func(taskID int64, status, endReason string)
 }
 
 // Settings keys the UI toggles at runtime.
@@ -1617,6 +1620,9 @@ func (m *Manager) SetTaskStatusGuarded(id, status, endReason string) (won bool, 
 		})
 	}
 	m.mu.Unlock()
+	if m.terminalHook != nil {
+		m.terminalHook(n, status, endReason)
+	}
 	m.extractLessons(n)
 	return true, nil
 }
@@ -1650,9 +1656,18 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 	}
 	m.mu.Unlock()
 	if pgdb.IsTerminal(status) {
+		if m.terminalHook != nil {
+			m.terminalHook(n, status, "")
+		}
 		m.extractLessons(n)
 	}
 	return nil
+}
+
+// SetTerminalHook installs the observer of a won terminal task-status write
+// (018 T023). Called once at startup, before any task loop runs.
+func (m *Manager) SetTerminalHook(fn func(taskID int64, status, endReason string)) {
+	m.terminalHook = fn
 }
 
 // extractLessons derives RSI candidate lessons from a task that just reached a

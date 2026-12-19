@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"log"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/abdelrhmansilem/virusai/agent"
 	"github.com/abdelrhmansilem/virusai/llmrec"
@@ -17,8 +20,31 @@ func (e *Engine) budgetFor(taskID string) *agent.BudgetLedger {
 	if v, ok := e.budgets.Load(taskID); ok {
 		return v.(*agent.BudgetLedger)
 	}
-	v, _ := e.budgets.LoadOrStore(taskID, agent.NewBudgetLedger(agent.BudgetsFromEnv()))
+	v, _ := e.budgets.LoadOrStore(taskID, newBudgetLedger())
 	return v.(*agent.BudgetLedger)
+}
+
+// newBudgetLedger builds the ledger with the configured exhaustion policy.
+func newBudgetLedger() *agent.BudgetLedger {
+	l := agent.NewBudgetLedger(agent.BudgetsFromEnv())
+	if l != nil {
+		l.SetPolicy(agent.BudgetPolicyFromEnv())
+	}
+	return l
+}
+
+// budgetResume is the explicit resume of a policy=pause park (018 T024). The
+// optional new cap comes from VIRUSAI_BUDGET_RESUME_{TOKENS,TURNS}.
+func (e *Engine) budgetResume(taskID string) {
+	l := e.budgetFor(taskID)
+	if l == nil {
+		return
+	}
+	env := func(k string) int64 {
+		n, _ := strconv.ParseInt(strings.TrimSpace(os.Getenv(k)), 10, 64)
+		return n
+	}
+	l.ResumeBudget(env("VIRUSAI_BUDGET_RESUME_TOKENS"), env("VIRUSAI_BUDGET_RESUME_TURNS"))
 }
 
 // budgetStop is the enforcement point of a planner round: it logs the remaining
@@ -34,6 +60,18 @@ func (e *Engine) budgetStop(ctx context.Context, t *Task) bool {
 	log.Printf("[budget] task %s planner round: %s", t.ID, st.Line())
 	if st.Dispatch {
 		return false
+	}
+	// FR-013 policy. stop (default): settle the task normally through the wrap-up.
+	// pause: park the task and its graph nodes as budget_paused before this round's
+	// LLM call and wait for an explicit resume.
+	if l.Policy() == agent.BudgetPolicyPause {
+		if l.BeginWrapup() {
+			log.Printf("[budget] task %s budget exhausted (policy=pause), parking for an explicit resume", t.ID)
+			if e.budgetPause != nil {
+				e.budgetPause(t.ID, "budget exhausted (policy=pause)")
+			}
+		}
+		return true
 	}
 	if l.BeginWrapup() {
 		log.Printf("[budget] task %s cannot afford another worker (estimate %d tokens / %d turns), forced wrap-up",

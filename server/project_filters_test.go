@@ -2,8 +2,8 @@ package server
 
 import (
 	"fmt"
-	"strconv"
 	"net/http"
+	"strconv"
 	"testing"
 )
 
@@ -105,7 +105,10 @@ func TestProjectScopedListEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = m.DeleteTask(taskA.ID, DeleteTaskOptions{}); _, _ = m.DeleteTask(taskB.ID, DeleteTaskOptions{}) })
+	t.Cleanup(func() {
+		_, _ = m.DeleteTask(taskA.ID, DeleteTaskOptions{})
+		_, _ = m.DeleteTask(taskB.ID, DeleteTaskOptions{})
+	})
 	bindTaskToProject(t, m, taskA.ExpID, aID)
 	insertScopedFinding(t, m, tasksID(taskA), "sc-a1", "high")
 	insertScopedFinding(t, m, tasksID(taskA), "sc-a2", "low")

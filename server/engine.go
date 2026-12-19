@@ -158,6 +158,13 @@ type Engine struct {
 	// readiness reports whether a global LLM provider is configured — the signal behind
 	// Ready()/the llm_configured indicator. Wired once at startup; nil → not ready.
 	readiness func() bool
+
+	// squadTurn resolves a running task's agent-graph node and arms its interrupt
+	// channel for one turn (018 T022). Wired by the server; nil = no squad runtime.
+	squadTurn func(taskID int64) (drain func() (string, bool), release func())
+	// budgetPause parks a task whose run budget is exhausted under policy=pause
+	// (018 T024). Wired by the server; nil = only the stop policy is available.
+	budgetPause func(taskID, reason string)
 }
 
 type taskRuntime struct {
@@ -539,6 +546,10 @@ type steerHooks struct {
 	// budget meters this intent's run (nil = no budget). Once exhausted, every tool
 	// but the write-back ones is refused with the wrap-up instruction.
 	budget *agent.IntentMeter
+	// squadDrain drains a message a teammate delivered to this agent's running turn
+	// (018 T022). It is called at a tool boundary, i.e. after the previous tool
+	// result is saved. nil = this run is not a squad agent.
+	squadDrain func() (string, bool)
 }
 
 // Default number of reruns for idle turns (thinking only, neither body text nor tool
@@ -576,6 +587,12 @@ func isThinkingOnlyTurn(messages []llm.Message) bool {
 }
 
 func (h steerHooks) PreToolUse(ctx context.Context, name string, input []byte) (bool, string, []byte) {
+	if h.squadDrain != nil {
+		if msg, ok := h.squadDrain(); ok {
+			return true, "[Agent message] " + msg +
+				"\n(A teammate sent this while your turn was running. The tool call was not executed — act on the message and continue.)", nil
+		}
+	}
 	if msg, ok := h.drain(); ok {
 		return true, "[Planner real-time steering] " + msg +
 			"\n(This is the planner's immediate instruction for this intent; the tool call was not executed — adjust your next step accordingly. If it conflicts with your current plan, this takes precedence.)", nil
@@ -609,8 +626,19 @@ func (h steerHooks) Stop(ctx context.Context, messages []llm.Message) (bool, []s
 		prevent, blocking, msg = h.inner.Stop(ctx, messages)
 	}
 	// inner has already decided to hard-stop, or is already injecting its own rerun message → respect it and add nothing.
+	if prevent || len(blocking) > 0 {
+		return prevent, blocking, msg
+	}
+	// A teammate message that landed after the last tool result must not be lost
+	// just because the model chose to finish: hand it back and continue (T022).
+	if h.squadDrain != nil {
+		if m, ok := h.squadDrain(); ok {
+			return false, []string{"[Agent message] " + m +
+				"\n(A teammate sent this message while your turn was running; address it before finishing.)"}, ""
+		}
+	}
 	// limit<=0 = the user configured the "empty response retry count" as -1, i.e. explicitly disabled this layer.
-	if prevent || len(blocking) > 0 || h.nudges == nil || h.limit <= 0 || !isThinkingOnlyTurn(messages) {
+	if h.nudges == nil || h.limit <= 0 || !isThinkingOnlyTurn(messages) {
 		return prevent, blocking, msg
 	}
 	n := h.nudges.Add(1)
@@ -702,6 +730,17 @@ func (e *Engine) appendActivity(t *Task, r db.Activity) (int64, error) {
 // SetReadiness wires the global "an LLM provider is configured" predicate (read by
 // Ready() / the llm_configured indicator). Called once at startup.
 func (e *Engine) SetReadiness(fn func() bool) { e.readiness = fn }
+
+// SetSquadTurn installs the agent-graph turn seam (018 T022): given the running
+// task id it returns the turn's interrupt drain and its release func. Wired once
+// at startup, like SetReadiness.
+func (e *Engine) SetSquadTurn(fn func(taskID int64) (drain func() (string, bool), release func())) {
+	e.squadTurn = fn
+}
+
+// SetBudgetPause installs the policy=pause enforcement (018 T024): park the
+// task and its graph nodes instead of settling it done. Wired once at startup.
+func (e *Engine) SetBudgetPause(fn func(taskID, reason string)) { e.budgetPause = fn }
 
 // SetAgentResolver installs a per-task planner/worker resolver (wired by the server).
 // Called once at startup before any task loop runs, so no lock is needed on reads.
@@ -1145,15 +1184,30 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	workCtx, meter := e.budgetIntent(workCtx, t.ID)
 	// nudges deliberately sits outside the model_error rerun loop: the idle-turn rerun
 	// cap is a per-intent total, and one rerun round must not reset it back to zero.
-	hooks := steerHooks{
-		inner:  t.Guard.Hooks(),
-		drain:  func() (string, bool) { return e.drainSteer(iid) },
-		nudges: &atomic.Int64{},
-		limit:  e.emptyTurnNudgeLimit(),
-		label:  label,
-		budget: meter,
-	}
 	wTaskID, _ := strconv.ParseInt(t.ID, 10, 64)
+	// 018 T022: arm this run's graph-node interrupt channel so a teammate message
+	// preempts the turn at its next tool boundary (after the previous tool result
+	// is saved). Off-squad tasks get no drain.
+	var squadDrain func() (string, bool)
+	squadRelease := func() {}
+	if e.squadTurn != nil {
+		if d, r := e.squadTurn(wTaskID); d != nil {
+			squadDrain, squadRelease = d, r
+			if squadRelease == nil {
+				squadRelease = func() {}
+			}
+		}
+	}
+	defer squadRelease()
+	hooks := steerHooks{
+		inner:      t.Guard.Hooks(),
+		drain:      func() (string, bool) { return e.drainSteer(iid) },
+		nudges:     &atomic.Int64{},
+		limit:      e.emptyTurnNudgeLimit(),
+		label:      label,
+		budget:     meter,
+		squadDrain: squadDrain,
+	}
 	e.BeginLLMCall(t.ID)
 	var reason harness.TerminalReason
 	var wrote agent.WriteCounts

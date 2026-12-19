@@ -24,6 +24,22 @@ import (
 // Unlimited is the cap of a dimension with no budget (env value 0 or unset).
 const Unlimited int64 = math.MaxInt64
 
+// Exhaustion policies (018 FR-013): stop ends the run normally through the
+// wrap-up; pause parks every active agent as budget_paused and waits for an
+// explicit resume (optionally with a new limit).
+const (
+	BudgetPolicyStop  = "stop"
+	BudgetPolicyPause = "pause"
+)
+
+// BudgetPolicyFromEnv reads VIRUSAI_BUDGET_POLICY (stop|pause; default stop).
+func BudgetPolicyFromEnv() string {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("VIRUSAI_BUDGET_POLICY")), BudgetPolicyPause) {
+		return BudgetPolicyPause
+	}
+	return BudgetPolicyStop
+}
+
 const (
 	BudgetMarginPercent         = 5      // wrap-up reserve = max(5% of the task budget, floor)
 	BudgetMarginMinTokens       = 20_000 // token floor of the reserve
@@ -95,6 +111,7 @@ func BudgetsFromEnv() (task, intent Budget) {
 // BudgetLedger meters one task, in memory (a process restart starts afresh).
 type BudgetLedger struct {
 	task, intent Budget
+	policy       string
 	mu           sync.Mutex
 	spent        Spend // planner rounds + worker runs
 	workerRuns   int64
@@ -151,6 +168,43 @@ func (l *BudgetLedger) BeginWrapup() bool {
 	first := !l.wrapup
 	l.wrapup = true
 	return first
+}
+
+// SetPolicy sets the exhaustion policy (stop|pause); empty = stop.
+func (l *BudgetLedger) SetPolicy(policy string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if strings.EqualFold(policy, BudgetPolicyPause) {
+		l.policy = BudgetPolicyPause
+		return
+	}
+	l.policy = BudgetPolicyStop
+}
+
+// Policy reports the configured exhaustion policy.
+func (l *BudgetLedger) Policy() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.policy == "" {
+		return BudgetPolicyStop
+	}
+	return l.policy
+}
+
+// ResumeBudget is the explicit resume of a parked task (FR-013): an optional
+// new cap (<=0 keeps the current one) and the wrap-up latch cleared so dispatch
+// can continue. The spent totals are kept, so the new cap is a ceiling, not a
+// reset.
+func (l *BudgetLedger) ResumeBudget(tokens, turns int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if tokens > 0 {
+		l.task.Tokens = tokens
+	}
+	if turns > 0 {
+		l.task.Turns = turns
+	}
+	l.wrapup = false
 }
 
 // Line is the one-line remaining budget shown to the planner and logged.
