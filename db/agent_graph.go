@@ -34,14 +34,14 @@ type AgentNode struct {
 
 // AgentMessage is one mailbox entry.
 type AgentMessage struct {
-	ID        int64     `json:"id"`
-	TaskID    int64     `json:"task_id"`
-	Sender    string    `json:"sender"`
-	Recipient string    `json:"recipient"`
-	Type      string    `json:"type"`
-	Priority  string    `json:"priority"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        int64      `json:"id"`
+	TaskID    int64      `json:"task_id"`
+	Sender    string     `json:"sender"`
+	Recipient string     `json:"recipient"`
+	Type      string     `json:"type"`
+	Priority  string     `json:"priority"`
+	Body      string     `json:"body"`
+	CreatedAt time.Time  `json:"created_at"`
 	ReadAt    *time.Time `json:"read_at,omitempty"`
 }
 

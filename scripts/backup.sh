@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Backup the VirusAI database (and optionally the data directory) with rotation.
 #
 # Usage:

@@ -142,12 +142,12 @@ func squad018Seeds() []ToolSeed {
 		"view_agent_graph", "agent_finish", "stop_agent",
 	}
 	descs := map[string]string{
-		"create_agent":         "Spawn one focused subagent: one job, a role, 1-3 skills and a scope subset of yours",
+		"create_agent":          "Spawn one focused subagent: one job, a role, 1-3 skills and a scope subset of yours",
 		"send_message_to_agent": "Message another agent (query/instruction/information/completion) with a priority",
-		"wait_for_agents":      "Block once until any agent messages you or the timeout hits (default 300s)",
-		"view_agent_graph":     "See the run's agent tree with roles, statuses and counts",
-		"agent_finish":         "Finish your agent with the structured completion report to your parent",
-		"stop_agent":           "Gracefully stop another agent, optionally cascading to descendants",
+		"wait_for_agents":       "Block once until any agent messages you or the timeout hits (default 300s)",
+		"view_agent_graph":      "See the run's agent tree with roles, statuses and counts",
+		"agent_finish":          "Finish your agent with the structured completion report to your parent",
+		"stop_agent":            "Gracefully stop another agent, optionally cascading to descendants",
 	}
 	out := make([]ToolSeed, 0, len(names))
 	for _, n := range names {
