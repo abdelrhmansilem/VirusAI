@@ -17,8 +17,8 @@ func TestSecretPatternsDetectSyntheticSamples(t *testing.T) {
 		"jwt":                     "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
 		"bearer-token":            `Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456`,
 		"secret-assignment":       `api_key = "abcdefghijklmnopqrstuvwxyz012345"`,
-		"slack-token":             "xoxb-123456789012-abcdefghijklmnop",
-		"google-api-key":          "AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ1234567",
+		"slack-token":             "xoxb-" + "123456789012-" + "abcdefghijklmnop", // split: public-repo secret scanning flags the whole literal
+		"google-api-key":          "AIza" + "SyABCDEFGHIJKLMNOPQRSTUVWXYZ1234567", // split for the same reason
 		"github-token":            "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij",
 		"high-entropy-hex":        "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
 		"private-ip-aws-endpoint": "https://bucket.s3.amazonaws.com/path/AKIAIOSFODNN7EXAMPLE",
