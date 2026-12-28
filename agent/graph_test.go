@@ -252,10 +252,13 @@ func TestSnapshotRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.SetStatus(parked.ID, AgentStatusBudgetPaused, ""); err != nil {
+	// T-024: an explicit delivery resumes a budget-paused agent, so the mailbox
+	// is filled first and the agent parked after it, which is the state a crash
+	// has to restore: parked, with mail still queued.
+	if _, _, err := c.Send(rootID, parked.ID, "query", "high", "status?", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := c.Send(rootID, parked.ID, "query", "high", "status?", false); err != nil {
+	if _, err := c.SetStatus(parked.ID, AgentStatusBudgetPaused, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.saveSnapshot(); err != nil {
