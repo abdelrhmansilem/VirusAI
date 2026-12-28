@@ -208,21 +208,55 @@ func (s *Server) getJWTKey() []byte {
 	return s.jwtKey
 }
 
+// rotateJWTKey issues a new signing key and persists it before swapping it in.
+// The order matters: writing first means a failed write leaves the previous key
+// in memory AND on disk, so a restart cannot bring back a key that was already
+// retired, and sessions signed with the old key keep working instead of
+// breaking at the next restart with no explanation. The previous version
+// ignored the write error entirely, so a read-only or full key directory
+// produced a key that lived only in memory.
 func (s *Server) rotateJWTKey() (string, error) {
 	key, err := newJWTKey()
 	if err != nil {
 		return "", err
 	}
+	s.jwtMu.RLock()
+	keyDir := s.keyDir
+	s.jwtMu.RUnlock()
+	if keyDir != "" {
+		if err := writeJWTKeyAtomic(filepath.Join(keyDir, jwtKeyFilename), key); err != nil {
+			return "", fmt.Errorf("persist rotated jwt key: %w", err)
+		}
+	}
 	s.jwtMu.Lock()
 	s.jwtKey = key
-	keyDir := s.keyDir
 	s.jwtMu.Unlock()
-
-	if keyDir != "" {
-		p := filepath.Join(keyDir, jwtKeyFilename)
-		_ = os.WriteFile(p, key, 0o600)
-	}
 	return signJWT(key)
+}
+
+// writeJWTKeyAtomic replaces path with data through a temporary file in the
+// same directory, so no reader ever sees a half-written key and the file keeps
+// mode 0600 (os.CreateTemp creates it that way). The rename is atomic on one
+// filesystem, which keyDir always is because the temp file lives inside it.
+func writeJWTKeyAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".jwt.key-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // no-op once the rename below succeeds
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // approver is who a human decision is recorded for: the subject of the
