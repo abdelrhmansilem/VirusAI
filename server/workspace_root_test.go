@@ -38,6 +38,10 @@ func TestSafeJoinEscapePayloads(t *testing.T) {
 		{"absolute windows", `C:\Windows\win.ini`},
 		{"parent", "../outside"},
 		{"nested parent", "a/../../outside"},
+		{"backslash parent", `..\..\outside`},
+		{"backslash nested parent", `notes\..\..\outside`},
+		{"absolute backslash", `\etc\passwd`},
+		{"encoded backslash traversal", `..%5c..%5coutside`},
 		{"device prefix question", `\\?\C:\x`},
 		{"device prefix dot", `\\.\pipe\x`},
 		{"symlink escape", filepath.Join("escape-link", "secret.txt")},
@@ -74,6 +78,38 @@ func makeEscapeLink(t *testing.T, target, link string) bool {
 		}
 	}
 	return false
+}
+
+// TestValidRelativeSeparatorSpellings pins the cross-platform contract: a path
+// spelled with Windows separators is validated as a path on every OS, so a
+// Windows-style traversal cannot pass the gate as an ordinary filename on
+// Linux, while a literal filename that merely contains a backslash stays
+// usable where backslash is not a separator.
+func TestValidRelativeSeparatorSpellings(t *testing.T) {
+	refused := []string{
+		`..\..\secret`,
+		`..\secret`,
+		`notes\..\..\outside`,
+		`\etc\passwd`,
+		`C:\Windows\win.ini`,
+		`..\..%2fsecret`,
+	}
+	for _, p := range refused {
+		if validRelative(p) {
+			t.Errorf("validRelative(%q) = true, want refusal", p)
+		}
+	}
+	allowed := []string{"notes/scope.md", ".", "notes/img/1.png"}
+	if runtime.GOOS != "windows" {
+		// On Linux/macOS a backslash is an ordinary filename byte, so a name
+		// that merely contains one must not be refused.
+		allowed = append(allowed, `notes\scope.md`)
+	}
+	for _, p := range allowed {
+		if !validRelative(p) {
+			t.Errorf("validRelative(%q) = false, want allowed", p)
+		}
+	}
 }
 
 func TestSafeJoinAllowsInside(t *testing.T) {
