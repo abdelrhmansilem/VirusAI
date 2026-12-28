@@ -1,4 +1,4 @@
-import { get, put, post } from "./core";
+import { get, post, put } from "./core";
 
 export interface ProxyAttribution {
   task_id: string;
@@ -25,5 +25,6 @@ export const proxyApi = {
   proxyAttribution: () => get<ProxyAttribution>("/proxy/attribution"),
   setProxyAttribution: (task_id: string) => put<ProxyAttribution>("/proxy/attribution", { task_id }),
   proxyStats: () => get<ProxyStats>("/proxy/stats"),
-  proxyRepeater: (body: { task_id: string; raw: string; url: string }) => post<RepeaterResponse>("/proxy/repeater", body),
+  proxyRepeater: (body: { task_id: string; raw: string; url: string }) =>
+    post<RepeaterResponse>("/proxy/repeater", body),
 };

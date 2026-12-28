@@ -23,27 +23,28 @@ let cachedEngineOS: HostOS | null = null;
 let engineOSFetchStarted = false;
 
 function hostOS(): HostOS {
-	if (typeof navigator === "undefined") return "unknown";
-	const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-	const platform = `${nav.userAgentData?.platform ?? ""} ${navigator.platform ?? ""} ${navigator.userAgent}`.toLowerCase();
-	if (platform.includes("win")) return "windows";
-	if (platform.includes("mac")) return "darwin";
-	if (platform.includes("linux") || platform.includes("x11")) return "linux";
-	return "unknown";
+  if (typeof navigator === "undefined") return "unknown";
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform =
+    `${nav.userAgentData?.platform ?? ""} ${navigator.platform ?? ""} ${navigator.userAgent}`.toLowerCase();
+  if (platform.includes("win")) return "windows";
+  if (platform.includes("mac")) return "darwin";
+  if (platform.includes("linux") || platform.includes("x11")) return "linux";
+  return "unknown";
 }
 
 function resolveDefaultOS(explicit?: HostOS): HostOS {
-	if (explicit) return explicit;
-	if (cachedEngineOS) return cachedEngineOS;
-	return hostOS();
+  if (explicit) return explicit;
+  if (cachedEngineOS) return cachedEngineOS;
+  return hostOS();
 }
 
 export function defaultTerminalTab(os?: HostOS): TerminalTab {
-	const resolved = resolveDefaultOS(os);
-	if (resolved === "linux" || resolved === "darwin") {
-		return { id: "term-1", profile: "shell", label: "Shell" };
-	}
-	return { id: "term-1", profile: "powershell", label: "PowerShell" };
+  const resolved = resolveDefaultOS(os);
+  if (resolved === "linux" || resolved === "darwin") {
+    return { id: "term-1", profile: "shell", label: "Shell" };
+  }
+  return { id: "term-1", profile: "powershell", label: "PowerShell" };
 }
 
 export interface ProjectSession {
@@ -62,7 +63,7 @@ export interface ProjectSession {
 const DEFAULT_SESSION: ProjectSession = {
   browserTabs: [{ id: "browser-1", url: "about:blank", label: "New Tab" }],
   activeBrowserTab: "browser-1",
-	terminalTabs: [defaultTerminalTab()],
+  terminalTabs: [defaultTerminalTab()],
   activeTerminalTab: "term-1",
   activeFilePath: "",
   activeFileContent: "",
@@ -155,7 +156,7 @@ export const useProjectSessionStore = create<ProjectSessionStoreState>()(
           ...DEFAULT_SESSION,
           browserTabs: [{ id: `browser-${Date.now()}`, url: "about:blank", label: "New Tab" }],
           activeBrowserTab: `browser-${Date.now()}`,
-			terminalTabs: [{ ...defaultTerminalTab(), id: `term-${Date.now()}` }],
+          terminalTabs: [{ ...defaultTerminalTab(), id: `term-${Date.now()}` }],
           activeTerminalTab: `term-${Date.now()}`,
           isDirty: false,
         };
