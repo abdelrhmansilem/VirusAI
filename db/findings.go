@@ -883,7 +883,6 @@ func (d *DB) FindingMetaByNodeID(taskID int64) (map[int64]FindingMeta, error) {
 	return out, rows.Err()
 }
 
-
 // FindingIDsByWorker lists the finding ids a worker (actor label) filed on one
 // task, newest first — the 018 agent_finish "filed_report_ids" source. An
 // empty actor returns nothing.

@@ -11,7 +11,7 @@ import (
 // never restored — only parked (budget_paused) agents resume, which mirrors
 // the spec's "restore parked agents only" contract.
 type graphSnapshot struct {
-	Nodes   []*db.AgentNode            `json:"nodes"`
+	Nodes   []*db.AgentNode              `json:"nodes"`
 	Pending map[string][]db.AgentMessage `json:"pending"`
 }
 

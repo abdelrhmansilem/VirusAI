@@ -1160,7 +1160,7 @@ func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total 
 				args = append(args, id)
 				ph[i] = "?"
 			}
-			add("task_id IN ("+strings.Join(ph, ",")+")")
+			add("task_id IN (" + strings.Join(ph, ",") + ")")
 		}
 	}
 	if s := strings.TrimSpace(f.Query); s != "" {
