@@ -53,6 +53,10 @@ func (s *fakeStore) ActivePins(_ db.TargetScopeRef, host string, port int) ([]*d
 	return out, nil
 }
 
+func (s *fakeStore) ScopeEmpty(db.TargetScopeRef) (bool, error) {
+	return false, s.read("ScopeEmpty")
+}
+
 func (s *fakeStore) Exemptions() ([]db.TargetExemption, string, error) {
 	return s.exempt, fmt.Sprintf("digest-%d", len(s.exempt)), s.read("Exemptions")
 }

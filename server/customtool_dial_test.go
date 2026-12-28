@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -65,6 +66,26 @@ func (r *countingResolver) set(host string, ips ...string) {
 	r.mu.Unlock()
 }
 
+// declareScope puts host in the task's own scope. The target gate honours a
+// pin only for a host the task's scope source admits, and a task with no scope
+// rows admits nothing (fail closed, as the proxy scope gate does).
+func (g *gateServer) declareScope(t *testing.T, task *Task, hosts ...string) {
+	t.Helper()
+	id, err := strconv.ParseInt(task.ID, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range hosts {
+		kind := "root_domain"
+		if net.ParseIP(host) != nil {
+			kind = "ip"
+		}
+		if _, err := g.m.pg.Assets().AddAgentScope(id, kind, host, "target gate test fixture", "manual"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // approveTarget opens the request of a gated http tool call on key and approves it.
 func approveTarget(t *testing.T, g *gateServer, task *Task, tool interface {
 	Name() string
@@ -91,6 +112,7 @@ func TestCustomHTTPDirectDialPinned(t *testing.T) {
 	res := &countingResolver{answers: map[string][]string{"api.example.com": {"203.0.113.7"}}}
 	g.m.interceptor.SetResolver(res)
 	dialer := newRouteDialer(g)
+	g.declareScope(t, task, "api.example.com")
 	dialer.route("203.0.113.7:"+port, srv.Listener.Addr().String())
 	dialer.route("203.0.113.9:"+port, srv.Listener.Addr().String())
 	key := "api.example.com:" + port
@@ -197,6 +219,7 @@ func TestCustomHTTPRedirectHopDialPinned(t *testing.T) {
 	originKey := "api.example.com:" + startPort
 	res := &countingResolver{answers: map[string][]string{"api.example.com": {"203.0.113.7"}, "hop.example.com": {"203.0.113.8"}}}
 	g.m.interceptor.SetResolver(res)
+	g.declareScope(t, task, "api.example.com", "hop.example.com")
 	dialer := newRouteDialer(g)
 	dialer.route("203.0.113.7:"+startPort, start.Listener.Addr().String())
 	dialer.route("203.0.113.8:"+finalPort, final.Listener.Addr().String())
@@ -268,6 +291,7 @@ func TestBypass_CustomHTTPProxyPeerNotPinned(t *testing.T) {
 	key := "api.example.com:" + port
 	url := "http://" + key + "/bypass"
 	direct := g.s.buildCustomTool(&db.Tool{Key: "probe_bypass", Kind: "http", Exec: execJSON(t, map[string]any{"url": url})})
+	g.declareScope(t, task, "api.example.com")
 	approveTarget(t, g, task, direct, func() (string, bool) { return callTool(t, direct, gatedCtx(task, 0), `{}`, nil) }, key)
 
 	// The global proxy carries a scheme, as in production (ProxyAddr returns it

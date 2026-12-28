@@ -21,6 +21,9 @@ const (
 	TargetRuleBlocked = "TARGET_RULE_BLOCKED"
 	// TargetTooMany: the call names more unpinned targets than one call may request.
 	TargetTooMany = "TARGET_TOO_MANY"
+	// TargetOutOfScope: the task declares no scope at all, so nothing is in
+	// scope and no approval could ever cover the target. No request is opened.
+	TargetOutOfScope = "TARGET_OUT_OF_SCOPE"
 )
 
 // maxUnpinnedTargets is how many distinct targets without a covering pin one
@@ -39,6 +42,10 @@ type targetStore interface {
 	// ActivePins returns the active pins that may cover (host, port) in scope,
 	// the pin on the exact port first.
 	ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error)
+	// ScopeEmpty reports that the scope declares nothing at all: a task with no
+	// scope rows and no scope inherited from a source task. The proxy scope gate
+	// admits no host for it, so no approval on it could ever be honoured.
+	ScopeEmpty(scope db.TargetScopeRef) (bool, error)
 	// Exemptions returns the stored exemption list and its digest.
 	Exemptions() ([]db.TargetExemption, string, error)
 	// LogDecision records an outcome no human took.
@@ -60,25 +67,32 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 }
 
 func (s dbTargetStore) ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error) {
-	// The pin an approval writes is the target gate's own authorization and is
-	// honored whatever the task scope holds. Only a task that declares its own
-	// direct scope rows keeps them authoritative here: a human click must not
-	// widen a declared scope. A task with no declared scope rows relies on the
-	// approval itself — ScopeAllowsHost admits nothing on zero rows (it is the
-	// proxy scope gate's fail-closed check), so calling it unconditionally
-	// would make every approval of a scope-less task a request that can never
-	// be satisfied: the call would re-open a fresh request after each decision
-	// until the wait bound (the 2026-11-19 guard gate hang).
+	// The pin an approval writes is the target gate's own authorization, but a
+	// human click must not widen the task scope: the host has to be admitted by
+	// the same fail-closed source the proxy scope gate reads
+	// (db.AssetStore.ScopeAllowsHost), or the AI gate would let through a target
+	// the proxy refuses to carry. The check is unconditional, so an empty scope
+	// (zero rows, and no scope inherited from a source task) admits nothing and
+	// no pin crosses it: nothing is in scope, so nothing may be reached. A read
+	// error denies too, like the proxy gate.
 	if scope.TaskID > 0 && s.d != nil && s.d.Assets() != nil {
-		direct, err := s.d.Assets().ListTaskScope(scope.TaskID)
-		if err == nil && len(direct) > 0 {
-			allowed, err := s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
-			if err == nil && !allowed {
-				return nil, nil
-			}
+		allowed, err := s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, nil
 		}
 	}
 	return s.d.ActiveTargetPins(scope, host, port)
+}
+
+func (s dbTargetStore) ScopeEmpty(scope db.TargetScopeRef) (bool, error) {
+	// A conversation scope declares no task scope at all: nothing to be empty.
+	if scope.TaskID <= 0 || s.d == nil || s.d.Assets() == nil {
+		return false, nil
+	}
+	return s.d.Assets().TaskHasNoScope(scope.TaskID)
 }
 
 func (s dbTargetStore) Exemptions() ([]db.TargetExemption, string, error) {
@@ -135,6 +149,8 @@ type targetCheck struct {
 	fresh bool
 	// checked is what the run decided about each target, read by dialTarget.
 	checked []*checkedTarget
+	// scopeEmpty caches the empty-scope answer of one run: nil until read.
+	scopeEmptyAnswer *bool
 }
 
 // What let a target pass, recorded in checkedTarget.cover.
@@ -278,6 +294,20 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 			uses = append(uses, func() { c.pinUsed(ct, pin, nameOnly) })
 			continue
 		}
+		// No pin covers the target and a request is about to be raised. On a task
+		// that declares no scope at all nothing is in scope, so no approval could
+		// ever cover the target (ActivePins admits nothing there, and the proxy
+		// gate carries nothing there): refuse in plain words instead of opening a
+		// request that can never be honoured.
+		empty, err := c.scopeEmpty()
+		if err != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", ct, "the task scope could not be read: "+err.Error())
+		}
+		if empty {
+			return c.block(TargetOutOfScope, "out_of_scope", ct, fmt.Sprintf(
+				"%s: %s declares no scope, so nothing is in scope and no approval can cover this target. Declare it in the task scope first (add_task_scope), then approve it.",
+				ct.Target, c.scope.scopeName()))
+		}
 		req := TargetRequest{Host: ct.Host, Port: ct.Port, Kind: ct.Kind, ResolvedIPs: ct.ips,
 			Resolver: ct.resolver, ResolvedAt: ct.resolvedAt, Reason: "no_pin", ExemptVoid: ct.exemptVoid}
 		if len(pins) > 0 {
@@ -309,6 +339,19 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		}
 	}
 	return unpinned, TargetResult{}
+}
+
+// scopeEmpty reports whether the scope declares nothing, once per run.
+func (c *targetCheck) scopeEmpty() (bool, error) {
+	if c.scopeEmptyAnswer != nil {
+		return *c.scopeEmptyAnswer, nil
+	}
+	empty, err := c.i.targets.ScopeEmpty(c.ref)
+	if err != nil {
+		return false, err
+	}
+	c.scopeEmptyAnswer = &empty
+	return empty, nil
 }
 
 // resolve fills the addresses of a name. fresh skips the cache.

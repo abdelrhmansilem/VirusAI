@@ -342,6 +342,13 @@ func newGateDB(t *testing.T) *gateDB {
 		_, _ = d.Exec(`DELETE FROM target_pins WHERE task_id=$1`, task.ID)
 		_, _ = d.Exec(`DELETE FROM intercept_pending WHERE task_id=$1`, id)
 	})
+	// A task acts inside a declared scope. The target gate admits a pin only for
+	// a host the task's scope source admits, and an empty scope admits nothing
+	// (fail closed, as the proxy scope gate does), so the fixture declares the
+	// example hosts these tests act on.
+	if _, err := d.Assets().AddAgentScope(task.ID, "root_domain", "example.com", "guard target gate fixture", "manual"); err != nil {
+		t.Fatal(err)
+	}
 	g := &gateDB{t: t, d: d, ic: intercept.New(d), res: &stubResolver{ips: []string{"203.0.113.7"}}, task: id}
 	g.ic.SetResolver(g.res)
 	return g

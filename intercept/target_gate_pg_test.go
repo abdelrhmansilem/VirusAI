@@ -235,7 +235,7 @@ func TestSeededExemptionIsVoidOnPrivateAddress(t *testing.T) {
 		t.Skipf("the stored list no longer holds the seeded pypi.org:443 entry: %+v", stored)
 	}
 	ic, res := pgGate(t, d)
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "pypi.org")
 	res.set("pypi.org", "151.101.0.223")
 	mustPass(t, "seeded entry, public address", ic, scope, "https://pypi.org/simple/")
 
@@ -295,7 +295,7 @@ func TestAllowRuleDoesNotSatisfyGate(t *testing.T) {
 		t.Fatalf("task block rule: requests=%+v result=%+v", reqs, out)
 	}
 	// It is the task's rule: another task is not blocked by it.
-	other := taskScope(t, d, ic, time.Minute)
+	other := taskScope(t, d, ic, time.Minute, "other.example.com")
 	if reqs, out := ic.CheckTargets(context.Background(), other, "WebFetch", fetchInput("https://other.example.com/")); out.Code != "" || len(reqs) != 1 {
 		t.Fatalf("other task: requests=%+v result=%+v, want a request", reqs, out)
 	}
@@ -381,7 +381,7 @@ func TestProxyTurnedOnAfterApprovalMakesPinNameOnly(t *testing.T) {
 func TestApprovalNeverPinsEmptyAddressList(t *testing.T) {
 	d := targetTestDB(t)
 	ic, res := pgGate(t, d)
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "app.example.com")
 	ref := scope.dbRef(t)
 
 	// RequestTargets refuses to open such a request.
@@ -476,6 +476,40 @@ func TestTargetBlockIsLoggedForConversation(t *testing.T) {
 	}
 }
 
+// TestScopeLessTaskRefusedNotAsked proves a task that declares no scope is
+// told so in plain words instead of being handed an approval request that no
+// click could ever satisfy: nothing is in scope, so no pin may cross it.
+func TestScopeLessTaskRefusedNotAsked(t *testing.T) {
+	d := targetTestDB(t)
+	ic, res := pgGate(t, d)
+	res.set("app.example.com", "203.0.113.7")
+
+	bare := taskScope(t, d, ic, time.Minute)
+	reqs, out := ic.CheckTargets(context.Background(), bare, "WebFetch", fetchInput("https://app.example.com/"))
+	if out.Code != TargetOutOfScope || len(reqs) != 0 || out.Host != "app.example.com" || out.Port != 443 {
+		t.Fatalf("scope-less task: requests=%+v result=%+v, want %s", reqs, out, TargetOutOfScope)
+	}
+	if !strings.Contains(out.Reason, "declares no scope") || !strings.Contains(out.Reason, "add_task_scope") {
+		t.Fatalf("reason = %q, want it to say the task declares no scope and how to declare one", out.Reason)
+	}
+	if n := len(openRows(t, d, bare)); n != 0 {
+		t.Fatalf("%d open requests, want none", n)
+	}
+	rows := decidedRows(t, d, bare)
+	if len(rows) != 1 || rows[0].Status != "denied" || !strings.HasPrefix(rows[0].Reason, TargetOutOfScope+": ") ||
+		rows[0].Audit.Targets[0].Outcome != "out_of_scope" {
+		t.Fatalf("decided rows = %+v, want one out_of_scope denial", rows)
+	}
+
+	// Control: the same call on a task that declares the host asks for the
+	// approval, and the approval can be honoured.
+	scoped := taskScope(t, d, ic, time.Minute, "app.example.com")
+	reqs, out = ic.CheckTargets(context.Background(), scoped, "WebFetch", fetchInput("https://app.example.com/"))
+	if out.Code != "" || len(reqs) != 1 {
+		t.Fatalf("scoped task: requests=%+v result=%+v, want one request", reqs, out)
+	}
+}
+
 // TestActivePinsScopeSource proves the AI gate uses the same scope source as
 // the proxy gate (db/task_scope.go ScopeAllowsHost) on BOTH kinds of task.
 //
@@ -496,7 +530,19 @@ func TestActivePinsScopeSource(t *testing.T) {
 	// --- scope-less task: the pin exists but must not be honoured ---
 	bare := taskScope(t, d, ic, time.Minute) // no scope rows added
 	bareRef := bare.dbRef(t)
-	pinURL(t, d, ic, bare, "https://app.example.com/") // human approval creates the pin
+	// The gate opens no request on a task that declares no scope
+	// (TARGET_OUT_OF_SCOPE), so the pin is written directly here: a pin row can
+	// still exist on such a task, and it must not be honoured.
+	reqID, created, err := d.FindOrCreateTargetRequest(db.TargetRequest{Scope: bareRef, Host: "app.example.com", Port: 443,
+		ToolName: "WebFetch", Reason: "test",
+		Audit: &db.InterceptAudit{Targets: []db.InterceptTarget{{Host: "app.example.com", Port: 443,
+			ResolvedIPs: []string{"203.0.113.7"}, Outcome: "requested"}}}})
+	if err != nil || !created {
+		t.Fatalf("open request: id=%d created=%v err=%v", reqID, created, err)
+	}
+	if _, ok, err := d.ResolveTargetRequest(reqID, true, "VirusAI", "192.0.2.1"); err != nil || !ok {
+		t.Fatalf("approve the pin: ok=%v err=%v", ok, err)
+	}
 	if n := len(pins(t, d, bare)); n != 1 {
 		t.Fatalf("scope-less task: %d pins, want the one approved pin", n)
 	}

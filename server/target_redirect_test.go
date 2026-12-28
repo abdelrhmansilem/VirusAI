@@ -48,6 +48,8 @@ func TestCustomHTTPRedirectTargetGated(t *testing.T) {
 	finalKey := net.JoinHostPort(fhost, fport)
 	start, startHits, startKey := redirectingServer(t, final.URL+"/final")
 
+	g.declareScope(t, task, fhost, "127.0.0.1")
+
 	tool := g.s.buildCustomTool(&db.Tool{Key: "probe_redirect", Kind: "http",
 		Exec: execJSON(t, map[string]any{"method": "GET", "url": start.URL + "/start"})})
 	// The rendered URL itself first: its request, approved.
