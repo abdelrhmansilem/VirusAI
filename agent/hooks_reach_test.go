@@ -110,7 +110,15 @@ func newHookReachFixture(t *testing.T) hookReachFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM explorations WHERE id=$1`, expID) })
-	f := hookReachFixture{expID: expID, taskID: fmt.Sprint(expID), ts: d.Exploration(expID), workDir: t.TempDir()}
+	// A real task row: the target gate reads the task's declared scope, and a
+	// scope id with no task behind it is not a scope (an exploration id is not a
+	// task id).
+	task, err := d.CreateTaskWithOptions("hook reach probe", "prove tool calls reach the hooks", db.TaskCreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+	f := hookReachFixture{expID: expID, taskID: fmt.Sprint(task.ID), ts: d.Exploration(expID), workDir: t.TempDir()}
 	f.marker = filepath.Join(f.workDir, "tool-ran")
 	input, _ := json.Marshal(map[string]string{"command": "touch " + f.marker})
 	f.bash = string(input)

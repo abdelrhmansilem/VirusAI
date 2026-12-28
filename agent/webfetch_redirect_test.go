@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -69,6 +70,26 @@ func newRedirectPair(t *testing.T) redirectPair {
 func gatedScope(t *testing.T, d *db.DB, taskID string) intercept.TargetScope {
 	t.Helper()
 	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM intercept_pending WHERE task_id=$1`, taskID) })
+	// A task acts inside a declared scope: the gate admits a pin only for a host
+	// the task's scope source admits, and a task that declares nothing admits
+	// nothing (TARGET_OUT_OF_SCOPE). The fixture declares the hosts it fetches.
+	if id, err := strconv.ParseInt(taskID, 10, 64); err == nil && id > 0 {
+		var exists bool
+		if err := d.QueryRow(`SELECT EXISTS(SELECT 1 FROM tasks WHERE id=$1)`, id).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		if exists {
+			for _, host := range []string{"a.example", "b.example", "127.0.0.1"} {
+				kind := "root_domain"
+				if net.ParseIP(host) != nil {
+					kind = "ip"
+				}
+				if _, err := d.Assets().AddAgentScope(id, kind, host, "webfetch gate fixture", "manual"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
 	return intercept.TargetScope{TaskID: taskID, Enabled: func() bool { return true },
 		WaitBound: intercept.DefaultTargetWaitBound, Interceptor: intercept.New(d)}
 }
