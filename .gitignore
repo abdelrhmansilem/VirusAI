@@ -91,3 +91,6 @@ benchmark-results/
 # local build cache / verification logs
 /.gocache/
 /build_check.log
+
+# skill runtime scripts
+skills/*/scripts/node_modules/
