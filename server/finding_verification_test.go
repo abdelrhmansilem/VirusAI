@@ -42,20 +42,42 @@ func verificationFixture(t *testing.T, role string) (*Server, *db.RecordedFindin
 	t.Helper()
 	s, f, req := trafficEvidenceServer(t)
 	seedServerEvidenceFlow(t, s, "a", []byte(verificationBody))
-	if role != "" {
-		base := fmt.Sprintf("/api/exploration/findings/%d/traffic", f.FindingID)
-		w := req("POST", base, fmt.Sprintf(`{"traffic_refs":[{"traffic_id":"a","role":%q}]}`, role))
-		if w.Code != 200 {
-			t.Fatalf("bind: %d %s", w.Code, w.Body)
-		}
+	// A finding reaches the validated state the report guard requires only with
+	// an evidence artifact, so the no-role fixture binds the traffic as baseline:
+	// evidence, but not proof, so "no proof traffic bound" still holds.
+	boundRole := role
+	if boundRole == "" {
+		boundRole = "baseline"
 	}
+	base := fmt.Sprintf("/api/exploration/findings/%d/traffic", f.FindingID)
+	if w := req("POST", base, fmt.Sprintf(`{"traffic_refs":[{"traffic_id":"a","role":%q}]}`, boundRole)); w.Code != 200 {
+		t.Fatalf("bind: %d %s", w.Code, w.Body)
+	}
+	// The FR-007 guard writes a report only for a validated finding, so the
+	// fixture drives it through the lifecycle the way a reviewed finding goes.
+	validateFinding(t, s.m.pg, f.FindingID)
 	return s, f, req
 }
 
 // updateReport calls update_finding_report with the node id, as the agent does.
+// The body cites the fixture's validation review: the FR-007 guard requires it.
 func updateReport(t *testing.T, s *Server, nodeID int64, extra string) (string, bool) {
 	t.Helper()
-	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report","evidence_version":null%s}`, nodeID, extra)
+	findingID, err := s.m.pg.FindingIDByNodeID(nodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviews, err := s.m.pg.ListFindingReviews(context.Background(), findingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cite := ""
+	for _, rv := range reviews {
+		if rv.Stage == "validation" {
+			cite = fmt.Sprintf(" (review:%d)", rv.ID)
+		}
+	}
+	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report%s","evidence_version":null%s}`, nodeID, cite, extra)
 	res, err := s.toolUpdateFindingReport().Call(context.Background(), json.RawMessage(in), &actool.ToolContext{})
 	if err != nil {
 		t.Fatal(err)

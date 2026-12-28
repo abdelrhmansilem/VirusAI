@@ -459,7 +459,10 @@ func TestFindingTrafficUTF8SegmentsAndInheritedWrites(t *testing.T) {
 	if _, err = s.m.traffic.DeleteHost("evidence.local"); err != nil {
 		t.Fatal(err)
 	}
-	result, err := s.toolUpdateFindingReport().Call(ctx, json.RawMessage(fmt.Sprintf(`{"finding_id":%d,"evidence_version":1,"report":"## Evidence report\n\nEvidence #%d: verified the full request/response"}`, f.NodeID, list.Bindings[0].ID)), nil)
+	// The FR-007 guard writes a report only for a validated finding, and the body
+	// must cite the validation review it rests on.
+	reviewID := validateFinding(t, s.m.pg, f.FindingID)
+	result, err := s.toolUpdateFindingReport().Call(ctx, json.RawMessage(fmt.Sprintf(`{"finding_id":%d,"evidence_version":1,"report":"## Evidence report\n\nEvidence #%d: verified the full request/response (review:%d)"}`, f.NodeID, list.Bindings[0].ID, reviewID)), nil)
 	if err != nil || result.IsError {
 		t.Fatal(result, err)
 	}

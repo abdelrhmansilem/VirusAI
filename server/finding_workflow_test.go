@@ -262,6 +262,37 @@ func TestFindingWorkflowMigrationPreservesUserConfiguration(t *testing.T) {
 	}
 }
 
+// validateFinding drives a finding through the lifecycle to the validated state
+// that the FR-007 report guard requires, and returns the validation review id
+// the report body has to cite as review:<id>. The steps and the review rows are
+// the ones db/finding_state_test.go uses to reach the same state.
+func validateFinding(t *testing.T, d *db.DB, findingID int64) int64 {
+	t.Helper()
+	ctx := context.Background()
+	if ok, reason, err := d.Transition(ctx, findingID, "tool", "recon", db.LifecycleCandidate, "evidence", "[]"); err != nil || !ok {
+		t.Fatalf("drive to candidate: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if _, err := d.Exec(`INSERT INTO finding_reviews(finding_id, stage, verdict, reviewer, role, kill_conditions, gates, evidence)
+VALUES ($1, 'critique', 'survives', 'critic-1', 'critic', $2, '[]', '[]')`, findingID,
+		`[{"condition":"what would kill it"}]`); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason, err := d.Transition(ctx, findingID, "peer", "validator", db.LifecycleCritiqued, "critique", "[]"); err != nil || !ok {
+		t.Fatalf("drive to critiqued: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	var id int64
+	if err := d.QueryRow(`INSERT INTO finding_reviews(finding_id, stage, verdict, reviewer, role, evidence, gates, kill_conditions)
+VALUES ($1, 'validation', 'reproduced', 'validator-1', 'validator', $2, $3, '[]') RETURNING id`, findingID,
+		`[{"kind":"replay","ref":"clean-session/1"}]`,
+		`[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason, err := d.Transition(ctx, findingID, "peer", "validator", db.LifecycleValidated, "validated", "[]"); err != nil || !ok {
+		t.Fatalf("drive to validated: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	return id
+}
+
 func TestFindingWorkflowReporterBindsBeforeWritingReport(t *testing.T) {
 	s, f, request := trafficEvidenceServer(t)
 	pg := s.m.pg
@@ -304,7 +335,10 @@ func TestFindingWorkflowReporterBindsBeforeWritingReport(t *testing.T) {
 	if err := json.Unmarshal([]byte(list), &summary); err != nil || summary.Version != 1 {
 		t.Fatal(list, err)
 	}
-	workflowCall(t, ctx, workflowTool(t, tools, "update_finding_report"), map[string]any{"finding_id": f.NodeID, "evidence_version": summary.Version, "report": "## Local report\n\nVerified baseline and proof using saved evidence."}, false)
+	// The FR-007 guard writes a report only for a validated finding, and the body
+	// must cite the validation review it rests on.
+	reviewID := validateFinding(t, pg, f.FindingID)
+	workflowCall(t, ctx, workflowTool(t, tools, "update_finding_report"), map[string]any{"finding_id": f.NodeID, "evidence_version": summary.Version, "report": fmt.Sprintf("## Local report\n\nVerified baseline and proof using saved evidence (review:%d).", reviewID)}, false)
 	updated, err := pg.GetFinding(f.FindingID)
 	if err != nil || updated.ReportEvidenceVersion != summary.Version || updated.EvidenceVersion != summary.Version {
 		t.Fatal("report did not cover post-binding version", updated, err)
