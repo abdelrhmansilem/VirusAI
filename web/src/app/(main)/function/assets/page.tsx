@@ -294,11 +294,14 @@ export default function AssetsPage() {
 
   const companyName = (id?: number) => (id ? (companyById.get(id) ?? "") : "");
 
-	// `company` comes from the same aggregate endpoint as the asset-type counts.
-	// The company table still loads independently for its rows, but its response
-	// can no longer race the badge or the total displayed above the tabs.
-	const tabCounts: Record<string, number> = { ...counts, company: counts.company ?? 0 };
-	const totalAssets = Object.entries(counts).reduce((total, [type, count]) => total + (type === "company" ? 0 : count), 0);
+  // `company` comes from the same aggregate endpoint as the asset-type counts.
+  // The company table still loads independently for its rows, but its response
+  // can no longer race the badge or the total displayed above the tabs.
+  const tabCounts: Record<string, number> = { ...counts, company: counts.company ?? 0 };
+  const totalAssets = Object.entries(counts).reduce(
+    (total, [type, count]) => total + (type === "company" ? 0 : count),
+    0,
+  );
 
   // rows are already the current server-side page.
   const tabData = (type: string): Asset[] => (rowsTab === type ? rows : []);

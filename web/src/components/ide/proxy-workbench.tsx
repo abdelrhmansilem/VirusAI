@@ -617,7 +617,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
               ))}
             </select>
           </label>
-        {/* Attribution and proxy-wide counters are different facts: say each
+          {/* Attribution and proxy-wide counters are different facts: say each
             one exactly. The counters are engine-wide (all tasks), not scoped to
             the task selected above. */}
           <div className="flex flex-col items-end gap-0.5 font-mono text-[11px]">
