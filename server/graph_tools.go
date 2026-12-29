@@ -370,6 +370,7 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 			"skills":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "1-3 preferred, at most 5 skill names"},
 			"inherit_context": map[string]any{"type": "boolean", "description": "default true: the child gets this agent's input history as background (never tool permissions)"},
 			"scope":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "optional SUBSET of this agent's scope (hosts or {kind,value} rows). Omit to inherit the full parent scope. Widening is refused."},
+			"target":          strParam("optional: the target key this child hunts, as saved with save_threat_model. A hunter role needs a threat model for it before it can start (FR-005)."),
 		}, "name", "task", "role"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
@@ -379,10 +380,17 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 				Skills         []string `json:"skills"`
 				InheritContext *bool    `json:"inherit_context"`
 				Scope          json.RawMessage
+				Target         string `json:"target"`
 			}
 			_ = json.Unmarshal(in, &a)
 			caller, c, err := s.callerSquadNode(ctx)
 			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			// FR-005: a hunter does not start before the run has a threat model
+			// for its target. The refusal comes back as the tool result, so the
+			// recorded tool call is the record of it.
+			if err := agent.RequireThreatModelBeforeHunterSpawn(ctx, s.m.pg, c.TaskID, a.Role, a.Target); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
 			child, err := c.Spawn(ctx, agent.SpawnInput{

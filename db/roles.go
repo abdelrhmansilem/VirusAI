@@ -67,6 +67,14 @@ func roleHasCapability(role, capability string) bool {
 	return false
 }
 
+// RoleCarriesCapability reports whether the seed definition of role carries
+// capability. Exported for the phase-019 spawn gate, which asks the same seed
+// catalog the state machine trusts rather than the editable roles table: an
+// operator edit must not be able to turn a non-hunter into a hunter mid-run.
+func RoleCarriesCapability(role, capability string) bool {
+	return roleHasCapability(role, capability)
+}
+
 // phase016SchemaPresent reports whether migration 0009 has been applied. The
 // phase-016 seed and legacy backfill no-op when it has not, so Open still works
 // against the partial-migration databases used by db/migrate_test.go.

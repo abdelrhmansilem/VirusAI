@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -274,8 +275,15 @@ func TestAmendDoesNotOverwrite(t *testing.T) {
 		t.Fatalf("amendments not appended in order with attribution: %+v", amds)
 	}
 	folded := FoldThreatModel(after.Body, amds)
-	if !strings.HasPrefix(folded, strings.TrimRight(fullModelBody(), "\n")) || !strings.Contains(folded, "Amendment 2") {
-		t.Fatalf("fold of stored amendments wrong:\n%s", folded)
+	if !strings.HasPrefix(folded, strings.TrimRight(fullModelBody(), "\n")) {
+		t.Fatalf("fold of stored amendments rewrote the body:\n%s", folded)
+	}
+	// Amendment ids come from a shared sequence, so the fold is checked against
+	// the ids the store actually returned, not against 1 and 2.
+	for _, a := range amds {
+		if !strings.Contains(folded, fmt.Sprintf("Amendment %d (%s)", a.ID, a.AgentID)) {
+			t.Fatalf("folded body missing amendment %d by %s:\n%s", a.ID, a.AgentID, folded)
+		}
 	}
 	if err := FinishBlocker("acme.example", amds); err == nil || !strings.Contains(err.Error(), "2 unfolded") {
 		t.Fatalf("finish gate wrong after amend: %v", err)
