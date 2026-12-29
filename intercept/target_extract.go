@@ -34,6 +34,9 @@ var noTargetTools = toolSet(
 	// a hunter that wants to touch the target uses a target tool that is gated
 	// as usual.
 	"get_threat_model", "save_threat_model", "amend_threat_model",
+	// 019e coverage ledger: the surface is the name a cell is keyed on, not an
+	// address this tool dials.
+	"list_coverage", "update_coverage", "record_coverage",
 	// Disposable identities (007): no parameter of these tools is ever dialled.
 	// Provider hosts come from a compiled-in allowlist over a Proxy:nil transport,
 	// and the verification link is followed only by the scope-gated browser.

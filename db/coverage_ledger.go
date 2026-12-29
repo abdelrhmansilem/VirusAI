@@ -333,3 +333,24 @@ func CoverageCompletenessFor(status string, paused, budget, pastDeadline bool) C
 	}
 	return CoverageCompleteness{false, state, "Incomplete scan (" + state + "): the absence of a finding does not mean the target is clean; unexamined classes and open gaps were not covered."}
 }
+
+// CoverageCellExists reports whether this run already has a ledger row for the
+// (surface, risk_area) cell. update_coverage uses it to refuse a write that would
+// create a cell: creating one is record_coverage's job, and an update that
+// silently creates hides a caller's mistake behind a plausible-looking row.
+func (s *AssetStore) CoverageCellExists(taskID int64, surface, riskArea string) (bool, error) {
+	if taskID <= 0 {
+		return false, fmt.Errorf("task, surface and risk_area are required")
+	}
+	// Normalise the two fields the lookup uses; the outcome is not part of a
+	// lookup, so validating it here would refuse a cell that exists.
+	surface = NormalizeCoverageField(surface)
+	riskArea = normRiskArea(riskArea)
+	if surface == "" || riskArea == "" {
+		return false, fmt.Errorf("task, surface and risk_area are required")
+	}
+	var exists bool
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM coverage_ledger WHERE task_id=$1 AND surface=$2 AND risk_area=$3)`,
+		taskID, surface, riskArea).Scan(&exists)
+	return exists, err
+}

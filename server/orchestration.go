@@ -334,6 +334,9 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolGetThreatModel(),
 		s.toolSaveThreatModel(),
 		s.toolAmendThreatModel(),
+		// Phase 019e: the run's coverage ledger.
+		s.toolListCoverage(),
+		s.toolUpdateCoverage(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
 		// Phase 016 agent squad: delegation + review-chain + coverage tools.
