@@ -38,7 +38,27 @@ type scanIngest struct {
 	hosts, urls                                map[string]bool
 	Assets                                     []assetInputItem
 	Facts                                      []factItem
-	Notable                                    map[string][]string
+	// Findings are the deterministic nuclei hits, kept apart from Facts because
+	// they enter the candidate path (019 T014) rather than the fact log.
+	Findings []scanFinding
+	// FindingsSkipped counts nuclei results that are not vulnerabilities: info and
+	// unknown severities stay facts, so a scanner cannot flood the review queue.
+	FindingsSkipped int
+	Notable         map[string][]string
+}
+
+// scanFinding is one deterministic hit waiting for its asset id: the ingest
+// writes assets first, so the finding carries the index of the asset it belongs
+// to and the caller resolves it after the insert.
+type scanFinding struct {
+	AssetIndex int
+	Host       string
+	TemplateID string
+	MatchedAt  string
+	Severity   string
+	Name       string
+	Summary    string
+	Evidence   string
 }
 
 func newScanIngest() *scanIngest {
@@ -322,9 +342,12 @@ type nucleiResult struct {
 	Extracted   []string `json:"extracted-results"`
 }
 
-// addNuclei records one nuclei result as a fact, and the scanned target (not
-// the matched path) as an asset when it is valid. No finding: a scanner match
-// is unverified until the planner checks it.
+// addNuclei records one nuclei result as a fact, the scanned target (not the
+// matched path) as an asset when it is valid, and - since 019 T014 - a candidate
+// finding for every result at low severity or above. A candidate still has to be
+// critiqued and validated before it becomes a report; info and unknown
+// severities stay facts, because they describe the target rather than a flaw in
+// it.
 func (s *scanIngest) addNuclei(line []byte) {
 	var r nucleiResult
 	if s.full() {
@@ -363,6 +386,24 @@ func (s *scanIngest) addNuclei(line []byte) {
 		s.Assets = append(s.Assets, assetInputItem{Type: "subdomain", Domain: host})
 	}
 	s.note("results", tid+" ("+sev+") on "+host)
+	// T014: a nuclei hit on a real severity becomes a candidate finding, so it
+	// enters the same review chain as a reported one. Info and unknown stay
+	// facts: they are observations about the target, not vulnerabilities.
+	switch sev {
+	case "low", "medium", "high", "critical":
+		s.Findings = append(s.Findings, scanFinding{
+			AssetIndex: len(s.Assets) - 1,
+			Host:       host,
+			TemplateID: tid,
+			MatchedAt:  stripUserinfo(r.MatchedAt),
+			Severity:   sev,
+			Name:       r.Info.Name,
+			Summary:    fmt.Sprintf("nuclei: %s (%s) matched on %s", tid, sev, stripUserinfo(r.MatchedAt)),
+			Evidence:   fmt.Sprintf("template %s matched-at %s (matcher %s); extracted: %v", tid, stripUserinfo(r.MatchedAt), r.MatcherName, r.Extracted),
+		})
+	default:
+		s.FindingsSkipped++
+	}
 	s.fact(fmt.Sprintf("nuclei: template %s (severity %s) matched on %s; unverified scanner result", tid, sev, host),
 		map[string]any{"name": r.Info.Name, "host": stripUserinfo(r.Host), "matched_at": stripUserinfo(r.MatchedAt),
 			"matcher_name": r.MatcherName, "extracted_results": r.Extracted})

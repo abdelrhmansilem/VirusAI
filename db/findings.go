@@ -129,6 +129,14 @@ type ToolFinding struct {
 // between its own SELECT and INSERT. With no task id there is nothing to dedupe
 // against, and the insert proceeds.
 func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) {
+	id, _, err := d.AddToolFindingDeduped(ctx, in)
+	return id, err
+}
+
+// AddToolFindingDeduped is AddToolFinding plus whether this call created the row.
+// An ingest reports how many candidates it added and how many it had already
+// seen, and that count has to come from the same transaction as the insert.
+func (d *DB) AddToolFindingDeduped(ctx context.Context, in ToolFinding) (id int64, created bool, err error) {
 	ref := strings.TrimSpace(in.ArtifactRef)
 	if ref == "" {
 		ref = in.Evidence
@@ -140,7 +148,7 @@ func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) 
 	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer tx.Rollback()
 	var tid, nid *int64
@@ -151,7 +159,6 @@ func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) 
 		nid = &in.NodeID
 	}
 	key := ToolFindingKey(in.Host, in.TemplateID, in.MatchedAt)
-	var id int64
 	err = tx.QueryRowContext(ctx, `
 INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state, tool_key)
 VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate', $9)
@@ -162,26 +169,26 @@ RETURNING id`,
 		// The hit is already a candidate for this run: return it rather than a
 		// duplicate, and leave its evidence untouched.
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM findings WHERE task_id=$1 AND tool_key=$2`, in.TaskID, key).Scan(&id); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		if err := tx.Commit(); err != nil {
-			return 0, err
+			return 0, false, err
 		}
-		return id, nil
+		return id, false, nil
 	}
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO finding_events(finding_id, from_state, to_state, actor, role, reason, event_type, evidence)
 VALUES ($1, 'candidate', 'candidate', 'tool', 'tool', 'deterministic tool finding', 'evidence', $2)`,
 		id, string(ev)); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return id, nil
+	return id, true, nil
 }
 
 // findingSelectCols is the column list (with task_description join) every finding
@@ -926,4 +933,14 @@ func (d *DB) FindingIDsByWorker(actor string, taskID int64) ([]int64, error) {
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// AddToolFindingDeduped on the exploration store: the ingest tool holds a store,
+// not the DB handle, and it needs the created flag to report how many candidates
+// the file actually added.
+func (s *ExplorationStore) AddToolFindingDeduped(ctx context.Context, in ToolFinding) (int64, bool, error) {
+	if s == nil || s.db == nil {
+		return 0, false, errors.New("no database for tool findings")
+	}
+	return s.db.AddToolFindingDeduped(ctx, in)
 }
