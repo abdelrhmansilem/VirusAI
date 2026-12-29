@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -400,5 +401,90 @@ func TestRotateJWTKeyPersistsBeforeSwapping(t *testing.T) {
 	}
 	if string(after) != string(onDisk) {
 		t.Fatal("the persisted key changed even though the rotate failed")
+	}
+}
+
+// TestTokenInQueryOnlyOnStreamingRoutes pins the allowlist: ?token= is the only
+// way EventSource and the terminal WebSocket can authenticate, and it is exactly
+// the set of routes that need it. A suffix rule would also have accepted any
+// future route ending in /stream, /events or /ws, which is what this test stops.
+func TestTokenInQueryOnlyOnStreamingRoutes(t *testing.T) {
+	allowed := []string{
+		"/api/logs/stream",
+		"/api/v1/logs/stream",
+		"/api/traffic/stream",
+		"/api/exploration/activity/stream",
+		"/api/findings/42/events",
+		"/api/v1/findings/42/events",
+		"/api/side-questions/req-1/events",
+		"/api/pty",
+		"/api/v1/pty",
+		"/api/logs/stream/",
+	}
+	for _, p := range allowed {
+		if !isStreamingOrWSRoute(p) {
+			t.Errorf("isStreamingOrWSRoute(%q) = false, want true", p)
+		}
+	}
+	refused := []string{
+		"",
+		"/",
+		"/api/tasks",
+		"/api/tasks/1",
+		"/api/tasks/1/stream",
+		"/api/logs/streams",
+		"/api/logs/stream/extra",
+		"/api/findings/42/events/x",
+		"/api/side-questions/events",
+		"/api/workspace/read",
+		"/api/events/anything",
+	}
+	for _, p := range refused {
+		if isStreamingOrWSRoute(p) {
+			t.Errorf("isStreamingOrWSRoute(%q) = true, want false", p)
+		}
+	}
+}
+
+// TestRequireAuthTokenInQueryScope proves the guard end to end: the same token
+// is accepted from ?token= on an SSE route and refused on an ordinary API route,
+// while the Authorization header keeps working everywhere.
+func TestRequireAuthTokenInQueryScope(t *testing.T) {
+	key := []byte("test-signing-key-for-require-auth-32")
+	tok, err := signJWT(key)
+	if err != nil {
+		t.Fatalf("signJWT: %v", err)
+	}
+	s := &Server{jwtKey: key}
+	h := s.requireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	cases := []struct {
+		name   string
+		target string
+		header string
+		want   int
+	}{
+		{"sse with query token", "/api/logs/stream?since=0&token=" + tok, "", http.StatusOK},
+		{"sse v1 with query token", "/api/v1/side-questions/req-1/events?token=" + tok, "", http.StatusOK},
+		{"ordinary route with query token", "/api/tasks?token=" + tok, "", http.StatusUnauthorized},
+		{"lookalike route with query token", "/api/tasks/1/stream?token=" + tok, "", http.StatusUnauthorized},
+		{"ordinary route with header", "/api/tasks", "Bearer " + tok, http.StatusOK},
+		{"sse with header", "/api/logs/stream", "Bearer " + tok, http.StatusOK},
+		{"sse without any token", "/api/logs/stream", "", http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tc.target, nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("%s: status = %d, want %d (body %s)", tc.target, rec.Code, tc.want, rec.Body.String())
+			}
+		})
 	}
 }
