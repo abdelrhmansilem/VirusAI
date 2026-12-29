@@ -14,6 +14,7 @@ package agent
 //           carries an explicit acceptance reason.
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -80,7 +81,7 @@ func ValidateThreatModelBody(body string) error {
 // attributed to the agent that wrote it. Folding is additive by construction -
 // it never rewrites or drops the original text - which is what keeps US1
 // acceptance 3 ("the original body is unchanged") true through a fold.
-func FoldThreatModel(body string, amendments []db.ThreatModelAmendment) string {
+func FoldThreatModel(body string, amendments []*db.ThreatModelAmendment) string {
 	if len(amendments) == 0 {
 		return body
 	}
@@ -103,8 +104,8 @@ func FoldThreatModel(body string, amendments []db.ThreatModelAmendment) string {
 // with no acceptance recorded. An accepted amendment is either folded into the
 // body by the root or explicitly waved through with a reason, and either way it
 // stops blocking.
-func UnfoldedAmendments(amendments []db.ThreatModelAmendment) []db.ThreatModelAmendment {
-	var open []db.ThreatModelAmendment
+func UnfoldedAmendments(amendments []*db.ThreatModelAmendment) []*db.ThreatModelAmendment {
+	var open []*db.ThreatModelAmendment
 	for _, a := range amendments {
 		if a.AcceptedAt == nil {
 			open = append(open, a)
@@ -116,7 +117,7 @@ func UnfoldedAmendments(amendments []db.ThreatModelAmendment) []db.ThreatModelAm
 // FinishBlocker is the finish_scan gate for one model (FR-016). It refuses while
 // any amendment is unfolded and names the amendments and their agents, so the
 // root can fold or accept specific ones instead of guessing.
-func FinishBlocker(targetKey string, amendments []db.ThreatModelAmendment) error {
+func FinishBlocker(targetKey string, amendments []*db.ThreatModelAmendment) error {
 	open := UnfoldedAmendments(amendments)
 	if len(open) == 0 {
 		return nil
@@ -154,17 +155,17 @@ func (e *ThreatModelNotStoredError) Error() string {
 // amendment, and how many are still unfolded so the root knows what finish will
 // refuse on.
 type ThreatModelView struct {
-	TargetKey  string                    `json:"target_key"`
-	Body       string                    `json:"body"`
-	Amendments []db.ThreatModelAmendment `json:"amendments"`
-	Unfolded   int                       `json:"unfolded"`
-	Mode       string                    `json:"mode,omitempty"`
+	TargetKey  string                     `json:"target_key"`
+	Body       string                     `json:"body"`
+	Amendments []*db.ThreatModelAmendment `json:"amendments"`
+	Unfolded   int                        `json:"unfolded"`
+	Mode       string                     `json:"mode,omitempty"`
 }
 
 // BuildThreatModelView renders the read side (FR-002). A nil model is a named
 // not_found, never a create: the only writer is save_threat_model, so a hunter
 // cannot invent a model by reading one.
-func BuildThreatModelView(model *db.ThreatModel, amendments []db.ThreatModelAmendment, targetKey string) (ThreatModelView, error) {
+func BuildThreatModelView(model *db.ThreatModel, amendments []*db.ThreatModelAmendment, targetKey string) (ThreatModelView, error) {
 	if model == nil {
 		return ThreatModelView{}, &ThreatModelNotStoredError{TargetKey: targetKey}
 	}
@@ -202,4 +203,31 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// AmendmentStore is the one store method amend_threat_model needs. Narrow on
+// purpose: the tool cannot reach a body writer through this interface, so
+// "amend never overwrites the body" is a property of the type it is given.
+type AmendmentStore interface {
+	AddAmendment(ctx context.Context, modelID int64, agentID, body string) (*db.ThreatModelAmendment, error)
+}
+
+// AmendThreatModel appends an addendum attributed to the calling agent (FR-004).
+// It refuses an empty addendum and an empty agent id, and it never writes the
+// body: SaveThreatModel is the only body writer, and it is not reachable from
+// here. A model that does not exist is the same named not_found the read gives,
+// so amending never creates a model either.
+func AmendThreatModel(ctx context.Context, store AmendmentStore, model *db.ThreatModel, agentID, addendum, targetKey string) (*db.ThreatModelAmendment, error) {
+	if model == nil {
+		return nil, &ThreatModelNotStoredError{TargetKey: targetKey}
+	}
+	agentID = strings.TrimSpace(agentID)
+	addendum = strings.TrimSpace(addendum)
+	if agentID == "" {
+		return nil, fmt.Errorf("amending a threat model needs the calling agent id, so the addendum stays attributed")
+	}
+	if addendum == "" {
+		return nil, fmt.Errorf("empty addendum; say what boundary, asset or surface changed")
+	}
+	return store.AddAmendment(ctx, model.ID, agentID, addendum)
 }

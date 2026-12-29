@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestRequiredSectionsComeFromOneList(t *testing.T) {
 // T010/FR-004: folding adds amendments and never rewrites the body.
 func TestFoldAmendments(t *testing.T) {
 	body := fullModelBody()
-	folded := FoldThreatModel(body, []db.ThreatModelAmendment{
+	folded := FoldThreatModel(body, []*db.ThreatModelAmendment{
 		{ID: 7, AgentID: "hunter-a", Body: "New boundary: the webhook ingress."},
 		{ID: 8, AgentID: "hunter-b", Body: "Surface: /admin/export."},
 	})
@@ -111,7 +112,7 @@ func TestFoldAmendments(t *testing.T) {
 // amendments stop blocking.
 func TestFinishBlocker(t *testing.T) {
 	now := time.Now()
-	amds := []db.ThreatModelAmendment{
+	amds := []*db.ThreatModelAmendment{
 		{ID: 1, AgentID: "hunter-a", Body: "x"},
 		{ID: 2, AgentID: "hunter-b", Body: "y", AcceptedAt: &now, AcceptedReason: "covered by the Scope rewrite"},
 	}
@@ -164,7 +165,7 @@ func TestGetThreatModelDoesNotCreate(t *testing.T) {
 
 	now := time.Now()
 	model := &db.ThreatModel{ID: 3, TaskID: 1, TargetKey: "acme.example", Body: fullModelBody(), Mode: "standard", CreatedAt: now, UpdatedAt: now}
-	amds := []db.ThreatModelAmendment{
+	amds := []*db.ThreatModelAmendment{
 		{ID: 1, AgentID: "hunter-a", Body: "webhook ingress"},
 		{ID: 2, AgentID: "hunter-b", Body: "old note", AcceptedAt: &now, AcceptedReason: "covered"},
 	}
@@ -186,5 +187,97 @@ func TestGetThreatModelDoesNotCreate(t *testing.T) {
 	}
 	if got := RenderThreatModelText(ThreatModelView{TargetKey: "x", Body: "b", Mode: ""}); !strings.Contains(got, "amendments: none unfolded") {
 		t.Fatalf("no-amendment text wrong:\n%s", got)
+	}
+}
+
+// fakeAmendmentStore records what the tool asked for and can never write a body.
+type fakeAmendmentStore struct {
+	gotModelID int64
+	gotAgent   string
+	gotBody    string
+	calls      int
+}
+
+func (f *fakeAmendmentStore) AddAmendment(ctx context.Context, modelID int64, agentID, body string) (*db.ThreatModelAmendment, error) {
+	f.calls++
+	f.gotModelID, f.gotAgent, f.gotBody = modelID, agentID, body
+	return &db.ThreatModelAmendment{ID: 11, ModelID: modelID, AgentID: agentID, Body: body}, nil
+}
+
+// T007/FR-004: the addendum is appended with the caller's id, and nothing else
+// is written.
+func TestAmendAttributesAndRefusesEmpty(t *testing.T) {
+	ctx := context.Background()
+	model := &db.ThreatModel{ID: 4, TaskID: 1, TargetKey: "acme.example", Body: fullModelBody()}
+
+	store := &fakeAmendmentStore{}
+	a, err := AmendThreatModel(ctx, store, model, "hunter-a", "  New boundary: webhook ingress.  ", "acme.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.gotModelID != 4 || store.gotAgent != "hunter-a" || store.gotBody != "New boundary: webhook ingress." {
+		t.Fatalf("amend store call wrong: %+v", store)
+	}
+	if a.AgentID != "hunter-a" || a.Body != "New boundary: webhook ingress." {
+		t.Fatalf("amendment not attributed: %+v", a)
+	}
+
+	// An anonymous addendum would break the attribution the fold depends on.
+	if _, err := AmendThreatModel(ctx, store, model, "   ", "text", "acme.example"); err == nil || !strings.Contains(err.Error(), "agent id") {
+		t.Fatalf("empty agent id accepted: %v", err)
+	}
+	if _, err := AmendThreatModel(ctx, store, model, "hunter-a", "   \n\t ", "acme.example"); err == nil || !strings.Contains(err.Error(), "empty addendum") {
+		t.Fatalf("empty addendum accepted: %v", err)
+	}
+	// Amending a model that does not exist is not_found, not a create.
+	_, err = AmendThreatModel(ctx, store, nil, "hunter-a", "text", "acme.example")
+	var nf *ThreatModelNotStoredError
+	if !errors.As(err, &nf) || nf.TargetKey != "acme.example" {
+		t.Fatalf("amend on a missing model must be named not_found: %v", err)
+	}
+	if store.calls != 1 {
+		t.Fatalf("refused amendments still hit the store: %d calls", store.calls)
+	}
+}
+
+// T010: TestAmendDoesNotOverwrite, against the real store.
+func TestAmendDoesNotOverwrite(t *testing.T) {
+	d := testDB(t)
+	ctx := context.Background()
+	task, err := d.CreateTask("019c amend test", "goal", nil, 0, 300)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM tasks WHERE id=$1`, task.ID) })
+	model, err := d.SaveThreatModel(ctx, db.ThreatModel{TaskID: task.ID, TargetKey: "acme.example", Body: fullModelBody(), Mode: "standard"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AmendThreatModel(ctx, d, model, "hunter-a", "New boundary: webhook ingress.", "acme.example"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AmendThreatModel(ctx, d, model, "hunter-b", "Surface: /admin/export.", "acme.example"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := d.GetThreatModel(ctx, task.ID, "acme.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Body != fullModelBody() {
+		t.Fatalf("amend overwrote the body:\n%s", after.Body)
+	}
+	amds, err := d.ListAmendments(ctx, model.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(amds) != 2 || amds[0].AgentID != "hunter-a" || amds[1].AgentID != "hunter-b" {
+		t.Fatalf("amendments not appended in order with attribution: %+v", amds)
+	}
+	folded := FoldThreatModel(after.Body, amds)
+	if !strings.HasPrefix(folded, strings.TrimRight(fullModelBody(), "\n")) || !strings.Contains(folded, "Amendment 2") {
+		t.Fatalf("fold of stored amendments wrong:\n%s", folded)
+	}
+	if err := FinishBlocker("acme.example", amds); err == nil || !strings.Contains(err.Error(), "2 unfolded") {
+		t.Fatalf("finish gate wrong after amend: %v", err)
 	}
 }
