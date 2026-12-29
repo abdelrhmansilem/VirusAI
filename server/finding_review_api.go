@@ -57,6 +57,7 @@ func (s *Server) findingValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	var a struct {
 		Gates          json.RawMessage `json:"gates"`
+		PocArtifact    string          `json:"poc_artifact"`
 		ReplayArtifact string          `json:"replay_artifact"`
 		Verdict        string          `json:"verdict"`
 		Notes          string          `json:"notes"`
@@ -66,7 +67,7 @@ func (s *Server) findingValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := s.approver(r)
 	_, role := roleForFindingTask(r.Context(), s.m.PG(), id)
-	out, err := doValidate(r.Context(), s.m.PG(), id, actor, role, a.Gates, a.ReplayArtifact, a.Verdict, a.Notes)
+	out, err := doValidate(r.Context(), s.m.PG(), id, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, err.Error())
 		return

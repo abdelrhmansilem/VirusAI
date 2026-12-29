@@ -62,7 +62,7 @@ func TestReviewToolCritiqueValidateFlow(t *testing.T) {
 	}
 
 	res2, err := s.toolValidateFinding().Call(ctx, json.RawMessage(fmt.Sprintf(
-		`{"finding_id":%d,"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"replay_artifact":"clean/1","verdict":"reproduced"}`, id)), nil)
+		`{"finding_id":%d,"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"poc_artifact": "poc/1", "replay_artifact":"clean/1","verdict":"reproduced"}`, id)), nil)
 	if err != nil || res2.IsError {
 		t.Fatalf("validate tool: err=%v isError=%v out=%s", err, res2.IsError, res2.Flatten())
 	}
@@ -107,8 +107,15 @@ func TestReviewToolRejectsBadInput(t *testing.T) {
 	if ok, reason, err := pg.Transition(context.Background(), id2, "tool", "recon", db.LifecycleCandidate, "e", "[]"); err != nil || !ok {
 		t.Fatalf("candidate setup failed: ok=%v reason=%q err=%v", ok, reason, err)
 	}
+	// Both artifacts are required (FR-011), and each refusal names the one that
+	// is missing so a validator knows what to add.
 	res, _ = s.toolValidateFinding().Call(ctx, json.RawMessage(fmt.Sprintf(
-		`{"finding_id":%d,"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"verdict":"reproduced"}`, id2)), nil)
+		`{"finding_id":%d,"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"replay_artifact":"clean/2","verdict":"reproduced"}`, id2)), nil)
+	if !res.IsError || !strings.Contains(res.Flatten(), "poc_artifact") {
+		t.Fatalf("missing PoC artifact must be refused: %s", res.Flatten())
+	}
+	res, _ = s.toolValidateFinding().Call(ctx, json.RawMessage(fmt.Sprintf(
+		`{"finding_id":%d,"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"poc_artifact":"poc/2","verdict":"reproduced"}`, id2)), nil)
 	if !res.IsError || !strings.Contains(res.Flatten(), "replay_artifact") {
 		t.Fatalf("missing replay artifact must be refused: %s", res.Flatten())
 	}

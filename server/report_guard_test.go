@@ -48,7 +48,7 @@ VALUES ($1,'critique','survives','critic-1','validator','[{"condition":"x"}]','[
 	}
 	var validationID int64
 	if err := pg.QueryRow(`INSERT INTO finding_reviews(finding_id,stage,verdict,reviewer,role,kill_conditions,gates,evidence)
-VALUES ($1,'validation','reproduced','validator-1','validator','[]','[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]','[{"kind":"replay","ref":"clean/1"}]') RETURNING id`, id).Scan(&validationID); err != nil {
+VALUES ($1,'validation','reproduced','validator-1','validator','[]','[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]','[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean/1"}]') RETURNING id`, id).Scan(&validationID); err != nil {
 		t.Fatal(err)
 	}
 	if ok, reason, err := pg.Transition(ctx, id, "validator-1", "validator", db.LifecycleValidated, "setup", "[]"); err != nil || !ok {
