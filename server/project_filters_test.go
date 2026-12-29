@@ -109,7 +109,7 @@ func TestProjectScopedListEndpoints(t *testing.T) {
 		_, _ = m.DeleteTask(taskA.ID, DeleteTaskOptions{})
 		_, _ = m.DeleteTask(taskB.ID, DeleteTaskOptions{})
 	})
-	bindTaskToProject(t, m, taskA.ExpID, aID)
+	bindTaskToProject(t, m, tasksID(taskA), aID)
 	insertScopedFinding(t, m, tasksID(taskA), "sc-a1", "high")
 	insertScopedFinding(t, m, tasksID(taskA), "sc-a2", "low")
 	insertScopedFinding(t, m, tasksID(taskB), "sc-b1", "critical")
