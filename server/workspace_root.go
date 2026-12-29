@@ -220,7 +220,26 @@ func safeJoin(root, rel string) (string, error) {
 	return joined, nil
 }
 
+// validRelative reports whether s stays inside the workspace root. Both
+// separator spellings are validated on every platform: on Windows a backslash
+// is a separator, so `..\..\secret` escapes, while on Linux the same string is
+// an ordinary filename. Validating only the native spelling let a
+// Windows-style traversal through as a filename on Linux, so the refusal
+// depended on which OS the engine happened to run on. The raw form is still
+// what gets resolved, so a Linux file whose name merely contains a backslash
+// stays reachable while a traversal spelled that way is refused everywhere.
 func validRelative(s string) bool {
+	if !validRelativeForm(s) {
+		return false
+	}
+	if strings.ContainsRune(s, '\\') {
+		return validRelativeForm(strings.ReplaceAll(s, `\`, "/"))
+	}
+	return true
+}
+
+// validRelativeForm is validRelative for one separator spelling.
+func validRelativeForm(s string) bool {
 	if s == "" || s == "." {
 		return true
 	}
