@@ -65,7 +65,7 @@
 │  │  - Safety Guard   │  │  - Evidence Link   │  │   - WebSocket Streaming      │  │
 │  └───────────────────┘  └────────────────────┘  └──────────────────────────────┘  │
 │  ┌───────────────────┐  ┌────────────────────┐  ┌──────────────────────────────┐  │
-│  │ Task Orchestrator │  │ Memory & Projects  │  │   Offensive Skills (10 Pre)  │  │
+│  │ Task Orchestrator │  │ Memory & Projects  │  │   Offensive Skills (50 Lib)  │  │
 │  │  - Execution Tree │  │  - Hermes Memory   │  │   - api-recon, bbot, edr     │  │
 │  │  - State Machine  │  │  - Finding Retests │  │   - codeaudit, scopesentry   │  │
 │  └───────────────────┘  └────────────────────┘  └──────────────────────────────┘  │
@@ -95,9 +95,9 @@
 - **Concurrent Multi-Shells:** Run native Windows PowerShell and WSL (Linux) instances concurrently side-by-side in independent tabs with full ANSI color and cursor addressing.
 - **Continuous Context Perception (Omni Agent):** The AI Agent (`Ctrl+Space`) automatically inspects the active terminal buffer, open editor files, live browser DOM, and proxy flows without manual copy-pasting.
 - **Native Disposable Identities (Go):** Instantly provision temporary email addresses, poll mailboxes in the background, and extract OTP codes and verification links automatically.
-- **Bundled Offensive Skills Library:** 10 battle-tested skills for reconnaissance, vulnerability exploitation, EDR evasion, patch diffing, and code auditing.
+- **Bundled Offensive Skills Library:** 50 curated skills for reconnaissance, vulnerability exploitation, EDR evasion, patch diffing, and code auditing.
 - **Dynamic Port Collision Discovery:** Probes and assigns sequential ports automatically if default ports (`8790`, `8791`, `8792`) are occupied by existing services.
-- **Production Hardened & Audited:** Strict `__Host-` HttpOnly cookies, IP rate-limiting, SSRF dial guards, Prometheus metrics (`/metrics`), and persistent 90-day guard audit logs.
+- **Production Hardened & Audited:** HttpOnly `SameSite=Strict` session cookies (`__Host-` prefixed over TLS), IP rate-limiting, SSRF dial guards, Prometheus metrics (`/metrics`), and persistent 90-day guard audit logs.
 
 ---
 
@@ -174,6 +174,10 @@ Runtime state lives isolated under `%APPDATA%\VirusAI\`:
 | `keys/` | Cryptographic keys (`jwt.key`, `secret.key`) encrypted at rest |
 | `settings.json` | Port mappings, active workspace roots, and LLM provider profiles |
 | `engine.log` | Core engine operational logs and initial setup token |
+
+`-data <dir>` relocates `data/` only. `keys/` stays under the base directory (or wherever
+`VIRUSAI_JWT_KEY_DIR` points), so the signing key never sits inside the browsable workspace
+tree that the file manager can list and download.
 
 ---
 
@@ -297,11 +301,10 @@ VirusAI/
 ├── pty/                    # ConPTY / WinPTY pseudo-console manager
 ├── report/                 # Vulnerability report generation engine
 ├── server/                 # REST API, SSE, WebSocket PTY, and embedded static handler
-├── skills/                 # 10 Bundled offensive security skills
-├── specs/                  # Spec Kit phase specifications (Phases 001 - 013)
+├── skills/                 # 50 curated offensive security skills (library.json manifest)
+├── specs/                  # Spec Kit phase specifications (Phases 001 - 024)
 ├── traffic/                # HTTP recording proxy engine and fail-closed scope gate
 ├── web/                    # Next.js 16 / React 19 / TailwindCSS 4 web frontend
-├── WebLandingPage/         # Standalone sovereign web landing page repository
 ├── PRD.md                  # Comprehensive Product Requirements Document (Master)
 └── README.md               # This document
 ```

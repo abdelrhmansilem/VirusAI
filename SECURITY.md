@@ -6,8 +6,8 @@ VirusAI is an autonomous, AI-driven security engineering and penetration testing
 
 | Version | Supported | Description |
 |---|---|---|
-| 2.x (VirusAI) | :white_check_mark: | Active production release (Native IDE, Embedded DB, Omni Copilot) |
-| < 2.0 | :x: | Legacy deprecated releases |
+| 0.2.x (beta) | :white_check_mark: | Current beta line (engine 0.2.0-beta, desktop 0.2.0-beta.1) |
+| 0.1.x (beta) | :x: | Superseded by 0.2.x; upgrade before reporting |
 
 ---
 

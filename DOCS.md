@@ -85,24 +85,26 @@
 
 ## 4. Build & Run Commands
 
+Run these from a clone of the repository. Windows and Unix differ only in the executable
+suffix (`virusai.exe` on Windows) and the data directory you pass.
+
 ### 1. Run Engine Standalone (Go Backend with Embedded UI)
-```powershell
-$env:GOMODCACHE="D:\Security\VirusHunt\VirusAI\.cache\go-mod"
-$env:GOPATH="D:\Security\VirusHunt\VirusAI\.cache\go-path"
-$env:GOCACHE="D:\Security\VirusHunt\VirusAI\.cache\go-build"
-& "C:\Program Files\Go\bin\go.exe" build -tags embedui -o virusai.exe ./cmd/virusai
-.\virusai.exe -addr 127.0.0.1:8790 -proxy 127.0.0.1:8791 -data "$env:APPDATA\VirusAI\data"
+```bash
+go build -tags embedui -o virusai ./cmd/virusai
+./virusai -addr 127.0.0.1:8790 -proxy 127.0.0.1:8791 -data "<data dir>"
 ```
 
 ### 2. Run Desktop App (Electron)
-```powershell
-cd D:\Security\VirusHunt\VirusAI
-.\run-desktop.bat
+```bat
+run-desktop.bat
 ```
 
+The packaged desktop shell is Windows-only today. On Linux and macOS the engine serves the same
+UI from its embedded bundle, so use `./start.sh` and open `http://127.0.0.1:8790`.
+
 ### 3. Build Web Static Bundle
-```powershell
-cd D:\Security\VirusHunt\VirusAI\web
+```bash
+cd web
 npm run build:static
 ```
 
