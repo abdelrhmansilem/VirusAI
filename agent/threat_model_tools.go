@@ -138,3 +138,68 @@ func AcceptAmendmentReason(reason string) error {
 	}
 	return nil
 }
+
+// ErrThreatModelNotStored is the named not_found result get_threat_model
+// returns. It carries the target key, because a caller that guessed the key
+// needs to see which one was looked up before it saves a model under another.
+type ThreatModelNotStoredError struct {
+	TargetKey string
+}
+
+func (e *ThreatModelNotStoredError) Error() string {
+	return fmt.Sprintf("no threat model for target %q yet; save one before hunters start (get_threat_model does not create it)", e.TargetKey)
+}
+
+// ThreatModelView is what get_threat_model hands back: the body, every
+// amendment, and how many are still unfolded so the root knows what finish will
+// refuse on.
+type ThreatModelView struct {
+	TargetKey  string                    `json:"target_key"`
+	Body       string                    `json:"body"`
+	Amendments []db.ThreatModelAmendment `json:"amendments"`
+	Unfolded   int                       `json:"unfolded"`
+	Mode       string                    `json:"mode,omitempty"`
+}
+
+// BuildThreatModelView renders the read side (FR-002). A nil model is a named
+// not_found, never a create: the only writer is save_threat_model, so a hunter
+// cannot invent a model by reading one.
+func BuildThreatModelView(model *db.ThreatModel, amendments []db.ThreatModelAmendment, targetKey string) (ThreatModelView, error) {
+	if model == nil {
+		return ThreatModelView{}, &ThreatModelNotStoredError{TargetKey: targetKey}
+	}
+	return ThreatModelView{
+		TargetKey:  model.TargetKey,
+		Body:       model.Body,
+		Amendments: amendments,
+		Unfolded:   len(UnfoldedAmendments(amendments)),
+		Mode:       model.Mode,
+	}, nil
+}
+
+// RenderThreatModelText is the text form the tool returns: the body, then the
+// amendments that are still unfolded, so reading the model and knowing what
+// blocks finish are the same call.
+func RenderThreatModelText(v ThreatModelView) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("threat model for %q (mode %s)\n\n", v.TargetKey, orDash(v.Mode)))
+	b.WriteString(strings.TrimRight(v.Body, "\n"))
+	b.WriteString("\n")
+	open := UnfoldedAmendments(v.Amendments)
+	if len(open) == 0 {
+		b.WriteString("\namendments: none unfolded\n")
+		return b.String()
+	}
+	b.WriteString(fmt.Sprintf("\nunfolded amendments (%d):\n", len(open)))
+	for _, a := range open {
+		b.WriteString(fmt.Sprintf("- %d by %s: %s\n", a.ID, a.AgentID, strings.TrimSpace(a.Body)))
+	}
+	return b.String()
+}
+
+func orDash(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "-"
+	}
+	return s
+}

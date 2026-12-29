@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -140,5 +141,50 @@ func TestFinishBlocker(t *testing.T) {
 	}
 	if err := AcceptAmendmentReason("root reviewed it"); err != nil {
 		t.Fatalf("real reason refused: %v", err)
+	}
+}
+
+// T005/FR-002: a missing model is a named not_found that carries the key, and
+// reading never creates one.
+func TestGetThreatModelDoesNotCreate(t *testing.T) {
+	_, err := BuildThreatModelView(nil, nil, "acme.example")
+	if err == nil {
+		t.Fatal("missing model returned no error")
+	}
+	var nf *ThreatModelNotStoredError
+	if !errors.As(err, &nf) {
+		t.Fatalf("not_found is not the named type: %v", err)
+	}
+	if nf.TargetKey != "acme.example" {
+		t.Fatalf("not_found lost the target key: %q", nf.TargetKey)
+	}
+	if !strings.Contains(err.Error(), `"acme.example"`) {
+		t.Fatalf("not_found does not name the key: %v", err)
+	}
+
+	now := time.Now()
+	model := &db.ThreatModel{ID: 3, TaskID: 1, TargetKey: "acme.example", Body: fullModelBody(), Mode: "standard", CreatedAt: now, UpdatedAt: now}
+	amds := []db.ThreatModelAmendment{
+		{ID: 1, AgentID: "hunter-a", Body: "webhook ingress"},
+		{ID: 2, AgentID: "hunter-b", Body: "old note", AcceptedAt: &now, AcceptedReason: "covered"},
+	}
+	view, err := BuildThreatModelView(model, amds, "acme.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Body != fullModelBody() || len(view.Amendments) != 2 || view.Unfolded != 1 || view.Mode != "standard" {
+		t.Fatalf("view wrong: %+v", view)
+	}
+	text := RenderThreatModelText(view)
+	for _, want := range []string{`threat model for "acme.example"`, "unfolded amendments (1)", "1 by hunter-a", "webhook ingress"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("rendered text missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "old note") {
+		t.Fatal("an accepted amendment was reported as unfolded")
+	}
+	if got := RenderThreatModelText(ThreatModelView{TargetKey: "x", Body: "b", Mode: ""}); !strings.Contains(got, "amendments: none unfolded") {
+		t.Fatalf("no-amendment text wrong:\n%s", got)
 	}
 }
