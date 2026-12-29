@@ -112,6 +112,10 @@ type ToolFinding struct {
 	VulnClass, Name, Severity, Summary, Evidence string
 	ArtifactRef                                  string
 	AssetIDs                                     []int64
+	// Host, TemplateID and MatchedAt identify the hit for dedupe (ToolFindingKey).
+	// A re-ingest of the same output, or the same scanner run twice, must land on
+	// one candidate rather than one per ingest.
+	Host, TemplateID, MatchedAt string
 }
 
 // AddToolFinding registers a deterministic tool finding directly at candidate
@@ -120,8 +124,10 @@ type ToolFinding struct {
 // the SAME review path: no bypass flag, and no lifecycle_state UPDATE here
 // (candidate is the INSERT value, not a transition).
 //
-// QA FR-010 note: this auto-entry helper is provided but currently UNBOUND:
-// no production scanner calls it yet; deterministic hits enter via report_finding at draft.
+// A finding whose key is already recorded for the run is not inserted again: the
+// existing id comes back, so a caller can count "seen before" without a race
+// between its own SELECT and INSERT. With no task id there is nothing to dedupe
+// against, and the insert proceeds.
 func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) {
 	ref := strings.TrimSpace(in.ArtifactRef)
 	if ref == "" {
@@ -144,11 +150,26 @@ func (d *DB) AddToolFinding(ctx context.Context, in ToolFinding) (int64, error) 
 	if in.NodeID > 0 {
 		nid = &in.NodeID
 	}
+	key := ToolFindingKey(in.Host, in.TemplateID, in.MatchedAt)
 	var id int64
-	if err := tx.QueryRowContext(ctx, `
-INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate') RETURNING id`,
-		tid, nid, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, string(assets)).Scan(&id); err != nil {
+	err = tx.QueryRowContext(ctx, `
+INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state, tool_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate', $9)
+ON CONFLICT (task_id, tool_key) WHERE tool_key <> '' DO NOTHING
+RETURNING id`,
+		tid, nid, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, string(assets), key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// The hit is already a candidate for this run: return it rather than a
+		// duplicate, and leave its evidence untouched.
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM findings WHERE task_id=$1 AND tool_key=$2`, in.TaskID, key).Scan(&id); err != nil {
+			return 0, err
+		}
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		return id, nil
+	}
+	if err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `
