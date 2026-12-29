@@ -33,6 +33,10 @@ var capabilityGatedTools = map[string]string{
 	toolCritiqueFinding:     db.CapabilityValidate,
 	toolValidateFinding:     db.CapabilityValidate,
 	toolUpdateFindingReport: db.CapabilityReport,
+	// 019d: filing is the reporter's step. A find-only role records candidates
+	// with add_finding instead, and a call to report_finding is refused with a
+	// recorded violation.
+	"report_finding": db.CapabilityReport,
 }
 
 // findGatedTools are finder-side tools: the `find` capability is required even
@@ -70,7 +74,7 @@ var familyToolPrefixes = map[string][]string{
 	// 019c hunting family: the run's shared threat model, and the coverage,
 	// notes and todo tools that join it in 019d/019e. Its own family so a role
 	// gets them because it hunts, not because it carries "fs" or "orchestration".
-	"hunting": {"get_threat_model", "save_threat_model", "amend_threat_model", "finish_scan", "list_coverage", "update_coverage", "record_coverage", "note_", "todo_", "think"},
+	"hunting": {"add_finding", "get_threat_model", "save_threat_model", "amend_threat_model", "finish_scan", "list_coverage", "update_coverage", "record_coverage", "note_", "todo_", "think"},
 }
 
 func hasCapability(caps []string, cap string) bool {

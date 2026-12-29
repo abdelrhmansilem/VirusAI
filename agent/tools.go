@@ -1439,6 +1439,11 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err := json.Unmarshal(in, &a); err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
+		// 019d T012: filing needs the report capability. A find-only role that
+		// reaches this tool is refused here, and the attempt is recorded.
+		if err := RequireStageForTool(ctx, t.ts, t.taskID, findingWorker(ctx, t.worker), "report_finding"); err != nil {
+			return actool.Errorf(err.Error()), nil
+		}
 		if t.ts == nil {
 			return actool.Errorf("report_finding requires a task context; from a platform conversation, hand the finding to the corresponding task via add_task_hint with the existing traffic_refs in the hint, and let the task agent register it. Already-registered findings can be bound later via bind_finding_traffic."), nil
 		}
@@ -2316,4 +2321,44 @@ func (t *ToolSet) PlannerTools() []actool.CoreTool {
 		// (by type + paginated), and decide on supplementary testing yourself.
 		t.listUntestedAssets(),
 	}
+}
+
+// addCandidate is the discovery agent's entry point (019d T011/T012): it records
+// the candidate a hunter found and nothing else. Validation and the report are
+// other stages' work, which is why this tool has no report, verification or
+// traffic-binding parameters: a hunter that could write those would be doing the
+// validator's and the reporter's job.
+func (t *ToolSet) addCandidate() actool.CoreTool {
+	return writeTool("add_finding", "Record a candidate finding you discovered, with the output or observation that shows it. This creates the record only: a critic and a validator review it, and the reporter writes the report. In a task context, pass the current intent_id.", obj(map[string]any{
+		"vulnclass": str("vulnerability class"),
+		"name":      str("vulnerability name"),
+		"severity":  str("critical|high|medium|low"),
+		"summary":   str("what the candidate is, in one or two sentences"),
+		"intent_id": idp("the current task's intent id"),
+		"asset_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "affected asset ids"},
+		"evidence":  str("the output, request or observation that shows it"),
+	}, "vulnclass", "severity", "summary", "evidence"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			if err := RequireStageForTool(ctx, t.ts, t.taskID, findingWorker(ctx, t.worker), "add_finding"); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			if t.ts == nil {
+				return actool.Errorf("add_finding requires a task context"), nil
+			}
+			var a struct {
+				VulnClass, Name, Severity, Summary, Evidence string
+				IntentID                                     json.RawMessage   `json:"intent_id"`
+				AssetIDs                                     []json.RawMessage `json:"asset_ids"`
+			}
+			if err := json.Unmarshal(in, &a); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs)}
+			recorded, err := t.ts.RecordFinding(ctx, input)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			out, _ := json.Marshal(recorded)
+			return actool.Text(string(out)), nil
+		})
 }

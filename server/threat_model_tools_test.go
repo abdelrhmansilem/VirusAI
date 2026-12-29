@@ -122,3 +122,33 @@ func TestHuntingFamilyReachesHunters(t *testing.T) {
 		}
 	}
 }
+
+// 019d T012 at the exposure layer: filing is the reporter's step, and a find-only
+// role records candidates instead. Both halves are pinned, because taking
+// report_finding away from hunters without giving them add_finding would leave
+// them no way to record anything.
+func TestReportFindingIsReporterOnly(t *testing.T) {
+	s, _, _ := p4aHarness(t)
+	ctx := context.Background()
+	for _, role := range []string{"recon", "webapp", "api", "mobile", "cloud"} {
+		if s.RoleAllowsTool(ctx, role, "report_finding") {
+			t.Fatalf("%s must not receive report_finding", role)
+		}
+		if !s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must receive add_finding (its only way to record a candidate)", role)
+		}
+	}
+	for _, role := range []string{"reporter", "manager", "qa"} {
+		if !s.RoleAllowsTool(ctx, role, "report_finding") {
+			t.Fatalf("%s carries report and must receive report_finding", role)
+		}
+		if s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must not receive add_finding", role)
+		}
+	}
+	for _, role := range []string{"critic", "validator"} {
+		if s.RoleAllowsTool(ctx, role, "report_finding") || s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must receive neither filing nor discovery", role)
+		}
+	}
+}
