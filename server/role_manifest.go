@@ -67,6 +67,10 @@ var familyToolPrefixes = map[string][]string{
 	// 018 agent-squad runtime: the six squad tools. Manager-only by default —
 	// a role sees them when its tool_families includes "squad".
 	"squad": {"create_agent", "send_message_to_agent", "wait_for_agents", "view_agent_graph", "agent_finish", "stop_agent", "squad_"},
+	// 019c hunting family: the run's shared threat model, and the coverage,
+	// notes and todo tools that join it in 019d/019e. Its own family so a role
+	// gets them because it hunts, not because it carries "fs" or "orchestration".
+	"hunting": {"get_threat_model", "save_threat_model", "amend_threat_model", "finish_scan", "list_coverage", "update_coverage", "record_coverage", "note_", "todo_", "think"},
 }
 
 func hasCapability(caps []string, cap string) bool {
