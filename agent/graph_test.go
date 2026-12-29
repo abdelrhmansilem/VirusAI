@@ -255,7 +255,21 @@ func TestSnapshotRestore(t *testing.T) {
 	if _, err := c.SetStatus(parked.ID, AgentStatusBudgetPaused, ""); err != nil {
 		t.Fatal(err)
 	}
+	// An explicit delivery to a parked agent is a resume (T-024), so the send
+	// comes first and the agent is parked again afterwards: the snapshot has to
+	// describe an agent that is parked *and* has mail waiting, which is the case
+	// the restore exists for.
 	if _, _, err := c.Send(rootID, parked.ID, "query", "high", "status?", false); err != nil {
+		t.Fatal(err)
+	}
+	awake, err := c.DB.GetAgentNode(parked.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if awake.Status == AgentStatusBudgetPaused {
+		t.Fatal("a delivery did not resume the parked agent")
+	}
+	if _, err := c.SetStatus(parked.ID, AgentStatusBudgetPaused, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.saveSnapshot(); err != nil {
