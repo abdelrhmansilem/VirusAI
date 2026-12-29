@@ -346,3 +346,59 @@ func TestValidatePassword(t *testing.T) {
 		})
 	}
 }
+
+// TestRotateJWTKeyPersistsBeforeSwapping pins the rotation contract: the new key
+// must reach disk before it is used, and a failed write must leave both the
+// in-memory key and the file exactly as they were. The old code swapped first
+// and ignored the write error, so a read-only key directory produced a key that
+// vanished at the next restart and silently invalidated every session issued
+// after the password change.
+func TestRotateJWTKeyPersistsBeforeSwapping(t *testing.T) {
+	dir := t.TempDir()
+	old := []byte("old-key-old-key-old-key-old-key-32")
+	s := &Server{keyDir: dir, jwtKey: old}
+
+	tok, err := s.rotateJWTKey()
+	if err != nil {
+		t.Fatalf("rotateJWTKey: %v", err)
+	}
+	onDisk, err := os.ReadFile(filepath.Join(dir, jwtKeyFilename))
+	if err != nil {
+		t.Fatalf("read persisted key: %v", err)
+	}
+	if !verifyJWT(tok, onDisk) {
+		t.Fatal("the returned token does not verify against the persisted key")
+	}
+	if !verifyJWT(tok, s.getJWTKey()) {
+		t.Fatal("the returned token does not verify against the in-memory key")
+	}
+	if string(onDisk) == string(old) {
+		t.Fatal("the persisted key was not rotated")
+	}
+
+	// Failure path: a key directory that cannot take a new file.
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits are not enforced the same way on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: a read-only directory is still writable")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	if _, err := s.rotateJWTKey(); err == nil {
+		t.Fatal("rotateJWTKey reported success although the key could not be persisted")
+	}
+	if string(s.getJWTKey()) != string(onDisk) {
+		t.Fatal("the in-memory key changed even though the persist failed")
+	}
+	after, err := os.ReadFile(filepath.Join(dir, jwtKeyFilename))
+	if err != nil {
+		t.Fatalf("read key after failed rotate: %v", err)
+	}
+	if string(after) != string(onDisk) {
+		t.Fatal("the persisted key changed even though the rotate failed")
+	}
+}
