@@ -103,8 +103,11 @@ type reviewGateArg struct {
 }
 
 // doValidate is the shared validation core used by both the tool and HTTP paths.
+// tier is the validation tier the review asserts; empty means the review only
+// moves the lifecycle. A named tier goes through the one tier writer, in the
+// same transaction as the review row, so the row and the tier event agree.
 func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
-	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes string) (map[string]any, error) {
+	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes, tier string) (map[string]any, error) {
 	if strings.TrimSpace(pocArtifact) == "" {
 		return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
 	}
@@ -127,6 +130,9 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if role == "" || !roleHas(ctx, pg, role, db.CapabilityValidate) {
 		return nil, fmt.Errorf("validation refused: role %q lacks %q capability", role, db.CapabilityValidate)
 	}
+	if tier != "" && !db.ValidValidationTier(tier) {
+		return nil, fmt.Errorf("validation refused: unknown tier %q", tier)
+	}
 	gatesJSON, _ := json.Marshal(gates)
 	// FR-011 wants both artifacts, and the state machine reads the kinds: one
 	// entry per kind, so a replay alone can no longer stand in for a proof.
@@ -139,7 +145,7 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 		reason += ": " + notes
 	}
 	ok, refusal, err := pg.WriteReviewAndTransition(ctx, db.ReviewWrite{
-		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict,
+		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict, Tier: tier,
 		Gates: string(gatesJSON), Evidence: string(evidence),
 		Target: db.LifecycleValidated, Reason: reason, ValidatedBy: actor,
 	})
@@ -150,7 +156,7 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 		return nil, fmt.Errorf("validation refused: %s", refusal)
 	}
 	return map[string]any{"finding_id": findingID, "stage": "validation", "verdict": verdict,
-		"state": db.LifecycleValidated, "actor": actor, "role": role}, nil
+		"state": db.LifecycleValidated, "tier": tier, "actor": actor, "role": role}, nil
 }
 
 // doAttachEvidence is the shared evidence-attach core. Any role that can see
@@ -237,13 +243,14 @@ func (s *Server) toolCritiqueFinding() actool.CoreTool {
 }
 func (s *Server) toolValidateFinding() actool.CoreTool {
 	return wrTool("validate_finding",
-		"Validate a critiqued finding as a second agent. Requires a role with validate capability, a replay artifact and two named gates (replay and impact); an optional control_diff gate is recorded when present. Actor and role come from the run context.",
+		"Validate a critiqued finding as a second agent. Requires a role with validate capability, a replay artifact and two named gates (replay and impact); an optional control_diff gate is recorded when present, and an optional tier names the validation tier the review asserts. Actor and role come from the run context, never from arguments.",
 		objSchema(map[string]any{
 			"finding_id":      map[string]any{"type": "integer", "description": "id of the finding to validate"},
 			"gates":           map[string]any{"type": "array", "description": "gates with name and result; must include replay and impact", "items": map[string]any{"type": "object"}},
 			"poc_artifact":    strParam("required: artifact proving the finding is real - the request/response, command output or captured proof of the exploit itself"),
 			"replay_artifact": strParam("required: artifact proving the finding reproduces from a clean session"),
 			"verdict":         strParam("validation verdict, e.g. reproduced or remediated"),
+			"tier":            strParam("optional: the validation tier this review asserts, e.g. poc_verified or replay_stable. Empty means the review only moves the lifecycle"),
 			"notes":           strParam("optional validation notes"),
 		}, "finding_id", "gates", "poc_artifact", "replay_artifact"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
@@ -253,6 +260,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				PocArtifact    string          `json:"poc_artifact"`
 				ReplayArtifact string          `json:"replay_artifact"`
 				Verdict        string          `json:"verdict"`
+				Tier           string          `json:"tier"`
 				Notes          string          `json:"notes"`
 			}
 			_ = json.Unmarshal(in, &a)
@@ -261,7 +269,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				return actool.Errorf("validate refused: finding_id is required"), nil
 			}
 			_, actor, role := reviewActor(ctx, s.m.PG())
-			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes)
+			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}

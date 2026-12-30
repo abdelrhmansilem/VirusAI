@@ -255,9 +255,9 @@ type UpsertRootDomainReq struct {
 
 // UpsertRootDomain idempotently inserts or merges a root domain asset.
 func (s *AssetStore) UpsertRootDomain(req UpsertRootDomainReq) (int64, error) {
-	domain := DomainKey(req.Domain)
-	if domain == "" {
-		return 0, fmt.Errorf("domain is required")
+	domain, err := NormalizeHost(req.Domain)
+	if err != nil {
+		return 0, err
 	}
 	if s.tx == nil {
 		return s.withCompanyScopeMutation(func(scoped *AssetStore) (int64, error) {
@@ -453,14 +453,20 @@ type UpsertSubdomainReq struct {
 // UpsertSubdomain idempotently inserts or merges a subdomain asset and triggers
 // side effects: root_domain upsert + IP bound_domains update.
 func (s *AssetStore) UpsertSubdomain(req UpsertSubdomainReq) (id int64, err error) {
-	domain := DomainKey(req.Domain)
-	if domain == "" {
-		return 0, fmt.Errorf("domain is required")
+	domain, err := NormalizeHost(req.Domain)
+	if err != nil {
+		return 0, err
 	}
 	if s.tx == nil {
 		return s.withCompanyScopeMutation(func(scoped *AssetStore) (int64, error) {
 			return scoped.UpsertSubdomain(req)
 		})
+	}
+
+	for _, rv := range req.RecordValue {
+		if err := ValidateText("record_value", rv); err != nil {
+			return 0, err
+		}
 	}
 
 	rootDomain, _ := RootDomain(domain)
@@ -568,6 +574,10 @@ type UpsertAppReq struct {
 
 // UpsertApp idempotently inserts or merges an app asset.
 func (s *AssetStore) UpsertApp(req UpsertAppReq) (int64, error) {
+	if err := ValidateTextFields("name", req.Name, "bundle_id", req.BundleID, "category", req.Category,
+		"description", req.Description, "icp", req.ICP); err != nil {
+		return 0, err
+	}
 	if req.Name == "" {
 		return 0, fmt.Errorf("app name is required")
 	}
@@ -683,6 +693,10 @@ type UpsertHTTPServiceReq struct {
 // UpsertHTTPService inserts or merges an HTTP service asset. Domain, port,
 // service_name, and root_domain are auto-extracted from URL.
 func (s *AssetStore) UpsertHTTPService(req UpsertHTTPServiceReq) (int64, error) {
+	if err := ValidateTextFields("url", req.URL, "page_title", req.PageTitle,
+		"favicon_mmh3", req.FaviconMMH3, "ip", req.IP); err != nil {
+		return 0, err
+	}
 	if req.URL == "" {
 		return 0, fmt.Errorf("url is required")
 	}
@@ -820,6 +834,9 @@ type UpsertOtherServiceReq struct {
 
 // UpsertOtherService inserts or merges a non-HTTP service asset.
 func (s *AssetStore) UpsertOtherService(req UpsertOtherServiceReq) (int64, error) {
+	if err := ValidateTextFields("domain", req.Domain, "ip", req.IP, "service_name", req.ServiceName); err != nil {
+		return 0, err
+	}
 	if req.Domain == "" && req.IP == "" {
 		return 0, fmt.Errorf("domain or ip is required")
 	}
@@ -963,6 +980,9 @@ type UpsertEndpointReq struct {
 // UpsertEndpoint inserts or merges an endpoint asset. Domain, port, root_domain
 // are auto-extracted from the URL.
 func (s *AssetStore) UpsertEndpoint(req UpsertEndpointReq) (int64, error) {
+	if err := ValidateTextFields("url", req.URL, "method", req.Method, "ip", req.IP); err != nil {
+		return 0, err
+	}
 	if req.URL == "" {
 		return 0, fmt.Errorf("url is required")
 	}

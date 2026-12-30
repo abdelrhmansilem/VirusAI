@@ -17,6 +17,7 @@ type FindingReview struct {
 	Verdict        string    `json:"verdict"`
 	Reviewer       string    `json:"reviewer"`
 	Role           string    `json:"role"`
+	Tier           string    `json:"tier"`
 	Gates          string    `json:"gates"`
 	KillConditions string    `json:"kill_conditions"`
 	Evidence       string    `json:"evidence"`
@@ -45,6 +46,7 @@ type ReviewWrite struct {
 	Actor          string
 	Role           string
 	Verdict        string
+	Tier           string // the validation tier this review asserts; empty means no tier claim
 	Gates          string
 	KillConditions string
 	Evidence       string
@@ -102,10 +104,25 @@ func (d *DB) WriteReviewAndTransition(ctx context.Context, w ReviewWrite) (bool,
 	if evidence == "" {
 		evidence = "[]"
 	}
+	// T031: a review that asserts a tier goes through the one tier writer first,
+	// inside this same transaction. A refusal commits only the violation row it
+	// wrote and stops here, so a refused escalation leaves no review row behind.
+	if w.Tier != "" {
+		ok, refusal, err := writeTierInTx(ctx, tx, w.FindingID, w.Actor, w.Role, "", w.Tier, w.Reason, evidence, false, false)
+		if err != nil {
+			return false, "", err
+		}
+		if !ok {
+			if err := tx.Commit(); err != nil {
+				return false, "", err
+			}
+			return false, refusal, nil
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO finding_reviews(finding_id, stage, verdict, reviewer, role, gates, kill_conditions, evidence)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		w.FindingID, stage, w.Verdict, w.Actor, w.Role, gates, kills, evidence); err != nil {
+INSERT INTO finding_reviews(finding_id, stage, verdict, reviewer, role, tier, gates, kill_conditions, evidence)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		w.FindingID, stage, w.Verdict, w.Actor, w.Role, w.Tier, gates, kills, evidence); err != nil {
 		return false, "", err
 	}
 	// FR-008: validated_by is a separate field from the lifecycle state, so this
@@ -123,7 +140,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 // ListFindingReviews returns all review rows for a finding, oldest first.
 func (d *DB) ListFindingReviews(ctx context.Context, findingID int64) ([]FindingReview, error) {
 	rows, err := d.QueryContext(ctx, `
-SELECT id, finding_id, stage, verdict, reviewer, role,
+SELECT id, finding_id, stage, verdict, reviewer, role, tier,
        gates::text, kill_conditions::text, evidence::text, created_at
 FROM finding_reviews WHERE finding_id=$1 ORDER BY id`, findingID)
 	if err != nil {
@@ -133,7 +150,7 @@ FROM finding_reviews WHERE finding_id=$1 ORDER BY id`, findingID)
 	var out []FindingReview
 	for rows.Next() {
 		var r FindingReview
-		if err := rows.Scan(&r.ID, &r.FindingID, &r.Stage, &r.Verdict, &r.Reviewer, &r.Role,
+		if err := rows.Scan(&r.ID, &r.FindingID, &r.Stage, &r.Verdict, &r.Reviewer, &r.Role, &r.Tier,
 			&r.Gates, &r.KillConditions, &r.Evidence, &r.CreatedAt); err != nil {
 			return nil, err
 		}

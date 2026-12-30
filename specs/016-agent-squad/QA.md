@@ -102,3 +102,59 @@ Blocker close-out:
 ## 8. Final decision
 
 **SHIP.** Both NO-SHIP blockers are genuinely fixed in code and covered by new green tests; every named gate (G-build, G-run, G-auth, G-scope, G-evidence, G-ship) is green, all four invariants hold, and R1/R2 remain non-coincidentally verified. All FRs are PASS except FR-010 (PARTIAL), and all SCs are PASS except SC-005 (PARTIAL); both partials are honest residuals with no red gate: FR-010's `AddToolFinding` helper is provided but unbound in production, and SC-005 is proven at manifest level rather than by a captured tool-call log. G-ship remains tool/DB-layer only with the live engine run still owed. None of these is a named-gate failure; shipping with these residuals documented is appropriate.
+
+## 9. Re-gate at main `25a9d06` (2026-12-30)
+
+Scope: re-check the FR/SC map and the named gates against current `main`, and close the "end-to-end
+local run on a clean data dir" half of T-07. Evidence: `verify/T-07.md` (run log, HTTP transcripts,
+`t07-db.out`, `t07-server.out`), plus the named tests re-run at this base with `VIRUSAI_PG_DSN` set.
+
+### What changed since the `9cca74e` gate that touches 016
+
+| Change | Effect on this QA |
+|---|---|
+| #131 role-less fail-closed: operator task creation now writes a role, default `general`; the `unassigned` floor exists for pre-existing role-less rows | FR-001 / creation path. Proven on a clean install: the task row is `1\|general\|created` and the API refuses `role:"nope"` with 400 |
+| #141 role prompts: `prompt_key` is read at run time | FR-001 note below. Proven live: the worker system prompt in a clean-install run contains the seeded `general` prompt verbatim |
+| #137 testdb fail-loud on migration collision | G-run: a migration mismatch now fails the test instead of skipping it |
+| #122/#123/#127 (scope repair, ceiling operator rows, company snapshot) | G-scope / G-evidence unchanged and green |
+| T-026 two-worker/five-verb integration test (PR #156, not in this base) | SC-001 strengthened; still a test, not this run |
+
+### FR / SC map
+
+The table in section 1 stands. Re-verified at `25a9d06` by re-running the named tests
+(`t07-db.out`: 57 PASS; `t07-server.out`: 37 PASS, 1 skip). Two entries get a sharper note:
+
+- **FR-001 (roles table)** - PASS, with a caveat. The registry on a clean install holds 21 rows, not
+  the 10 seeded in `0009`: role families were added by later work, and `general` / `unassigned` carry
+  the capability and family sets the fail-closed work needs. `roles` still stores `prompt_key` and no
+  prompt text. However, the prompt a `prompt_key` resolves to is now a Go seed
+  (`agent/promptcatalog.go::RolePromptSeeds`), so a brand-new role added to the table alone gets the
+  agent-key fallback prompt, not a role-specific one. That is the #141 design (additive, fallback
+  byte-for-byte), but FR-001's "no prompt hard-coded in Go for a new role" now means "no prompt text
+  in the roles table"; a new role still needs a Go seed to have its own prompt.
+- **FR-010 (deterministic tool finding)** - still PARTIAL, unchanged: `AddToolFinding` exists and is
+  tested but no production scanner calls it yet.
+- **SC-005 (critic evaluates without re-running exploitation)** - still PARTIAL at this base: the
+  proof is `TestCriticToolListHasNoExploitationTools` (manifest level). The literal tool-call-log
+  proof is still owed.
+
+### Gates at `25a9d06`
+
+| Gate | Verdict | Basis |
+|---|---|---|
+| G-build | GREEN | `go build ./cmd/virusai` exit 0 |
+| G-run | GREEN | `t07-db.out` 57 PASS / 1 FAIL, `t07-server.out` 37 PASS / 1 SKIP; the single FAIL is `db/notification_test.go:438 TestDeliveryStateTransitions` (notification claim), present at main, no 016 code in it; the skip is `TestLiveContextReview` (needs `VIRUSAI_REVIEW_LIVE_CONFIG`) and is counted as a gap, not a pass |
+| G-auth | GREEN | self-validation refused on tool, HTTP and run-identity paths; manifest absence proof |
+| G-scope | GREEN | delegate scope widening refused on both paths; parent identity from context only |
+| G-evidence | GREEN | atomic review + transition, four prerequisite tests, report guard, single lifecycle writer |
+| G-ship | GREEN at the tool/DB layer, plus a clean-install engine run | clean data dir: migrations, auth, task with the default role, coverage recorded and summed, squad-coverage gaps, planner + worker loops ran against a scripted OpenAI-compatible endpoint (6 model calls), role prompt reached the worker. A real-model run against a real target is still owed |
+
+### Final decision (this re-gate)
+
+016's own scope stays **SHIP**, with the three documented residuals (FR-010 unbound helper, SC-005
+manifest-level, real-model run owed). Two things are named here so nobody reads them as 016's:
+
+- `TestDeliveryStateTransitions` is red at `25a9d06` in `db/notification_test.go`. Not a 016
+  regression, not fixed here; it needs an owner.
+- `TestLiveContextReview` skips without `VIRUSAI_REVIEW_LIVE_CONFIG`, so the live review path is
+  unexercised in this environment.
