@@ -50,6 +50,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "POST /api/ledger/submissions", s.ledgerSubmit)
 	handleRoute(mux, "GET /api/ledger/candidates", s.ledgerCandidates)
 	handleRoute(mux, "GET /api/families", s.familiesRoster)
+	handleRoute(mux, "POST /api/findings/{id}/tier", s.findingTierDecision)
 	handleRoute(mux, "GET /api/task-categories", s.pgListTaskCategories)
 	handleRoute(mux, "POST /api/task-categories", s.pgCreateTaskCategory)
 	handleRoute(mux, "PATCH /api/task-categories/{id}", s.pgRenameTaskCategory)
