@@ -511,7 +511,10 @@ func (s *Server) toolViewAgentGraph() actool.CoreTool {
 				if row.Self {
 					marker = " (you)"
 				}
-				fmt.Fprintf(&b, "%s- %s [%s/%s]%s — %s\n", indent, row.Name, row.Role, row.Status, marker, row.Task)
+				// The id is part of the contract, not decoration: the other squad
+				// tools take an 8-char agent id, and this description is where a
+				// model is told to get it from (018 FR-009).
+				fmt.Fprintf(&b, "%s- %s %s [%s/%s]%s — %s\n", indent, row.ID, row.Name, row.Role, row.Status, marker, row.Task)
 			}
 			fmt.Fprintf(&b, "\ntotal=%d active=%d", view.Total, view.Active)
 			for _, st := range []string{"running", "waiting", "budget_paused", "completed", "stopped", "crashed", "failed"} {
