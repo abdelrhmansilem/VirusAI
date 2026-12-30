@@ -47,7 +47,7 @@
 
 ## M5 - Scope profiles + mutating (P2)
 
-- [ ] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases).
+- [x] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases). Done: evidence/024-T050-exact-endpoint-scope.md. The profile compares scheme, host, effective port, exact path and exact query as a layer inside the target gate; no rules means no restriction, and a rule that does not parse refuses the call instead of being dropped. SC-007's mutating case is T051.
 - [ ] T051 [P] Mutating-verb opt-in + staged execution. Acceptance: POST without opt-in -> 403 before DNS/TLS.
 - [ ] T052 [P] Misconfig hunter cached-evidence mode. Acceptance: SC-008 (zero outbound).
 

@@ -46,6 +46,9 @@ type targetStore interface {
 	// scope rows and no scope inherited from a source task. The proxy scope gate
 	// admits no host for it, so no approval on it could ever be honoured.
 	ScopeEmpty(scope db.TargetScopeRef) (bool, error)
+	// ExactEndpoints returns the engagement's exact-endpoint rules as written.
+	// No rules means it did not opt in, and the profile layer is not asked.
+	ExactEndpoints(scope db.TargetScopeRef) ([]string, error)
 	// Exemptions returns the stored exemption list and its digest.
 	Exemptions() ([]db.TargetExemption, string, error)
 	// LogDecision records an outcome no human took.
@@ -64,6 +67,15 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 		return nil, err
 	}
 	return append(rules, block...), nil
+}
+
+// ExactEndpoints reads the engagement's exact-endpoint rules. A conversation has
+// no profile yet: the layer is per engagement (FR-010).
+func (s dbTargetStore) ExactEndpoints(scope db.TargetScopeRef) ([]string, error) {
+	if scope.TaskID == 0 {
+		return nil, nil
+	}
+	return s.d.ExactEndpoints(context.Background(), scope.TaskID)
 }
 
 func (s dbTargetStore) ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error) {
@@ -213,6 +225,30 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 			ct.Target = t
 		}
 		return c.block(TargetRuleBlocked, "rule_blocked", ct, fmt.Sprintf("%s is blocked by an asset rule. %s", u, rule.Reason()))
+	}
+	// 024 T050b: the exact-endpoint profile is an additional layer inside this
+	// gate, asked once the host question has been answered for the URLs the call
+	// declares. A profile that does not load blocks the call: a scope that quietly
+	// drops the rule it could not read is wider than the one the owner wrote.
+	if rules, err := i.targets.ExactEndpoints(c.ref); err != nil {
+		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope could not be read: "+err.Error())
+	} else if len(rules) > 0 {
+		profile, perr := ParseExactScope(rules)
+		if perr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope did not load: "+perr.Error())
+		}
+		for _, u := range c.urls {
+			ok, why := profile.Allows(u)
+			if ok {
+				continue
+			}
+			ct := first
+			if t, ok := NormalizeTarget(u); ok {
+				ct = &checkedTarget{Target: t}
+			}
+			return c.block(TargetOutOfScope, "out_of_scope", ct, fmt.Sprintf(
+				"%s is not one of this engagement's exact endpoints: %s. The engagement is scoped to specific endpoints, so a request to another path, query or port on the same host is out of scope.", u, why))
+		}
 	}
 	// Then the declared form of every target: the name as written, the IP
 	// literal, the range.
