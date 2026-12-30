@@ -85,6 +85,105 @@ func keyDirFor(goos string, getenv func(string) string, home string) string {
 	return filepath.Join(BaseDir(), "keys")
 }
 
+// Portable reports whether this install keeps its whole store - data AND keys -
+// beside the executable. That is opt-in: a flag file next to the binary, or
+// VIRUSAI_PORTABLE=1 for a launcher that cannot drop one. Everything else uses
+// the per-user directory, so an extraction into a downloads folder writes
+// nothing beside the binary and works on Windows, where the install directory is
+// not writable.
+func Portable() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("VIRUSAI_PORTABLE"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	_, err := os.Stat(filepath.Join(BaseDir(), "portable.flag"))
+	return err == nil
+}
+
+// userDataRoot is the per-user root that holds both `data` and `keys`, so a
+// store and its key never end up on different machines by accident.
+func userDataRoot() string {
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "windows":
+		if app := os.Getenv("APPDATA"); app != "" {
+			return filepath.Join(app, "VirusAI")
+		}
+	case "darwin":
+		if home != "" {
+			return filepath.Join(home, "Library", "Application Support", "VirusAI")
+		}
+	default:
+		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+			return filepath.Join(xdg, "virusai")
+		}
+		if home != "" {
+			return filepath.Join(home, ".local", "share", "virusai")
+		}
+	}
+	return BaseDir()
+}
+
+// DataDir is the runtime data directory: traffic index, task files, transcripts
+// and the embedded PostgreSQL cluster. Resolution order: VIRUSAI_DATA_DIR, then
+// beside the executable in portable mode, then the per-user directory.
+//
+// Keys follow the same choice (see KeyDir), deliberately: a portable store whose
+// key stayed on the machine that created it cannot be opened on another one,
+// which defeats the only reason the mode exists. The consequence - a copied or
+// lost stick is a readable store - is documented on the flag itself.
+func DataDir() string {
+	dir := strings.TrimSpace(os.Getenv("VIRUSAI_DATA_DIR"))
+	if dir == "" {
+		if Portable() {
+			dir = filepath.Join(BaseDir(), "data")
+		} else {
+			dir = filepath.Join(userDataRoot(), "data")
+		}
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return dir
+}
+
+// LegacyDataDir is where releases before 0.2.0-beta.1 kept the store on every
+// platform: beside the executable.
+func LegacyDataDir() string { return filepath.Join(BaseDir(), "data") }
+
+// LegacyDataConflict reports a store left beside the executable by an earlier
+// release while this release would open a different directory. Starting fresh
+// there would look exactly like data loss, so the caller refuses and says how to
+// proceed instead of creating an empty store next to a full one.
+//
+// No conflict when: the store is portable (same directory), VIRUSAI_DATA_DIR
+// names the directory explicitly, the two directories are the same, the legacy
+// directory is absent or empty, or the new directory already exists (a completed
+// move, or a deliberate fresh install alongside an old copy the operator kept).
+func LegacyDataConflict() (legacy string, conflict bool) {
+	if Portable() || strings.TrimSpace(os.Getenv("VIRUSAI_DATA_DIR")) != "" {
+		return "", false
+	}
+	// A `go run` binary is throwaway: its "beside the executable" is the CWD,
+	// where a data/ directory belongs to the developer, not to an install.
+	if isGoRunDir(BaseDir()) {
+		return "", false
+	}
+	legacy = LegacyDataDir()
+	current := DataDir()
+	if legacy == current {
+		return "", false
+	}
+	entries, err := os.ReadDir(legacy)
+	if err != nil || len(entries) == 0 {
+		return "", false
+	}
+	if _, err := os.Stat(current); err == nil {
+		return "", false
+	}
+	return legacy, true
+}
+
 // legacyKeyDirs lists places a key may already exist from an earlier release,
 // newest-first. They are sources for the copy below, never destinations: the
 // Linux default moved from XDG_CONFIG_HOME to XDG_DATA_HOME (FR-009), and an
@@ -137,7 +236,12 @@ func copyLegacyKeysFrom(dst string, sources []string) {
 func KeyDir() string {
 	dir := strings.TrimSpace(os.Getenv("VIRUSAI_JWT_KEY_DIR"))
 	if dir == "" {
-		dir = defaultKeyDir()
+		// Portable mode keeps the key with the store it belongs to.
+		if Portable() {
+			dir = filepath.Join(BaseDir(), "keys")
+		} else {
+			dir = defaultKeyDir()
+		}
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs

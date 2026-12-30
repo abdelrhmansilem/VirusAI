@@ -42,14 +42,18 @@ func main() {
 
 func run() int {
 	var (
-		addr    = flag.String("addr", "127.0.0.1:8790", "HTTP listen address")
-		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "runtime data directory: traffic index, task files, transcripts, embedded PostgreSQL cluster (default: data/ next to the executable)")
-		proxy   = flag.String("proxy", "127.0.0.1:8791", "traffic recording proxy address (empty to disable)")
-		pgMode  = flag.String("pg", "auto", "database source: auto (start the bundled PostgreSQL cluster when no DSN is configured) | external (use VIRUSAI_PG_DSN or config.json)")
-		pgPort  = flag.Int("pg-port", 8792, "loopback port for the embedded PostgreSQL cluster")
-		pgHome  = flag.String("pg-home", "", "PostgreSQL installation directory (default: pgsql/ next to the executable, then VIRUSAI_PG_HOME, then PATH)")
+		addr     = flag.String("addr", "127.0.0.1:8790", "HTTP listen address")
+		dataDir  = flag.String("data", config.DataDir(), "runtime data directory: traffic index, task files, transcripts, embedded PostgreSQL cluster (default: the per-user directory; data/ next to the executable with --portable)")
+		proxy    = flag.String("proxy", "127.0.0.1:8791", "traffic recording proxy address (empty to disable)")
+		pgMode   = flag.String("pg", "auto", "database source: auto (start the bundled PostgreSQL cluster when no DSN is configured) | external (use VIRUSAI_PG_DSN or config.json)")
+		pgPort   = flag.Int("pg-port", 8792, "loopback port for the embedded PostgreSQL cluster")
+		pgHome   = flag.String("pg-home", "", "PostgreSQL installation directory (default: pgsql/ next to the executable, then VIRUSAI_PG_HOME, then PATH)")
+		portable = flag.Bool("portable", config.Portable(), "keep the store AND its keys beside the executable (a portable store travels with its key: a copied or lost stick is a readable store). Default: per-user directory")
 	)
 	flag.Parse()
+	if *portable {
+		os.Setenv("VIRUSAI_PORTABLE", "1")
+	}
 
 	// hand the build version to the server package so GET /api/health can report it
 	// to the frontend top bar.
@@ -76,6 +80,15 @@ func run() int {
 	// dbSource is the source this process actually chose, handed to the manager so
 	// it does not re-derive it from an environment it just mutated itself.
 	var dbSource string
+
+	// A store that used to live beside the executable must not be silently
+	// abandoned for a new empty one: that reads as data loss. Name the ways out.
+	if legacy, conflict := config.LegacyDataConflict(); conflict {
+		log.Printf("[data] an existing store was found beside the executable: %s", legacy)
+		log.Printf("[data] this release keeps the store in: %s", *dataDir)
+		log.Printf("[data] choose one: move it with the app stopped (`mv %q %q`), keep using it (`--data %q`), or keep data and keys beside the executable (`--portable`)", legacy, *dataDir, legacy)
+		return 1
+	}
 
 	// Database: an explicit DSN always wins. Otherwise the engine brings its own
 	// PostgreSQL, so a fresh machine needs no server, no Docker and no WSL.

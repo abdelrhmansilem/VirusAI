@@ -88,6 +88,23 @@
 Run these from a clone of the repository. Windows and Unix differ only in the executable
 suffix (`virusai.exe` on Windows) and the data directory you pass.
 
+### Where the store and the keys live
+
+By default both are per-user, so extracting the engine into a folder writes nothing beside the
+executable: the data directory (traffic index, task files, transcripts, embedded PostgreSQL cluster)
+and `jwt.key` / `secret.key` go to `%APPDATA%\VirusAI` on Windows, `~/Library/Application
+Support/VirusAI` on macOS, and `$XDG_DATA_HOME/virusai` (or `~/.local/share/virusai`) on Linux.
+`--data`, `VIRUSAI_DATA_DIR` and `VIRUSAI_JWT_KEY_DIR` override them.
+
+`--portable` (or a `portable.flag` file next to the binary, or `VIRUSAI_PORTABLE=1`) keeps both
+beside the executable instead, together. That is deliberate: a portable store whose key stayed on the
+machine that created it cannot be opened anywhere else. The consequence is real - **a copied or lost
+stick is a readable store** - so use it only for a machine you control.
+
+An existing installation that still has `data/` beside the executable is not migrated silently: the
+engine refuses to start, names both directories, and offers the three ways forward (move it, point
+`--data` at it, or run `--portable`).
+
 ### 1. Run Engine Standalone (Go Backend with Embedded UI)
 ```bash
 go build -tags embedui -o virusai ./cmd/virusai
