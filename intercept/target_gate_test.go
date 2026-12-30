@@ -21,6 +21,7 @@ type fakeStore struct {
 	rules  []db.AssetInterceptRule
 	pins   []*db.TargetPin
 	exempt []db.TargetExemption
+	exact  []string         // the engagement's exact-endpoint profile
 	fail   map[string]error // by method name
 	reads  int
 	logged []db.TargetDecision
@@ -51,6 +52,15 @@ func (s *fakeStore) ActivePins(_ db.TargetScopeRef, host string, port int) ([]*d
 	}
 	slices.SortFunc(out, func(a, b *db.TargetPin) int { return b.Port - a.Port })
 	return out, nil
+}
+
+func (s *fakeStore) ExactEndpoints(db.TargetScopeRef) ([]string, error) {
+	if err := s.read("ExactEndpoints"); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exact, nil
 }
 
 func (s *fakeStore) ScopeEmpty(db.TargetScopeRef) (bool, error) {

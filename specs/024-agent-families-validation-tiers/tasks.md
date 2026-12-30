@@ -43,11 +43,11 @@
 - [x] T040 Scheduler claim + lease row (owner + expiry). Acceptance: SC-006 (claim). Done: evidence/024-T040-lease-claim.md. The claim is one statement (`INSERT ... ON CONFLICT DO UPDATE`), so the check and the write cannot be split by another instance; one row per task, fence + 1 on every claim, and a release from a stale fence is refused.
 - [x] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue). Done: evidence/024-T041-fence-death.md and evidence/024-T041b-intent-fence-gate.md. The fence is the intent claim token the worker renews every 15s; a dead one refuses the tool call before it runs and puts the intent back in the pool, unless another worker already holds it.
 - [x] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test. Done: evidence/024-T042-parallelism.md. Enforced on the request, not the connection (keep-alive makes a dial hook useless): a round-tripper takes a per-host slot (1) and a global slot (2) from one shared limiter, and the browser pane uses the same counter.
-- [ ] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009.
+- [x] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009. Done: evidence/024-T043-batch-budgets.md. A batch is one run's work, counted from the targets it actually reached at the transport; 25 targets, 15s deadline per target, 240s window that stops new work and cancels the run. The two stops are different, named reasons.
 
 ## M5 - Scope profiles + mutating (P2)
 
-- [ ] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases).
+- [x] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases). Done: evidence/024-T050-exact-endpoint-scope.md. The profile compares scheme, host, effective port, exact path and exact query as a layer inside the target gate; no rules means no restriction, and a rule that does not parse refuses the call instead of being dropped. SC-007's mutating case is T051.
 - [ ] T051 [P] Mutating-verb opt-in + staged execution. Acceptance: POST without opt-in -> 403 before DNS/TLS.
 - [ ] T052 [P] Misconfig hunter cached-evidence mode. Acceptance: SC-008 (zero outbound).
 

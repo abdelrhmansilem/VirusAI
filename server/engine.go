@@ -1213,6 +1213,13 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		}
 	}
 	defer squadRelease()
+	// 024 T043: this run's recon batch. A batch is one run's work: at most 25
+	// distinct targets actually reached, 15s of deadline per target, and 240s in
+	// which to keep starting new work. The budget is asked at the transport, where
+	// a target is really touched, so it counts what happened rather than what was
+	// planned.
+	batch := newBatchBudget(intercept.DefaultReconBatchTargets, intercept.DefaultBatchWindow, intercept.DefaultStrictPerTarget, workCancel)
+	workCtx = intercept.WithTargetBudget(workCtx, batch)
 	// 024 T041b: the intent claim is the fence this run's tool calls are held to.
 	// It is the narrowest live question available - the token the worker renews
 	// every IntentClaimHeartbeatInterval, and the one its state writes are already
@@ -1265,6 +1272,11 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 		reason, wrote, err = worker.Execute(workCtx, name, wTaskID, e.m.assets, t.Store, intent, hooks, emit, e.m.enrich, t.NotifyFinding)
 	}
 	e.EndLLMCall(t.ID)
+	if stop := batch.Stopped(); stop != "" {
+		// The two stops mean different things to whoever reads the log: the batch
+		// ran out of targets it may touch, or it ran out of time.
+		log.Printf("[worker %s] task %s intent #%d batch stopped on %s after %d targets", name, t.ID, intent.ID, stop, batch.Targets())
+	}
 	// model_error finish → a few extra reruns (retry after backoff). Retry only while
 	// the intent still belongs to this work and the task is not paused/killed/cancelled
 	// [and has not entered settlement]; otherwise yield to the matching branch (no retries during settlement, so backoff does not eat into other workers' graceful-settlement window).
