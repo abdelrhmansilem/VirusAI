@@ -2,29 +2,32 @@ package report
 
 // 020b T020/T023: conformance against the published SARIF 2.1.0 schema.
 //
-// The schema is not vendored. It belongs to the OASIS SARIF TC, whose LICENSE.md
-// is the OASIS IPR notice (RF on RAND) rather than a redistribution licence, so
-// copying the file into this repository is a question for a lawyer, not for us.
-// Instead the check fetches it from its canonical URL at a pinned commit and
-// verifies its SHA-256 before using it: if the remote file ever changes, the job
-// fails on the hash and someone decides deliberately rather than silently
-// validating against different rules next month.
+// The schema is vendored at testdata/sarif-schema-2.1.0.json and read from disk, so
+// the check needs no network: CI never depends on raw.githubusercontent.com being up,
+// and a slow or flaky remote cannot turn the go job red for a reason unrelated to the
+// code. The file is byte-for-byte the document published by the OASIS SARIF TC at the
+// commit below, and the test verifies its SHA-256 on every run.
 //
-// The fetch is behind VIRUSAI_SARIF_SCHEMA_CHECK=1 so the suite still means
-// something on a machine with no network: the structural tests in sarif_test.go
-// run unconditionally, and this is an addition, not a replacement.
+// Updating it is deliberately visible: replace the file, and the hash constant in this
+// test changes in the same commit, so the diff shows exactly which rules changed and
+// who accepted them. The provenance constants stay next to the hash for that reason -
+// they say where the vendored bytes came from, not what the test fetches.
 //
-// The two failure modes are kept apart on purpose. "schema fetch failed" is a
-// problem with the network or the pin; "artifact does not conform" is a problem
+// Note on provenance rather than licence: the upstream file carries the OASIS IPR
+// notice (RF on RAND). Vendoring it here is the project owner's decision, taken to keep
+// CI offline; if that decision changes, deleting the file and restoring a fetch is the
+// whole revert.
+//
+// The two failure modes stay apart on purpose. "schema file missing or not the pinned
+// bytes" is a problem with the vendored copy; "artifact does not conform" is a problem
 // with our output. A red job should not make the reader guess which.
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
-	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
@@ -32,35 +35,29 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-// sarifSchemaURL is pinned to the commit that matches the Approved Errata of
-// SARIF 2.1.0. Never a branch, never "latest": the pin is the point.
+// sarifSchemaURL records where the vendored document came from: the commit that
+// matches the Approved Errata of SARIF 2.1.0. Never a branch, never "latest".
 const sarifSchemaURL = "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/ffa72eb4d4d7504ac43736489b0444aff7afdd74/Schemata/sarif-schema-2.1.0.json"
 
-// sarifSchemaSHA256 is the hash of that exact document.
+// sarifSchemaSHA256 is the hash of the vendored document. Replacing the file without
+// replacing this constant fails the test, which is the point: a schema change is a
+// decision, not a side effect.
 const sarifSchemaSHA256 = "c3b4bb2d6093897483348925aaa73af03b3e3f4bd4ca38cef26dcb4212a2682e"
 
-// schemaCheckEnabled reports whether the network check was asked for.
-func schemaCheckEnabled() bool { return os.Getenv("VIRUSAI_SARIF_SCHEMA_CHECK") == "1" }
+// sarifSchemaFile is the vendored copy, relative to this package.
+const sarifSchemaFile = "testdata/sarif-schema-2.1.0.json"
 
-// fetchPinnedSchema downloads the schema and refuses anything but the pinned bytes.
-func fetchPinnedSchema(t *testing.T) []byte {
+// loadPinnedSchema reads the vendored schema and refuses anything but the pinned bytes.
+func loadPinnedSchema(t *testing.T) []byte {
 	t.Helper()
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get(sarifSchemaURL)
+	path := filepath.Join(sarifSchemaFile)
+	body, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("schema fetch failed: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("schema fetch failed: %s returned %d", sarifSchemaURL, resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		t.Fatalf("schema fetch failed: %v", err)
+		t.Fatalf("schema file unavailable: %v (the SARIF 2.1.0 schema is vendored at %s)", err, path)
 	}
 	sum := sha256.Sum256(body)
 	if got := hex.EncodeToString(sum[:]); got != sarifSchemaSHA256 {
-		t.Fatalf("schema fetch failed: the document at the pinned URL hashes to %s, not the pinned %s - someone changed the file, so decide deliberately whether to accept the new one", got, sarifSchemaSHA256)
+		t.Fatalf("schema file does not match the pinned hash: %s hashes to %s, not the pinned %s - someone changed the file, so decide deliberately whether to accept the new one", path, got, sarifSchemaSHA256)
 	}
 	return body
 }
@@ -69,25 +66,22 @@ func compileSchema(t *testing.T, raw []byte) *jsonschema.Schema {
 	t.Helper()
 	var doc any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("schema fetch failed: the downloaded document is not JSON: %v", err)
+		t.Fatalf("schema file is not JSON: %v", err)
 	}
 	compiler := jsonschema.NewCompiler()
 	if err := compiler.AddResource("sarif-2.1.0.json", doc); err != nil {
-		t.Fatalf("schema fetch failed: %v", err)
+		t.Fatalf("schema does not load: %v", err)
 	}
 	schema, err := compiler.Compile("sarif-2.1.0.json")
 	if err != nil {
-		t.Fatalf("schema fetch failed: the downloaded document does not compile as a schema: %v", err)
+		t.Fatalf("schema does not compile as a schema: %v", err)
 	}
 	return schema
 }
 
 // TestSarifConformsToPublishedSchema is the check CI runs.
 func TestSarifConformsToPublishedSchema(t *testing.T) {
-	if !schemaCheckEnabled() {
-		t.Skip("set VIRUSAI_SARIF_SCHEMA_CHECK=1 to validate against the published SARIF 2.1.0 schema (fetches a pinned URL)")
-	}
-	schema := compileSchema(t, fetchPinnedSchema(t))
+	schema := compileSchema(t, loadPinnedSchema(t))
 
 	cases := map[string][]byte{}
 	raw, err := SARIF(sarifFixture(), SarifOptions{Version: "0.2.0-beta.1", GeneratedAt: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)})
