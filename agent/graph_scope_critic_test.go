@@ -15,35 +15,39 @@ func TestScopeSubsetRefusesWideningAttempts(t *testing.T) {
 		parent string // scope JSON on the root
 		child  string // scope JSON the child asks for
 		allow  bool
+		reason string // expected refusal reason; empty = scope_widening
 	}{
 		{"subdomain under root domain", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"subdomain","value":"app.example.com"}]`, true},
+			`[{"kind":"subdomain","value":"app.example.com"}]`, true, ""},
 		{"deeper subdomain", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"subdomain","value":"a.b.example.com"}]`, true},
+			`[{"kind":"subdomain","value":"a.b.example.com"}]`, true, ""},
 		{"suffix confusion", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"subdomain","value":"example.com.evil.net"}]`, false},
+			`[{"kind":"subdomain","value":"example.com.evil.net"}]`, false, ""},
 		{"sibling domain", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"root_domain","value":"other.net"}]`, false},
+			`[{"kind":"root_domain","value":"other.net"}]`, false, ""},
 		{"bare host is not a root domain row", `[{"kind":"root_domain","value":"example.com"}]`,
-			`["other.net"]`, false},
+			`["other.net"]`, false, ""},
 		{"case and trailing dot are the same domain", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"root_domain","value":"EXAMPLE.com."}]`, true},
+			`[{"kind":"root_domain","value":"EXAMPLE.com."}]`, true, ""},
 		{"wildcard is not silently admitted", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"host","value":"*.example.com"}]`, false},
+			`[{"kind":"host","value":"*.example.com"}]`, false, ""},
+		// Real containment: an address inside the parent network is narrower. This
+		// case pinned the old base-address-only check, which refused it; the check
+		// was fixed deliberately (T-031 critic pass), so the expectation moved.
 		{"host inside the parent cidr", `[{"kind":"cidr","value":"10.0.0.0/8"}]`,
-			`[{"kind":"host","value":"10.1.2.3"}]`, false},
+			`[{"kind":"host","value":"10.1.2.3"}]`, true, ""},
 		{"host on the cidr base address", `[{"kind":"cidr","value":"10.0.0.0/8"}]`,
-			`[{"kind":"host","value":"10.0.0.0"}]`, true},
+			`[{"kind":"host","value":"10.0.0.0"}]`, true, ""},
 		{"host outside the parent cidr", `[{"kind":"cidr","value":"10.0.0.0/8"}]`,
-			`[{"kind":"host","value":"192.168.1.5"}]`, false},
+			`[{"kind":"host","value":"192.168.1.5"}]`, false, ""},
 		{"narrower cidr than the parent", `[{"kind":"cidr","value":"10.0.0.0/8"}]`,
-			`[{"kind":"cidr","value":"10.1.2.0/24"}]`, false},
+			`[{"kind":"cidr","value":"10.1.2.0/24"}]`, true, ""},
 		{"one good row does not excuse a bad row", `[{"kind":"root_domain","value":"example.com"}]`,
-			`[{"kind":"subdomain","value":"app.example.com"},{"kind":"root_domain","value":"other.net"}]`, false},
+			`[{"kind":"subdomain","value":"app.example.com"},{"kind":"root_domain","value":"other.net"}]`, false, ""},
 		{"malformed scope is refused, not ignored", `[{"kind":"root_domain","value":"example.com"}]`,
-			`{"kind":"root_domain","value":"other.net"}`, false},
+			`{"kind":"root_domain","value":"other.net"}`, false, "invalid_scope"},
 		{"parent with no scope admits a narrower one", `{}`,
-			`[{"kind":"subdomain","value":"app.example.com"}]`, true},
+			`[{"kind":"subdomain","value":"app.example.com"}]`, true, ""},
 	}
 
 	for i, tc := range cases {
@@ -66,8 +70,18 @@ func TestScopeSubsetRefusesWideningAttempts(t *testing.T) {
 				if err == nil {
 					t.Fatalf("case %d: widening scope was admitted", i)
 				}
-				if ref, ok := err.(*ErrRefusal); !ok || ref.Reason != "scope_widening" {
-					t.Fatalf("case %d: err=%v want a scope_widening refusal", i, err)
+				ref, ok := err.(*ErrRefusal)
+				if !ok {
+					t.Fatalf("case %d: err=%v want a typed refusal", i, err)
+				}
+				// The reason code is the part a reviewer reads: a widening refused for
+				// the wrong reason is a different bug, so each case names its own.
+				want := tc.reason
+				if want == "" {
+					want = "scope_widening"
+				}
+				if ref.Reason != want {
+					t.Fatalf("case %d: reason=%q want %q", i, ref.Reason, want)
 				}
 			}
 		})
