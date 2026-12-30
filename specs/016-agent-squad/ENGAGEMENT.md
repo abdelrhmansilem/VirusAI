@@ -52,7 +52,7 @@ for 016 only.
 | B2a | T-02: role manifest + delegate tool + scope/depth caps + structured result | DONE (reviewed, G-scope fix green) |
 | B2b | T-04 + server half of T-05: review tools, report guard, HTTP path, coverage view | DONE (reviewed, green) |
 | T-06 | verification notes, one per gate, captured command output | DONE (6 notes in verify/) |
-| T-07 | QA against every FR and SC, end-to-end local run | SHIP (QA re-gate 2026-11-19 20:03, see QA.md) |
+| T-07 | QA against every FR and SC, end-to-end local run | SHIP (QA re-gate 2026-12-30 at 25a9d06, see QA.md §9 and verify/T-07.md) |
 
 ## Gates
 
