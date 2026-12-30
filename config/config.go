@@ -57,36 +57,75 @@ func BaseDir() string {
 
 // defaultKeyDir returns the per-user location for jwt.key and secret.key.
 func defaultKeyDir() string {
-	switch runtime.GOOS {
+	home, _ := os.UserHomeDir()
+	return keyDirFor(runtime.GOOS, os.Getenv, home)
+}
+
+// keyDirFor is the platform rule as a pure function, so all three targets are
+// testable on any one of them. Keys are data, not configuration: on Linux they
+// belong under XDG_DATA_HOME (FR-009), not XDG_CONFIG_HOME.
+func keyDirFor(goos string, getenv func(string) string, home string) string {
+	switch goos {
 	case "windows":
-		if app := os.Getenv("APPDATA"); app != "" {
+		if app := getenv("APPDATA"); app != "" {
 			return filepath.Join(app, "VirusAI", "keys")
 		}
 	case "darwin":
-		if home, err := os.UserHomeDir(); err == nil {
+		if home != "" {
 			return filepath.Join(home, "Library", "Application Support", "VirusAI", "keys")
 		}
 	default:
-		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		if xdg := getenv("XDG_DATA_HOME"); xdg != "" {
 			return filepath.Join(xdg, "virusai", "keys")
 		}
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, ".config", "virusai", "keys")
+		if home != "" {
+			return filepath.Join(home, ".local", "share", "virusai", "keys")
 		}
 	}
 	return filepath.Join(BaseDir(), "keys")
 }
 
+// legacyKeyDirs lists places a key may already exist from an earlier release,
+// newest-first. They are sources for the copy below, never destinations: the
+// Linux default moved from XDG_CONFIG_HOME to XDG_DATA_HOME (FR-009), and an
+// existing key must be migrated rather than regenerated, or every pinned
+// desktop session breaks on upgrade.
+func legacyKeyDirs(getenv func(string) string, home string) []string {
+	dirs := []string{BaseDir()}
+	if goos := runtime.GOOS; goos != "windows" && goos != "darwin" {
+		if xdg := getenv("XDG_CONFIG_HOME"); xdg != "" {
+			dirs = append(dirs, filepath.Join(xdg, "virusai", "keys"))
+		}
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, ".config", "virusai", "keys"))
+		}
+	}
+	return dirs
+}
+
 // copyLegacyKeys copies jwt.key / secret.key from the legacy base dir into dst
 // when they are missing there. Originals are never deleted.
 func copyLegacyKeys(dst string) {
+	home, _ := os.UserHomeDir()
+	copyLegacyKeysFrom(dst, legacyKeyDirs(os.Getenv, home))
+}
+
+// copyLegacyKeysFrom copies each key from the first legacy directory that has
+// it. Originals are never deleted, and a key already present in dst wins.
+func copyLegacyKeysFrom(dst string, sources []string) {
 	for _, name := range []string{"jwt.key", "secret.key"} {
 		dstPath := filepath.Join(dst, name)
 		if _, err := os.Stat(dstPath); err == nil {
 			continue
 		}
-		if data, err := os.ReadFile(filepath.Join(BaseDir(), name)); err == nil {
-			_ = os.WriteFile(dstPath, data, 0o600)
+		for _, src := range sources {
+			if src == "" || src == dst {
+				continue
+			}
+			if data, err := os.ReadFile(filepath.Join(src, name)); err == nil {
+				_ = os.WriteFile(dstPath, data, 0o600)
+				break
+			}
 		}
 	}
 }

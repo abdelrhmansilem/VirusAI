@@ -70,10 +70,63 @@ func TestKeyDirOverrideAndDefault(t *testing.T) {
 	if got := KeyDir(); got != dir && got != filepathAbs(dir) {
 		t.Fatalf("override: got %q want %q", got, dir)
 	}
-	// legacy copy
-	legacyDir := t.TempDir()
-	// simulate BaseDir by placing keys next to... BaseDir() is "." under go test; use env override for legacy? Instead test copy by setting base? We'll just check per-user path on non-windows not crash.
-	_ = legacyDir
+}
+
+// TestKeyDirPerPlatform pins the three per-user locations without depending on
+// the host OS: the rule is a pure function of GOOS, the environment and home.
+func TestKeyDirPerPlatform(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name string
+		goos string
+		env  map[string]string
+		home string
+		want string
+	}{
+		{"windows uses APPDATA", "windows", map[string]string{"APPDATA": `C:\\Users\\ana\\AppData\\Roaming`}, `C:\\Users\\ana`, filepath.Join(`C:\\Users\\ana\\AppData\\Roaming`, "VirusAI", "keys")},
+		{"darwin uses Application Support", "darwin", nil, "/Users/ana", "/Users/ana/Library/Application Support/VirusAI/keys"},
+		{"linux uses XDG_DATA_HOME", "linux", map[string]string{"XDG_DATA_HOME": "/home/ana/.local/share"}, "/home/ana", "/home/ana/.local/share/virusai/keys"},
+		{"linux falls back to ~/.local/share", "linux", nil, "/home/ana", "/home/ana/.local/share/virusai/keys"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := keyDirFor(tc.goos, env(tc.env), tc.home); got != tc.want {
+				t.Fatalf("keyDirFor(%s) = %q, want %q", tc.goos, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestKeyDirMigrationKeepsExistingKey is FR-009's other half: a key written by
+// an earlier release is copied, not regenerated, so pinned sessions survive the
+// move to the per-user directory.
+func TestKeyDirMigrationKeepsExistingKey(t *testing.T) {
+	legacy := t.TempDir()
+	dst := t.TempDir()
+	original := []byte("-----BEGIN PRIVATE KEY-----\nlegacy\n")
+	if err := os.WriteFile(filepath.Join(legacy, "jwt.key"), original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copyLegacyKeysFrom(dst, []string{legacy})
+	got, err := os.ReadFile(filepath.Join(dst, "jwt.key"))
+	if err != nil {
+		t.Fatalf("jwt.key was not migrated: %v", err)
+	}
+	if string(got) != string(original) {
+		t.Fatalf("migrated key = %q, want the original bytes", got)
+	}
+	// A key already in the destination is never overwritten by an older copy.
+	newer := []byte("current")
+	if err := os.WriteFile(filepath.Join(dst, "jwt.key"), newer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copyLegacyKeysFrom(dst, []string{legacy})
+	got, _ = os.ReadFile(filepath.Join(dst, "jwt.key"))
+	if string(got) != string(newer) {
+		t.Fatalf("existing key was overwritten: %q", got)
+	}
 }
 
 func filepathAbs(p string) string {
