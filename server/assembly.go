@@ -52,9 +52,10 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 						reg.Add(s)
 					}
 				}
-				if len(reg.List()) == 0 {
-					reg = nil
-				}
+				// 005B T013: only what this agent may actually load - a degraded
+				// skill is not listed, and an unreadable manifest or a role-less
+				// agent yields nothing rather than everything.
+				reg = gateRegistry(reg, skillDir, a.Role)
 			}
 		}
 		// A server named by any visible skill's `mcps:` is skill-gated: its tools
