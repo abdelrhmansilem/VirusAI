@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeStrixSource builds a throwaway Strix-shaped source tree: flat
@@ -132,6 +133,10 @@ func TestImportIdempotent(t *testing.T) {
 	}
 	// T010 says "zero writes", which is a property of the file, not of its bytes:
 	// an unconditional rewrite leaves identical content and a touched mtime.
+	// Filesystem mtime has one-second resolution on many systems, so two runs in
+	// the same second would report an unchanged mtime even if the file had been
+	// rewritten. Wait past the granularity or the assertion proves nothing.
+	time.Sleep(1100 * time.Millisecond)
 	manifestPath := filepath.Join(dest, "library.json")
 	m1, err := os.Stat(manifestPath)
 	if err != nil {

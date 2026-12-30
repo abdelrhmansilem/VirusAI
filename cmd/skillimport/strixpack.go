@@ -339,12 +339,23 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 		if err != nil {
 			return res, err
 		}
+		// imported_at records when this content was imported, so a re-import of
+		// unchanged content keeps the original timestamp. Bumping it every run made
+		// library.json differ on every import even when nothing had changed, which
+		// broke T010's "zero writes on the second run" while looking harmless.
+		importedAt := nowRFC3339()
+		if idx := manifest.entryIndex(sk.name); idx >= 0 {
+			prev := manifest.Skills[idx]
+			if prev.SHA256 == hashOf(sk.body) && prev.Status == status && prev.Pack == defaultStrixPack {
+				importedAt = prev.ImportedAt
+			}
+		}
 		entry := LibraryEntry{
 			Name:       sk.name,
 			Dir:        toSlash(filepath.Join(defaultStrixPack, sk.category, sk.sourceName)),
 			Source:     "usestrix/strix",
 			SourceRef:  opts.sourceRef,
-			ImportedAt: nowRFC3339(),
+			ImportedAt: importedAt,
 			SHA256:     hashOf(sk.body),
 			Trust:      "third-party",
 			Tags:       []string{sk.category},
