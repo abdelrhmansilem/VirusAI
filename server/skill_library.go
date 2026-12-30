@@ -244,6 +244,27 @@ func libraryEntryNameMatchesDir(e LibraryEntry) bool {
 	return base == e.Name || strings.HasSuffix(e.Name, "-"+base)
 }
 
+// skillDirForName resolves where an existing skill lives, for the callers that
+// read or edit one skill by name. A first-party skill sits at <skillDir>/<name>; a
+// 005B pack skill sits at <skillDir>/<pack>/<category>/<source-name> and only the
+// manifest knows that path. Building <skillDir>/<name> by hand is the mistake that
+// made pack skills look missing here, in the importer's verify, and on the page.
+func (s *Server) skillDirForName(name string) (string, bool) {
+	if dir := filepath.Join(s.skillDir, name); dirExistsAt(dir) {
+		return dir, true
+	}
+	if m, err := LoadSkillLibrary(filepath.Join(s.skillDir, "library.json")); err == nil {
+		for _, e := range m.Skills {
+			if e.Name != name {
+				continue
+			}
+			dir := libraryEntryDir(s.skillDir, e)
+			return dir, dirExistsAt(dir)
+		}
+	}
+	return filepath.Join(s.skillDir, name), false
+}
+
 // ValidateLibraryEntry checks the structural contract of one manifest row:
 // name agreeing with the directory, the FR-001 trust vocabulary, and a full-hash
 // sha256. Returns the reason string when invalid, "" when fine.

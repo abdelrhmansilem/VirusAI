@@ -9,8 +9,10 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -78,5 +80,44 @@ func TestFirstPartyEntryStillResolvesUnderSkillsDir(t *testing.T) {
 	}
 	if SkillEntryModified(entry, skillsDir) {
 		t.Fatal("a first-party row is served from <skillsDir>/<name>, whatever absolute dir it recorded")
+	}
+}
+
+// One helper, both shapes: every caller that reads or edits an existing skill by
+// name has to resolve the same way, or the same bug comes back a fifth time.
+func TestSkillDirForNameResolvesBothShapes(t *testing.T) {
+	skillsDir := t.TempDir()
+	pack := writePackSkill(t, skillsDir, "strix", "cloud", "aws", "# AWS\n")
+
+	firstParty := filepath.Join(skillsDir, "report-writing")
+	if err := os.MkdirAll(firstParty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(firstParty, "SKILL.md"), []byte("# Report\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := LibraryManifest{Skills: []LibraryEntry{
+		pack,
+		{Name: "report-writing", Dir: "/imported/on/another/machine/skills/report-writing", SHA256: strings.Repeat("a", 64), Trust: "first-party"},
+	}}
+	raw, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skillsDir, "library.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{skillDir: skillsDir}
+
+	if dir, ok := s.skillDirForName("cloud-aws"); !ok || dir != filepath.Join(skillsDir, "strix", "cloud", "aws") {
+		t.Errorf("pack row resolved to %q ok=%v, want the manifest dir", dir, ok)
+	}
+	if dir, ok := s.skillDirForName("report-writing"); !ok || dir != firstParty {
+		t.Errorf("first-party row resolved to %q ok=%v, want %q", dir, ok, firstParty)
+	}
+	if _, ok := s.skillDirForName("does-not-exist"); ok {
+		t.Error("an unknown name must not resolve")
 	}
 }
