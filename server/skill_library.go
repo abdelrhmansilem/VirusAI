@@ -71,7 +71,11 @@ type LibraryManifest struct {
 
 // LoadSkillLibrary reads skills/library.json. A missing file is not an error:
 // the caller then treats every on-disk skill as hand-written (plan §4), so
-// (nil, nil) means "no manifest, fall back to loader-only behaviour".
+// (nil, nil) means "no manifest". The skill gate (skill_gate.go) is what decides
+// what that means for an agent: it offers the skills as before but logs that
+// their requirement status is unknown, rather than pretending the manifest was
+// read. An unreadable or corrupt manifest is an error and the gate offers
+// nothing.
 func LoadSkillLibrary(path string) (*LibraryManifest, error) {
 	raw, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
