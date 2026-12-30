@@ -125,6 +125,8 @@ func TestCustomHTTPRenderedTargetGated(t *testing.T) {
 		}
 	}
 
+	g.declareScope(t, task, host)
+
 	// The template's own URL, wait bound 0: blocked at once, nothing sent, the
 	// request open with the rendered URL as its input.
 	out, isErr := callTool(t, fixed, gatedCtx(task, 0), `{}`, nil)
@@ -224,6 +226,7 @@ func TestCustomCommandRenderedTargetGated(t *testing.T) {
 	if got := intercept.ExtractTargets("probe_cmd", []byte(`{"sub":"api"}`)); len(got) != 0 {
 		t.Fatalf("the hook reads %+v; the test needs a target only the rendering shows", got)
 	}
+	g.declareScope(t, task, "198.51.100.7", "example.com")
 	tc := &actool.ToolContext{WorkingDir: dir}
 
 	for _, c := range []struct {

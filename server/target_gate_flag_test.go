@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"net"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -67,6 +68,23 @@ func (g *gateServer) newTask(t *testing.T, opts db.TaskCreateOptions) *Task {
 	created, err := g.m.CreateTaskWithOptions("target gate flag", "flag, pins and decisions", opts)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A task acts inside a declared scope: the target gate admits a pin only for
+	// a host the task's scope source admits, and a task that declares nothing is
+	// refused with TARGET_OUT_OF_SCOPE. The fixture declares the example hosts
+	// these tests fetch, plus the loopback address their servers listen on.
+	scopeID, err := strconv.ParseInt(created.ID, 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"example.com", "example", "127.0.0.1", "198.51.100.7", "203.0.113.7"} {
+		kind := "root_domain"
+		if net.ParseIP(host) != nil {
+			kind = "ip"
+		}
+		if _, err := g.m.pg.Assets().AddAgentScope(scopeID, kind, host, "target gate fixture", "manual"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	g.cleanupTask(t, created.ID)
 	task, ok := g.m.Task(created.ID)

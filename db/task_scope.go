@@ -354,6 +354,28 @@ func (s *AssetStore) ScopeAllowsHost(taskID int64, host string) (bool, error) {
 	return ScopeRowsAllowHost(rows, host), nil
 }
 
+// TaskHasNoScope reports that a task declares nothing at all: it has no scope
+// rows of its own and none inherited from a source task. The proxy scope gate
+// admits no host for such a task, so an approval of a target can never be
+// honoured on it. A load error is returned to the caller, which must deny.
+func (s *AssetStore) TaskHasNoScope(taskID int64) (bool, error) {
+	if taskID <= 0 {
+		return false, nil
+	}
+	direct, err := s.ListTaskScope(taskID)
+	if err != nil {
+		return false, err
+	}
+	if len(direct) > 0 {
+		return false, nil
+	}
+	rows, err := s.ListTaskScopeWithSources(taskID)
+	if err != nil {
+		return false, err
+	}
+	return len(rows) == 0, nil
+}
+
 // CoverageAsset is one in-scope asset (used for the untested backlog sample).
 type CoverageAsset struct {
 	ID    int64  `json:"id"`

@@ -137,7 +137,7 @@ func TestPinnedDialStoredExemptionDialsCheckedAddresses(t *testing.T) {
 	rec.route("198.51.100.20:"+port, srv.Listener.Addr().String())
 	rec.route("10.0.0.5:"+port, srv.Listener.Addr().String())
 	storedExemptions(t, d, db.TargetExemption{Host: "pkg.example", Port: atoiPort(t, port)})
-	scope := taskScope(t, d, ic, time.Minute)
+	scope := taskScope(t, d, ic, time.Minute, "pkg.example")
 	ctx := WithTargetScope(t.Context(), scope)
 	u := "http://pkg.example:" + port + "/"
 

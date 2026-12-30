@@ -250,6 +250,8 @@ var targetGuidance = map[string]string{
 	intercept.TargetRuleBlocked: "The call was not executed and no approval was requested. " +
 		"The operator's rules exclude this target: do not reach it another way.",
 	intercept.TargetTooMany: "The call was not executed and no approval was requested. Name fewer new targets per call.",
+	intercept.TargetOutOfScope: "The call was not executed and no approval was requested. This task declares no scope, so nothing is in scope: " +
+		"declare the target in the task scope first, then approve it.",
 	intercept.TargetGateUnavailable: "The call was not executed. This is a failure on the platform side, not a block by the target. " +
 		"Retry the same call later, or report the failure.",
 }
