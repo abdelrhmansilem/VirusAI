@@ -112,7 +112,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "POST /api/findings/{id}/validate", s.findingValidate)
 	handleRoute(mux, "POST /api/findings/{id}/evidence", s.findingAttachEvidence)
 	handleRoute(mux, "GET /api/findings/{id}/events", s.findingEvents)
-	handleRoute(mux, "PUT /api/findings/{id}/status", s.findingSetStatus) // 020b T016: triage move, with who and why
+	handleRoute(mux, "PUT /api/findings/{id}/status", s.findingSetStatus)
+	// 020b T022: the export set, listed and downloadable per task.
+	handleRoute(mux, "GET /api/tasks/{id}/exports", s.taskExports)
+	handleRoute(mux, "GET /api/tasks/{id}/exports/{name...}", s.taskExportFile) // 020b T016: triage move, with who and why
 	handleRoute(mux, "GET /api/findings/{id}/reviews", s.findingReviews)
 	handleRoute(mux, "POST /api/tasks/{id}/coverage/record", s.findingRecordCoverage)
 	handleRoute(mux, "GET /api/tasks/{id}/squad-coverage", s.squadCoverage)
