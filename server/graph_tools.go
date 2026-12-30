@@ -59,12 +59,31 @@ func (s *Server) squadCoordinatorFor(taskID int64) *agent.Coordinator {
 // squadNodeForTask resolves a task's own agent-graph node. A squad child is a
 // node in its PARENT's graph (tasks.parent_ref); the root is the root vertex of
 // its own graph. nil when the task has no graph yet.
+// parentRefOf reports the task's parent task id. A child task spawned by the
+// squad hook gets its parent edge written to the row after the task exists, so
+// the live DTO can still be empty when the child's own run resolves its graph
+// node — read the row in that case rather than mistaking the child for a root.
+func (s *Server) parentRefOf(taskID int64) string {
+	if taskID <= 0 {
+		return ""
+	}
+	id := strconv.FormatInt(taskID, 10)
+	if t, ok := s.m.Task(id); ok && t != nil && t.ParentRef != "" {
+		return t.ParentRef
+	}
+	var ref string
+	if err := s.m.PG().QueryRow(`SELECT parent_ref FROM tasks WHERE id=$1`, taskID).Scan(&ref); err != nil {
+		return ""
+	}
+	return ref
+}
+
 func (s *Server) squadNodeForTask(taskID int64) (*db.AgentNode, *agent.Coordinator) {
 	if taskID <= 0 || s.m == nil {
 		return nil, nil
 	}
-	if t, ok := s.m.Task(strconv.FormatInt(taskID, 10)); ok && t.ParentRef != "" {
-		if parentID, err := strconv.ParseInt(t.ParentRef, 10, 64); err == nil && parentID > 0 {
+	if ref := s.parentRefOf(taskID); ref != "" {
+		if parentID, err := strconv.ParseInt(ref, 10, 64); err == nil && parentID > 0 {
 			if c := s.squadCoordinatorFor(parentID); c != nil {
 				if nodes, err := c.DB.ListByTask(parentID); err == nil {
 					for _, n := range nodes {
@@ -295,10 +314,14 @@ func (s *Server) resumeSquadNodeForTask(taskID string) {
 // left alone, so the notice is sent at most once.
 func (s *Server) onSquadTerminal(taskID int64, status, endReason string) {
 	t, ok := s.m.Task(strconv.FormatInt(taskID, 10))
-	if !ok || t == nil || t.ParentRef == "" {
+	if !ok || t == nil {
 		return
 	}
-	parentID, err := strconv.ParseInt(t.ParentRef, 10, 64)
+	ref := s.parentRefOf(taskID)
+	if ref == "" {
+		return
+	}
+	parentID, err := strconv.ParseInt(ref, 10, 64)
 	if err != nil || parentID <= 0 {
 		return
 	}
