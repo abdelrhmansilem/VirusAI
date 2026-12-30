@@ -63,7 +63,22 @@ func (d *DB) writeTier(ctx context.Context, findingID int64, actor, role, princi
 		return false, "", err
 	}
 	defer tx.Rollback()
+	ok, refusal, err := writeTierInTx(ctx, tx, findingID, actor, role, principal, target, reason, evidenceJSON, ownsClass, decision)
+	if err != nil {
+		return false, "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, "", err
+	}
+	return ok, refusal, nil
+}
 
+// writeTierInTx is the same decision and write inside a caller's transaction, so
+// a review row, its tier event and its lifecycle transition are one commit. A
+// refusal still writes the violation row; the caller commits that row even when
+// the rest of its work is abandoned, which is how an attempted escalation
+// survives the refusal that stopped it.
+func writeTierInTx(ctx context.Context, tx *sql.Tx, findingID int64, actor, role, principal, target, reason, evidenceJSON string, ownsClass, decision bool) (bool, string, error) {
 	f, err := loadTierView(ctx, tx, findingID)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -86,9 +101,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'violation')`,
 			findingID, f.CurrentTier, target, actor, role, principal, message, evidenceJSON); err != nil {
 			return false, "", err
 		}
-		if err := tx.Commit(); err != nil {
-			return false, "", err
-		}
 		return false, message, nil
 	}
 
@@ -99,9 +111,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'tier')`,
 		return false, "", err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE findings SET validation_tier=$1 WHERE id=$2`, target, findingID); err != nil {
-		return false, "", err
-	}
-	if err := tx.Commit(); err != nil {
 		return false, "", err
 	}
 	return true, "", nil
