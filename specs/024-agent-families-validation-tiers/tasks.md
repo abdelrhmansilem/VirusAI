@@ -30,7 +30,7 @@
       specialist_validated, and that tier does not exist until T030 adds it. Writing the
       rule and the state it constrains together keeps one PR from adding a column the
       next PR would have to justify.
-- [ ] T030 State machine extension: ladder tiers + actor check (finder != validator). Acceptance: SC-002 test.
+- [x] T030 State machine extension: ladder tiers + actor check (finder != validator). Acceptance: SC-002 test. Done: evidence/024-T030-tier-machine.md, split a/b/c/d. The tier is its own column, and two guards keep approved/rejected reachable only from the operator endpoint.
 - [ ] T031 Review rows: critic + validator verdicts with evidence paths + kill-condition. Acceptance: row written on each review.
 - [ ] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded.
 - [ ] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export.
