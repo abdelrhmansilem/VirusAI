@@ -29,7 +29,7 @@ func TestReviewCritiqueAtomic(t *testing.T) {
 	id, _, taskID := buildFindingToState(t, d, marker, LifecycleCandidate)
 	defer d.DeleteTask(taskID)
 
-	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id, Actor: "critic-actor", Role: "critic", Verdict: "survives",
 		KillConditions: `[{"condition":"clean-session repro fails"}]`,
 		Target:         LifecycleCritiqued, Reason: "critique complete",
@@ -78,7 +78,7 @@ func TestReviewValidationAtomic(t *testing.T) {
 	id, _, taskID := buildFindingToState(t, d, marker, LifecycleCritiqued)
 	defer d.DeleteTask(taskID)
 
-	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id, Actor: "validator-actor", Role: "validator", Verdict: "reproduced",
 		Gates:    `[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`,
 		Evidence: `[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean-session/1"}]`,
@@ -125,7 +125,7 @@ func TestReviewSelfValidationWritesViolationNoRow(t *testing.T) {
 
 	// found_by is "finder" (set by buildFindingToState); the finder attempts its
 	// own review with an otherwise-valid critique row.
-	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id, Actor: "finder", Role: "validator", Verdict: "survives",
 		KillConditions: `[{"condition":"anything"}]`,
 		Target:         LifecycleCritiqued, Reason: "my own finding",
@@ -171,7 +171,7 @@ func TestReviewRefusedLeavesNoOrphanRow(t *testing.T) {
 	defer d.DeleteTask(taskID)
 
 	// A finder role lacks validate: decide() refuses before any row is written.
-	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id, Actor: "peer", Role: "recon", Verdict: "survives",
 		KillConditions: `[{"condition":"anything"}]`,
 		Target:         LifecycleCritiqued, Reason: "nope",
@@ -202,7 +202,7 @@ func TestReviewWritesValidatedBy(t *testing.T) {
 	m1 := reviewMarker("vb-critique")
 	id1, _, taskID1 := buildFindingToState(t, d, m1, LifecycleCandidate)
 	defer d.DeleteTask(taskID1)
-	if ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	if ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id1, Actor: "critic-actor", Role: "critic", Verdict: "survives",
 		KillConditions: `[{"condition":"x"}]`, Target: LifecycleCritiqued, Reason: "critique",
 	}); err != nil || !ok {
@@ -220,7 +220,7 @@ func TestReviewWritesValidatedBy(t *testing.T) {
 	m2 := reviewMarker("vb-validation")
 	id2, _, taskID2 := buildFindingToState(t, d, m2, LifecycleCritiqued)
 	defer d.DeleteTask(taskID2)
-	if ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	if ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id2, Actor: "validator-actor", Role: "validator", Verdict: "reproduced",
 		Gates:    `[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`,
 		Evidence: `[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean/1"}]`,

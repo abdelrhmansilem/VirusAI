@@ -103,7 +103,7 @@ func TestValidationWritesItsReviewRowWithTheTier(t *testing.T) {
 	}
 	code, out = request(http.MethodPost, fmt.Sprintf("/api/findings/%d/validate", id),
 		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],`+
-			`"poc_artifact":"poc/2","replay_artifact":"clean/2","verdict":"reproduced","tier":"poc_verified"}`)
+			`"poc_artifact":"poc/2","replay_artifact":"clean/2","verdict":"reproduced","tier":"replay_stable"}`)
 	if code != http.StatusOK {
 		t.Fatalf("validate: code=%d out=%v", code, out)
 	}
@@ -116,20 +116,20 @@ func TestValidationWritesItsReviewRowWithTheTier(t *testing.T) {
 		t.Fatalf("want a critique and a validation row, got %d", len(rows))
 	}
 	v := rows[1]
-	if v.Stage != "validation" || v.Tier != db.TierPocVerified {
+	if v.Stage != "validation" || v.Tier != db.TierReplayStable {
 		t.Fatalf("validation row = %+v", v)
 	}
 	if v.Evidence == "" || v.Evidence == "[]" {
 		t.Fatalf("validation row lost its evidence paths: %q", v.Evidence)
 	}
-	if got := findingTier(t, pg, id); got != db.TierPocVerified {
-		t.Fatalf("finding tier = %q, want %q", got, db.TierPocVerified)
+	if got := findingTier(t, pg, id); got != db.TierReplayStable {
+		t.Fatalf("finding tier = %q, want %q", got, db.TierReplayStable)
 	}
 	events, err := pg.TierHistory(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 || events[0].ToTier != db.TierSpecialistValidated || events[1].ToTier != db.TierPocVerified {
+	if len(events) != 2 || events[0].ToTier != db.TierSpecialistValidated || events[1].ToTier != db.TierReplayStable {
 		t.Fatalf("tier events = %+v", events)
 	}
 	if events[1].EventType != "tier" {

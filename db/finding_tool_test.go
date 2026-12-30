@@ -40,7 +40,7 @@ func TestAddToolFindingEntersCandidate(t *testing.T) {
 	}
 
 	// Same review path as a human-found finding.
-	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
+	ok, reason, err := d.WriteReviewAndTransition(ctx, &ReviewWrite{
 		FindingID: id, Actor: "critic-actor", Role: "critic", Verdict: "survives",
 		KillConditions: `[{"condition":"clean repro fails"}]`,
 		Target:         LifecycleCritiqued, Reason: "critique",
