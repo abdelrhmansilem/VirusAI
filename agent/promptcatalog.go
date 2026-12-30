@@ -1,5 +1,7 @@
 package agent
 
+import "github.com/abdelrhmansilem/virusai/agent/families"
+
 // This file turns the built-in agents' "default prompt body" (section [A]) into an
 // enumerable catalog that the server can idempotently seed into the agent_prompts
 // table — mirroring toolcatalog.go's BuiltinToolSeeds().
@@ -146,4 +148,16 @@ func BuiltinPromptSeeds() map[string]string {
 		"auto":      autoDefaultTmpl,
 		"pentest":   pentestDefaultTmpl,
 	}
+}
+
+// FamilyPromptSeeds renders one prompt per phase-024 family role (T011). The
+// class sets are read from agent/families/manifest.json rather than copied into
+// a Go string, so a prompt cannot claim a class the registry does not give the
+// role, and a taxonomy change moves the prompt with it.
+func FamilyPromptSeeds() (map[string]string, error) {
+	m, err := families.Load()
+	if err != nil {
+		return nil, err
+	}
+	return m.Prompts()
 }
