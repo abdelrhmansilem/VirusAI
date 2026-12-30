@@ -313,6 +313,7 @@ const (
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
 	// VIRUSAI_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
+	settingLogLevel     = "log_level" // debug|info|warn|error; see logsink.go (FR-15)
 	// defaultWebSearchBackend is used when web search is on but no backend was picked.
 	defaultWebSearchBackend = "ddgs"
 	// deepSeekWebSearchBackend borrows the active LLM profile instead of its own

@@ -281,6 +281,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		// differ from the triggers' business cadence, and neither's failures drag the other down — a stuck push must not affect agent triggers.
 		go newNotifier(s).Run(s.ctx)
 		logSink.SetDB(ctx, m.pg) // restore last 100 log rows and enable async persistence
+		applyLogLevel(m.pg)      // FR-15: the stored threshold, else debug in a source build
 	}
 	// precedence: persisted DB config > env.
 	if cfg, ok := s.loadLLMConfig(); ok {
@@ -3405,6 +3406,7 @@ func (s *Server) settingsPayload() map[string]any {
 	}
 	limits := notifyLimits(s.m.pg)
 	return map[string]any{
+		"log_level":                logSink.Level(), // debug|info|warn|error (FR-15)
 		"traffic_capture":          s.m.TrafficEnabled(),
 		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
 		"llm_record":               s.m.LLMRecordEnabled(),
@@ -3517,6 +3519,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyAssetsMaxShown  *int `json:"notify_assets_max_shown"`
 		// Target noise profile: off|quiet|balanced|aggressive; null = unchanged. Applies to the next request, no agent rebuild.
 		NoiseProfile *string `json:"noise_profile"`
+		// Backend log threshold: debug|info|warn|error; null = unchanged. Applies immediately to the log
+		// ring, the persisted rows and the live stream; the terminal keeps every line (FR-15).
+		LogLevel *string `json:"log_level"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -3535,6 +3540,16 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		egress.SetProfile(noise)
+	}
+	if req.LogLevel != nil {
+		if !logSink.SetLevel(*req.LogLevel) {
+			writeErr(w, 400, "log_level must be debug, info, warn or error")
+			return
+		}
+		if err := s.m.pg.SetSetting(settingLogLevel, logSink.Level()); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 	}
 	// A masked placeholder echoed back keeps the stored secret, like null.
 	req.BraveKey, req.TavilyKey = keepIfMasked(req.BraveKey), keepIfMasked(req.TavilyKey)
