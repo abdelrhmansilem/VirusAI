@@ -74,3 +74,19 @@ skipped. `go build ./...` and `gofmt -l .` clean.
 The hunter still has to *read* the cached evidence and say something about it -
 this PR is the mode and the refusal that makes zero outbound requests true. The
 analysis itself is the hunter's existing work on traffic it can already read.
+
+## Fix: a missing row is the default, not an error
+
+The first cut read the mode with `SELECT ... WHERE id = $1` and returned the scan
+error, so an engagement with no row - an older task, a scope whose id no longer
+resolves - came back as `TARGET_GATE_UNAVAILABLE` and the run was refused by a
+question nobody asked. A real run hit exactly that:
+`hunting mode of task 117: sql: no rows in result set`.
+
+The rule is the one the column's default already states: **no row means live**.
+Only a row that exists and cannot be read, or a value that is not one of the two
+modes, is an error. Fixing it in the fixture would have made the test pass and
+left every engagement without a row broken.
+
+`db/task_hunting_mode_test.go` now covers it: a task id the database has no row
+for reads as `live` with no error.

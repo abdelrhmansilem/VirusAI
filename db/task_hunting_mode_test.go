@@ -42,3 +42,20 @@ func TestHuntingModeRoundTrip(t *testing.T) {
 		t.Fatalf("cached evidence = %d (%v), want 0", n, err)
 	}
 }
+
+// A task the database has no row for is the default mode, not a failure: the
+// engagements this column did not exist for are exactly the ones with no value.
+func TestHuntingModeOfAMissingTaskIsLive(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	mode, err := d.HuntingMode(context.Background(), 987654321)
+	if err != nil {
+		t.Fatalf("a missing task must read as live, got %v", err)
+	}
+	if mode != HuntingLive {
+		t.Fatalf("mode = %q, want %q", mode, HuntingLive)
+	}
+}

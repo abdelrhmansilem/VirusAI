@@ -5,6 +5,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -23,10 +25,21 @@ func (d *DB) HuntingMode(ctx context.Context, taskID int64) (string, error) {
 	}
 	var mode string
 	if err := d.QueryRowContext(ctx, `SELECT hunting_mode FROM tasks WHERE id = $1`, taskID).Scan(&mode); err != nil {
+		// A row that is not there is not a row that cannot be read. The default is
+		// live, and an engagement the database has no row for - an older task, a
+		// scope whose id no longer resolves - is exactly the engagement that was
+		// running before this column existed. Only a row that exists and cannot be
+		// read, or a value that is not a mode, is an error.
+		if errors.Is(err, sql.ErrNoRows) {
+			return HuntingLive, nil
+		}
 		return "", fmt.Errorf("hunting mode of task %d: %w", taskID, err)
 	}
 	if mode == "" {
-		mode = HuntingLive
+		return HuntingLive, nil
+	}
+	if mode != HuntingLive && mode != HuntingMisconfigCached {
+		return "", fmt.Errorf("hunting mode of task %d is %q, which is not a mode", taskID, mode)
 	}
 	return mode, nil
 }
