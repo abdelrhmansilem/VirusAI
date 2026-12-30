@@ -142,8 +142,18 @@ func (s *Server) assessFindingVerification(ctx context.Context, findingID int64,
 	if err != nil {
 		return db.VerificationNotAssessed, "binding read error: " + err.Error()
 	}
+	return s.assessVerificationFromBindings(ctx, tr.Bindings, poe, quotes)
+}
+
+// assessVerificationFromBindings is the gate itself: the same rules, applied to
+// bindings the caller already holds.
+//
+// It is split out from assessFindingVerification so the gate can run before a
+// finding row exists (020b T012/FR-011). The rules are deliberately unchanged -
+// this is a change of what the gate reads from, not of what it decides.
+func (s *Server) assessVerificationFromBindings(ctx context.Context, bindings []db.FindingTrafficBinding, poe int, quotes []string) (status, note string) {
 	var proofs []db.FindingTrafficBinding
-	for _, b := range tr.Bindings {
+	for _, b := range bindings {
 		if b.Role == "proof" || b.Role == "verification" {
 			proofs = append(proofs, b)
 		}

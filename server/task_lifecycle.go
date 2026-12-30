@@ -1,8 +1,3 @@
-// Task lifecycle: loading tasks from PostgreSQL and building them, creation and
-// metadata edits, pause/queue/admission, status transitions, deletion with its
-// staged rollback, and the per-task notify plumbing.
-//
-// Moved verbatim out of manager.go (FR-06); no behaviour change.
 package server
 
 import (
@@ -16,8 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/abdelrhmansilem/virusai/agent"
@@ -26,63 +19,6 @@ import (
 	"github.com/abdelrhmansilem/virusai/intercept"
 	"github.com/abdelrhmansilem/virusai/traffic"
 )
-
-type Task struct {
-	ID           string `json:"id"`
-	ExpID        int64  `json:"exploration_id"`
-	Name         string `json:"name"` // optional task name; empty = unnamed
-	CategoryID   *int64 `json:"category_id,omitempty"`
-	CategoryName string `json:"category_name,omitempty"`
-	PinnedAt     int64  `json:"pinned_at,omitempty"`
-	Description  string `json:"description"`
-	Goal         string `json:"goal"`
-	CreatedAt    int64  `json:"created_at"`
-	CompletedAt  int64  `json:"completed_at,omitempty"` // unix seconds when a terminal state was reached; 0 = not finished
-	Paused       bool   `json:"paused"`
-	Queued       bool   `json:"queued"` // parked by the concurrency cap, waiting for a free slot to auto-start; true = not started yet
-	// QueuedAt is an internal Unix-nanosecond ordering key. It is deliberately
-	// finer than CreatedAt so several tasks enqueued in the same second retain
-	// their real FIFO order.
-	QueuedAt           int64   `json:"queued_at,omitempty"`
-	QueueMode          string  `json:"queue_mode,omitempty"`
-	ParentRef          string  `json:"parent_ref,omitempty"`     // parent task id (orchestration spawn record)
-	LLMProfileID       *int64  `json:"llm_profile_id,omitempty"` // LLM profile to run this task's planner/worker; nil = use the globally active profile
-	LLMProfileIDs      []int64 `json:"llm_profile_ids,omitempty"`
-	ActiveLLMProfileID *int64  `json:"active_llm_profile_id,omitempty"`
-	LLMChainRevision   int64   `json:"-"`
-	LLMFailoverState   string  `json:"llm_failover_state,omitempty"`
-	// LLMRotate (#85): per-intent round-robin over the task's LLM chain heads.
-	LLMRotate         bool `json:"llm_rotate,omitempty"`
-	rotateMu          sync.Mutex
-	rotateNext        int
-	LLMFailoverReason string  `json:"llm_failover_reason,omitempty"`
-	SourceTaskIDs     []int64 `json:"source_task_ids,omitempty"`
-	CompanyIDs        []int64 `json:"company_ids,omitempty"`
-	Status            string  `json:"status"` // persisted lifecycle status (done/failed/timeout are terminal; empty/other is derived from runtime state)
-	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
-	TimeoutSeconds       int                    `json:"timeout_seconds"`
-	PlanHeartbeatSeconds int                    `json:"plan_heartbeat_seconds"` // planner heartbeat trigger interval (seconds)
-	PlanQuietMode        bool                   `json:"plan_quiet_mode"`        // planner quiet-mode switch (#86), editable mid-run
-	CoverageEnabled      bool                   `json:"coverage_enabled"`       // asset coverage feature switch (fixed at creation, on by default)
-	FirstRunAt           int64                  `json:"first_run_at,omitempty"`
-	DeadlineAt           int64                  `json:"deadline_at,omitempty"`
-	Store                *pgdb.ExplorationStore `json:"-"`
-	Guard                *guard.Guard           `json:"-"`
-	TargetGuard          *guard.Guard           `json:"-"` // planner and main-agent hooks: target gate only
-	notify               chan struct{}
-	lifecycleMu          sync.RWMutex
-	llmMu                sync.RWMutex
-	// targetGate is the task's opt-in to the approval gate for asset targets.
-	// Atomic: it is switched through the API while tool calls read it.
-	targetGate  atomic.Bool
-	interceptor *intercept.Interceptor // owner of the target gate, handed to the scope
-
-	// pendingTriggers accumulates the concrete changes (worker done / finding) that
-	// fired planning rounds since the last one consumed them. The debounce coalesces
-	// a burst into one round, so several may pile up before drainTriggers() clears them.
-	trigMu          sync.Mutex
-	pendingTriggers []agent.TriggerEvent
-}
 
 // taskLifecycleState is an internally consistent view of the mutable task
 // lifecycle and inherited-scope context. Callers must use lifecycleSnapshot and
@@ -226,6 +162,9 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 		return nil, err
 	}
 	t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+	// FR-05: a task's Guard persists what it gates; without this the guard_audit
+	// table stays empty and the audit history dies with the process.
+	t.Guard.SetAuditSink(m.auditSinkFor(pt.ID))
 	m.mu.Lock()
 	m.tasks[t.ID] = t
 	m.active = t.ID
@@ -399,6 +338,7 @@ func (m *Manager) LoadExisting() []*Task {
 			continue
 		}
 		t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+		t.Guard.SetAuditSink(m.auditSinkFor(pt.ID)) // FR-05: reloaded tasks persist their audit too
 		m.tasks[id] = t
 		loaded = append(loaded, t)
 	}

@@ -27,6 +27,15 @@ PostgreSQL 16 server binaries — pgsql/
 Go module dependencies — see go.mod and go.sum
   Each module keeps its own licence; the list and versions are in those files.
 
+Strix v1.7.1 — agent orchestration design (Apache License 2.0)
+  Source: https://github.com/usestrix/strix, revision a1ccf77
+  Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+  Ported: the seven agent lifecycle statuses and their active/terminal sets in
+  agent/graph.go are ported from strix/core/agents.py:25-38. The coordinator,
+  mailboxes, wait/wake and lifecycle around that table are a native Go
+  implementation of the same design; no Strix source is vendored, linked or
+  executed, and no Strix runtime is installed.
+
 --------------------------------------------------------------------------------
 Trademarks and brand
 --------------------------------------------------------------------------------

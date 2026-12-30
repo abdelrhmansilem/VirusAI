@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/abdelrhmansilem/virusai/identities"
 	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/report"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -140,10 +142,13 @@ func compactIntents(ns []*db.Node, parentsOf, yieldsOf map[int64][]int64) []map[
 // One ToolSet is created per planner/worker run; per-run signals live here.
 type ToolSet struct {
 	findingRecorder FindingRecorder
-	as              *db.AssetStore   // asset store (optional; nil = asset tools not available)
-	cs              *db.CompanyStore // company store (optional)
-	ts              *db.ExplorationStore
-	worker          string
+	// reportValidation is the host-injected workspace root and traffic check the
+	// strict report contract needs (020b). Zero value = both checks skipped.
+	reportValidation ReportValidation
+	as               *db.AssetStore   // asset store (optional; nil = asset tools not available)
+	cs               *db.CompanyStore // company store (optional)
+	ts               *db.ExplorationStore
+	worker           string
 	// identityProviderFor is overridden by tests; nil = production adapters.
 	identityProviderFor func(name string) (identities.Provider, error)
 	taskID              int64 // PG tasks.id; 0 when unknown (tests / orchestrator cross-task reads)
@@ -1417,35 +1422,95 @@ func findingWorker(ctx context.Context, poolWorker string) string {
 }
 
 func (t *ToolSet) addFinding() actool.CoreTool {
-	return writeTool("report_finding", "Record a confirmed finding, with evidence providing verifiable proof such as command output and logs. In a task context, pass the current intent_id. The returned finding_id is the standalone finding record ID; finding_node_id is the exploration node ID (the first line keeps that node number).", obj(map[string]any{
-		"vulnclass": str("vulnerability class"), "name": str("vulnerability name"), "severity": str("critical|high|medium|low"), "summary": str("finding summary"),
-		"intent_id": idp("the current task's intent id"), "asset_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "affected asset ids"},
-		"evidence":         str("evidence/PoC text"),
+	return writeTool("report_finding", "File a confirmed vulnerability. The report is strict: fifteen fields are required, because a finding without a reproducible proof, a stated impact, counterevidence and a fix is not something a reader can act on. CVSS is computed by the server from the eight metrics - never send a score. Every refused field comes back in one error so you can correct them all in one call.", obj(map[string]any{
+		// Required (020b FR-001).
+		"title":                      str("one line naming the vulnerability"),
+		"description":                str("what the vulnerability is and where it lives"),
+		"impact":                     str("what an attacker gains, concretely"),
+		"target":                     str("the asset or endpoint affected"),
+		"technical_analysis":         str("the mechanism: why this input reaches that sink"),
+		"poc_description":            str("how the proof is run, step by step"),
+		"poc_script_code":            str("the exact request, command or script that proves it"),
+		"remediation_steps":          str("what to change and how to verify the change"),
+		"evidence":                   str("the output, response or measurement that shows it worked"),
+		"assumptions":                str("what has to hold for this to be exploitable"),
+		"counterevidence":            str("what you tried that did not work, and why the benign explanation is ruled out"),
+		"confidence":                 map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}, "description": "how sure the proof makes you"},
+		"severity_change_conditions": str("what would make this more or less severe"),
+		"fix_effort":                 map[string]any{"type": "string", "enum": []string{"trivial", "low", "medium", "high"}, "description": "effort the fix takes"},
+		"cvss_breakdown": obj(map[string]any{
+			"attack_vector":       map[string]any{"type": "string", "enum": []string{"N", "A", "L", "P"}, "description": "N network, A adjacent, L local, P physical"},
+			"attack_complexity":   map[string]any{"type": "string", "enum": []string{"L", "H"}, "description": "L low, H high"},
+			"privileges_required": map[string]any{"type": "string", "enum": []string{"N", "L", "H"}, "description": "N none, L low, H high"},
+			"user_interaction":    map[string]any{"type": "string", "enum": []string{"N", "R"}, "description": "N none, R required"},
+			"scope":               map[string]any{"type": "string", "enum": []string{"U", "C"}, "description": "U unchanged, C changed"},
+			"confidentiality":     map[string]any{"type": "string", "enum": []string{"N", "L", "H"}, "description": "N none, L low, H high"},
+			"integrity":           map[string]any{"type": "string", "enum": []string{"N", "L", "H"}, "description": "N none, L low, H high"},
+			"availability":        map[string]any{"type": "string", "enum": []string{"N", "L", "H"}, "description": "N none, L low, H high"},
+		}, "attack_vector", "attack_complexity", "privileges_required", "user_interaction", "scope", "confidentiality", "integrity", "availability"),
+		// Optional (020b FR-002).
+		"vulnclass":            str("optional: vulnerability class, used for grouping and for the SARIF rule id"),
+		"name":                 str("optional: a short name, when it differs from the title"),
+		"endpoint":             str("optional: the endpoint or path"),
+		"method":               str("optional: the HTTP method"),
+		"cve":                  str("optional: a CVE id, when one is assigned"),
+		"cwe":                  str("optional: a CWE id such as CWE-79"),
+		"code_locations":       map[string]any{"type": "array", "description": "optional; places in the code, as paths relative to the workspace root", "items": obj(map[string]any{"file": str("relative path"), "start_line": map[string]any{"type": "integer"}, "end_line": map[string]any{"type": "integer"}, "snippet": str("the relevant lines"), "label": str("what this location shows"), "fix_before": str("the code before the fix"), "fix_after": str("the code after the fix")}, "file")},
+		"http_exchange_ids":    map[string]any{"type": "array", "description": "optional; at most 10 real traffic ids from traffic_search, cited once each", "items": map[string]any{"type": "string"}},
+		"confidence_rationale": str("required when confidence is not high: what is missing that keeps it from being high"),
+		"fix_verification":     str("required when a code location carries fix_after: that the fix closes it, that it was reviewed for bypasses, what behaviour it preserves, and how each was checked"),
+		"fix_pr_body":          str("optional: a ready-to-use pull request body for the fix"),
+		// Task wiring.
+		"intent_id":        idp("the current task's intent id"),
+		"asset_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "affected asset ids"},
 		"evidence_hint_id": idp("optional: the hint node ID in this task corresponding to this finding; automatically carries its structured traffic_refs; cannot reference an inherited hint or another finding's hint"),
 		"traffic_refs": map[string]any{"type": "array", "description": "optional; for HTTP/HTTPS findings, first search and verify entry by entry that the requests/responses actually support the finding's conclusion, then fill in real IDs in reproduction order. For TCP and other non-HTTP findings, or when nothing was captured or no exact record is found, omit or pass [] — it does not block reporting; explain why in evidence and provide other verifiable evidence. Don't guess IDs, infer association by domain/time, or re-probe just to pad the packet count. Roles: baseline = normal control / proof = vulnerability proof / verification = supplementary verification / supporting = auxiliary evidence.",
 			"items": obj(map[string]any{"traffic_id": str("a real traffic ID returned by traffic_search"), "role": map[string]any{"type": "string", "enum": []string{"baseline", "proof", "verification", "supporting"}}, "note": str("how this traffic supports the finding's conclusion")}, "traffic_id")},
-		"counterevidence":      str("optional: what you tested that did not work (variants, paths, or bypasses that were blocked or came back negative). Fill it when your confidence is not high; omitting it never blocks reporting."),
-		"confidence_rationale": str("optional: why the conclusion holds (which observation rules out the benign explanation). Fill it when your confidence is not high; omitting it never blocks reporting."),
-	}, "vulnclass", "severity", "summary"), func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+	}, "title", "description", "impact", "target", "technical_analysis", "poc_description", "poc_script_code",
+		"remediation_steps", "evidence", "assumptions", "counterevidence", "confidence",
+		"severity_change_conditions", "fix_effort", "cvss_breakdown"), func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 		var a struct {
-			VulnClass, Name, Severity, Summary, Evidence string
-			Counterevidence                              string            `json:"counterevidence"`
-			ConfidenceRationale                          string            `json:"confidence_rationale"`
-			IntentID                                     json.RawMessage   `json:"intent_id"`
-			AssetIDs                                     []json.RawMessage `json:"asset_ids"`
-			TrafficRefs                                  []db.TrafficRef   `json:"traffic_refs"`
-			EvidenceHintID                               json.RawMessage   `json:"evidence_hint_id"`
+			VulnClass, Name string
+			IntentID        json.RawMessage   `json:"intent_id"`
+			AssetIDs        []json.RawMessage `json:"asset_ids"`
+			TrafficRefs     []db.TrafficRef   `json:"traffic_refs"`
+			EvidenceHintID  json.RawMessage   `json:"evidence_hint_id"`
 		}
 		if err := json.Unmarshal(in, &a); err != nil {
 			return actool.Errorf(err.Error()), nil
+		}
+		if t.ts == nil {
+			return actool.Errorf("report_finding requires a task context; from a platform conversation, hand the finding to the corresponding task via add_task_hint with the existing traffic_refs in the hint, and let the task agent register it. Already-registered findings can be bound later via bind_finding_traffic."), nil
 		}
 		// 019d T012: filing needs the report capability. A find-only role that
 		// reaches this tool is refused here, and the attempt is recorded.
 		if err := RequireStageForTool(ctx, t.ts, t.taskID, findingWorker(ctx, t.worker), "report_finding"); err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
-		if t.ts == nil {
-			return actool.Errorf("report_finding requires a task context; from a platform conversation, hand the finding to the corresponding task via add_task_hint with the existing traffic_refs in the hint, and let the task agent register it. Already-registered findings can be bound later via bind_finding_traffic."), nil
+		// 020b T004 / FR-007: a score the model sent is ignored and recorded. The
+		// schema does not offer these fields, so reaching this branch means the
+		// caller wrote them anyway; that is exactly the attempt worth keeping.
+		supplied, derr := report.DetectSuppliedScores(in)
+		if derr != nil {
+			return actool.Errorf(derr.Error()), nil
+		}
+		var overrides []db.ScoreOverride
+		for _, sc := range supplied {
+			overrides = append(overrides, db.ScoreOverride{Field: sc.Field, Value: sc.Value})
+			log.Printf("[finding] report_finding ignored a model-supplied %s from task %d", sc.Field, t.taskID)
+		}
+		// 020b T005-T010: the strict contract. A payload that is missing anything
+		// required is refused with every reason at once, before anything is written.
+		opts := report.ValidationOptions{}
+		if t.reportValidation.WorkspaceRoot != nil {
+			opts.WorkspaceRoot = t.reportValidation.WorkspaceRoot()
+		}
+		if t.reportValidation.ExchangeExists != nil {
+			opts.ExchangeExists = t.reportValidation.ExchangeExists
+		}
+		payload, perr := report.ParsePayload(in, opts)
+		if perr != nil {
+			return actool.Errorf(perr.Error()), nil
 		}
 		// Auto-binding off: ignore the evidence params instead of rejecting the call.
 		// stripTrafficParameters already removes them from the advertised schema, but
@@ -1463,7 +1528,19 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
+		name := strings.TrimSpace(a.Name)
+		if name == "" {
+			name = payload.Title
+		}
+		input := db.RecordFindingInput{
+			TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID),
+			VulnClass: a.VulnClass, Name: name, Severity: payload.Severity,
+			Summary: payload.Description, Evidence: payload.Evidence, Worker: findingWorker(ctx, t.worker),
+			AssetIDs: pidList(a.AssetIDs), Counterevidence: payload.Counterevidence,
+			ConfidenceRationale: payload.ConfidenceRationale, Confidence: payload.Confidence, CWE: payload.CWE,
+			Scoring:        db.Scoring{Vector: payload.Vector, Score: payload.Score, Severity: payload.Severity},
+			ScoreOverrides: overrides,
+		}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
 			recorded, err = t.findingRecorder.Record(ctx, input, refs)
@@ -1480,7 +1557,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			if iid <= 0 {
 				iid = t.ownerNode
 			}
-			t.notifyFinding(iid, a.Summary)
+			t.notifyFinding(iid, payload.Title)
 		} else if t.notify != nil {
 			t.notify()
 		}
@@ -1492,9 +1569,17 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		}
 		result := struct {
 			*db.RecordedFinding
-			EvidenceStatus string `json:"evidence_status"`
-			EvidenceNote   string `json:"evidence_note,omitempty"`
-		}{RecordedFinding: recorded, EvidenceStatus: "bound"}
+			EvidenceStatus string             `json:"evidence_status"`
+			EvidenceNote   string             `json:"evidence_note,omitempty"`
+			ScoreIgnored   []db.ScoreOverride `json:"score_ignored,omitempty"`
+			ScoreNote      string             `json:"score_note,omitempty"`
+			Severity       string             `json:"severity"`
+			CVSSVector     string             `json:"cvss_vector"`
+			CVSSScore      float64            `json:"cvss_score"`
+		}{RecordedFinding: recorded, EvidenceStatus: "bound", Severity: payload.Severity, CVSSVector: payload.Vector, CVSSScore: payload.Score, ScoreIgnored: overrides}
+		if len(overrides) > 0 {
+			result.ScoreNote = "The CVSS score and vector you sent were ignored and recorded. Scoring comes from the metrics the engine validates, so do not send a score; supply the metrics and let the server compute it."
+		}
 		if len(recorded.Traffic.Bindings) == 0 {
 			result.EvidenceStatus = "not_bound"
 			result.EvidenceNote = "Finding saved without bound traffic. TCP/no-packet cases can proceed normally; if you already have verified HTTP traffic, bind it via the available bind_finding_traffic or the findings page before finishing the evidence handover. Do not create the finding again."

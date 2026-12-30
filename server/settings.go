@@ -1,8 +1,3 @@
-// Settings and accessors: the DB-backed switches the console toggles (traffic
-// capture, LLM recording, LLM pool, web search, global proxy) and the manager's
-// small accessors.
-//
-// Moved verbatim out of manager.go (FR-06); no behaviour change.
 package server
 
 import (

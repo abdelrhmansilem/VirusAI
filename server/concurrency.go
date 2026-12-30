@@ -1,7 +1,3 @@
-// Concurrency settings: the worker pool size and the cap on how many tasks may
-// run at once.
-//
-// Moved verbatim out of manager.go (FR-06); no behaviour change.
 package server
 
 import (

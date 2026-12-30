@@ -34,6 +34,12 @@ const (
 	// length, so passwords set under the old 8-character minimum still log in.
 	minPasswordRunes = 12
 	maxPasswordBytes = 72
+
+	// Per-IP attempt caps for the password endpoints (FR-03). They reuse the login
+	// limiter's window and backoff, but each endpoint keeps its own budget, so a
+	// flood of setup attempts cannot lock the operator out of a password change.
+	authInitMaxAttempts   = 5  // POST /api/auth/init
+	authChangeMaxAttempts = 10 // POST /api/auth/change-password
 )
 
 // errDataSourceUnavailable is the uniform reply when a password-related read fails.
@@ -553,7 +559,7 @@ func (s *Server) checkSetupToken(got string) bool {
 // Requires the setup token from the server log.
 func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r, s.trustedProxies)
-	if wait := s.loginLimit.allow(ip); wait > 0 {
+	if wait := s.authInitLimit.allow(ip); wait > 0 {
 		secs := int((wait + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
 		writeErr(w, 429, fmt.Sprintf("Too many setup attempts, try again in %d seconds", secs))
@@ -610,7 +616,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	s.setupMu.Lock()
 	s.setupToken = ""
 	s.setupMu.Unlock()
-	s.loginLimit.reset(ip)
+	s.authInitLimit.reset(ip)
 	tok, err := signJWT(s.getJWTKey())
 	if err != nil {
 		writeErr(w, 500, "token generation failed")
@@ -625,7 +631,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 // is validated here) AND the current password.
 func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r, s.trustedProxies)
-	if wait := s.loginLimit.allow(ip); wait > 0 {
+	if wait := s.authChangeLimit.allow(ip); wait > 0 {
 		secs := int((wait + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
 		writeErr(w, 429, fmt.Sprintf("Too many password change attempts, try again in %d seconds", secs))
@@ -682,7 +688,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
 	}
-	s.loginLimit.reset(ip)
+	s.authChangeLimit.reset(ip)
 	newTok, err := s.rotateJWTKey()
 	if err != nil {
 		writeErr(w, 500, "Token rotation failed: "+err.Error())
