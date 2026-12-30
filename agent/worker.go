@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -487,7 +488,11 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 				// longer accumulated.
 				if coverageEnabled {
 					for _, a := range assets {
-						_ = as.AddAutoScope(taskID, a.Type, a.Domain, a.URL, a.IP)
+						if err := as.AddAutoScope(taskID, a.Type, a.Domain, a.URL, a.IP); err != nil {
+							// Recorded asset, refused scope row: keep going, but leave the
+							// reason in the run log instead of losing it.
+							log.Printf("[worker] task %d asset %s: %v", taskID, a.Domain, err)
+						}
 					}
 				}
 			}
