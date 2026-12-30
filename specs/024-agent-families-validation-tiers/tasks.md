@@ -19,7 +19,7 @@
 ## M2 - Candidate ledger + dedup (P1)
 
 - [x] T020 DB migration: candidates, ledger_submissions, dedup key index. Acceptance: migration applies on clean + existing DB. Done: evidence/024-T020-ledger-schema.md, migration 0019.
-- [ ] T021 Ledger submit endpoint with dedup logic. Acceptance: 3-actor test (one row, three submissions).
+- [x] T021 Ledger submit endpoint with dedup logic. Acceptance: 3-actor test (one row, three submissions). Done: evidence/024-T021-ledger-submit.md. Split into the store and the endpoint; the dedup key is hashed and normalised, and owner_role is derived from the manifest rather than accepted from the caller.
 - [ ] T022 [P] Ledger query endpoint grouped by root cause. Acceptance: response shape documented.
 - [ ] T023 [P] Web ledger view. Acceptance: screenshot evidence.
 
