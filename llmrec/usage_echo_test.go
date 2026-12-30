@@ -2,6 +2,7 @@ package llmrec
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"testing"
 
@@ -92,6 +93,12 @@ func TestStreamUsageEchoLedgerRow(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
+		// A migration-state mismatch means the database answered and disagrees
+		// with this binary: the test would run nothing and a skip would report
+		// that as a green. Only an absent database is a skip.
+		if errors.Is(err, db.ErrMigrationStateMismatch) {
+			t.Fatalf("test database disagrees with this binary's migrations (drop it and re-run): %v", err)
+		}
 		t.Skipf("postgres unavailable (%v)", err)
 	}
 	defer pg.Close()
