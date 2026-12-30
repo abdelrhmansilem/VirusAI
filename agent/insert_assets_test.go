@@ -20,6 +20,10 @@ func testDB(t *testing.T) *db.DB {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v)", err)
 	}
+	// Every caller opens its own pool, so the pool has to be returned: a test
+	// that forgets leaves its connections open for the rest of the run, and
+	// enough of them exhaust PostgreSQL's max_connections for a later test.
+	t.Cleanup(func() { _ = d.Close() })
 	return d
 }
 

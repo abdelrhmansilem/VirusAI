@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -125,6 +126,32 @@ func (d *DB) UpdateStatus(nodeID, status, waitKind string) (*AgentNode, error) {
 		return nil, ErrAgentNodeNotFound
 	}
 	return n, err
+}
+
+// WaitClaimTTL is how long a wait claim is honoured before it is treated as
+// abandoned by a process that died mid-wait. It is longer than the wait ceiling
+// so a legitimate long wait is never stolen from its owner.
+const WaitClaimTTL = 2 * time.Hour
+
+// ClaimWait takes the node's single blocking-wait claim for this turn (018
+// FR-008). It is a conditional UPDATE, so concurrent callers - including
+// callers in different processes - agree on exactly one winner.
+func (d *DB) ClaimWait(nodeID string) (bool, error) {
+	res, err := d.Exec(`UPDATE agent_nodes SET wait_claimed_at = now()
+		WHERE id = $1 AND (wait_claimed_at IS NULL OR wait_claimed_at < now() - $2::interval)`,
+		nodeID, fmt.Sprintf("%d seconds", int(WaitClaimTTL.Seconds())))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+// ReleaseWaitClaim drops the claim at the turn boundary, so the node's next
+// turn may block once more.
+func (d *DB) ReleaseWaitClaim(nodeID string) error {
+	_, err := d.Exec(`UPDATE agent_nodes SET wait_claimed_at = NULL WHERE id = $1`, nodeID)
+	return err
 }
 
 // ErrAgentNodeNotFound is returned by node lookups for an unknown id.
