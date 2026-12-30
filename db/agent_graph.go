@@ -133,24 +133,65 @@ func (d *DB) UpdateStatus(nodeID, status, waitKind string) (*AgentNode, error) {
 // so a legitimate long wait is never stolen from its owner.
 const WaitClaimTTL = 2 * time.Hour
 
+// WaitClaim is the state of a node's blocking-wait claim as ClaimWait found it.
+type WaitClaim struct {
+	Claimed bool
+	// Age is how long the claim that refused this attempt has been held. Zero
+	// when the claim was taken.
+	Age time.Duration
+	// OwnerTaskID is the task the node actually belongs to. It differs from the
+	// caller's task when the caller asked for a node it does not own, which is
+	// why the claim was refused.
+	OwnerTaskID int64
+	// NodeMissing reports that no node carries the id at all.
+	NodeMissing bool
+}
+
 // ClaimWait takes the node's single blocking-wait claim for this turn (018
 // FR-008). It is a conditional UPDATE, so concurrent callers - including
 // callers in different processes - agree on exactly one winner.
-func (d *DB) ClaimWait(nodeID string) (bool, error) {
+//
+// The claim is bound to the caller's task as well as the node: a coordinator
+// running task A must not take the claim on a node that belongs to task B. The
+// node id alone allowed that - ids are not secret and any future caller passing
+// an id from outside its own run would have taken a stranger's claim.
+func (d *DB) ClaimWait(taskID int64, nodeID string) (WaitClaim, error) {
 	res, err := d.Exec(`UPDATE agent_nodes SET wait_claimed_at = now()
-		WHERE id = $1 AND (wait_claimed_at IS NULL OR wait_claimed_at < now() - $2::interval)`,
-		nodeID, fmt.Sprintf("%d seconds", int(WaitClaimTTL.Seconds())))
+		WHERE id = $1 AND task_id = $2
+		  AND (wait_claimed_at IS NULL OR wait_claimed_at < now() - $3::interval)`,
+		nodeID, taskID, fmt.Sprintf("%d seconds", int(WaitClaimTTL.Seconds())))
 	if err != nil {
-		return false, err
+		return WaitClaim{}, err
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	if n, err := res.RowsAffected(); err != nil {
+		return WaitClaim{}, err
+	} else if n == 1 {
+		return WaitClaim{Claimed: true}, nil
+	}
+	// Refused: say why, so the caller can report a reason instead of a bare
+	// "duplicate" the agent has to guess at.
+	var owner int64
+	var held sql.NullTime
+	err = d.QueryRow(`SELECT task_id, wait_claimed_at FROM agent_nodes WHERE id = $1`, nodeID).
+		Scan(&owner, &held)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WaitClaim{NodeMissing: true}, nil
+	}
+	if err != nil {
+		return WaitClaim{}, err
+	}
+	claim := WaitClaim{OwnerTaskID: owner}
+	if held.Valid {
+		claim.Age = time.Since(held.Time)
+	}
+	return claim, nil
 }
 
 // ReleaseWaitClaim drops the claim at the turn boundary, so the node's next
-// turn may block once more.
-func (d *DB) ReleaseWaitClaim(nodeID string) error {
-	_, err := d.Exec(`UPDATE agent_nodes SET wait_claimed_at = NULL WHERE id = $1`, nodeID)
+// turn may block once more. Bound to the task for the same reason ClaimWait is:
+// releasing another task's node is not this run's to do.
+func (d *DB) ReleaseWaitClaim(taskID int64, nodeID string) error {
+	_, err := d.Exec(`UPDATE agent_nodes SET wait_claimed_at = NULL WHERE id = $1 AND task_id = $2`, nodeID, taskID)
 	return err
 }
 

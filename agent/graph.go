@@ -191,6 +191,12 @@ func (c *Coordinator) signalInterrupt(nodeID string) {
 // delivery. A claim that outlived its turn refused the next turn's wait; a
 // claim cleared by a delivery let one turn block twice.
 func (c *Coordinator) BeginTurn(nodeID string) func() {
+	// A claim still standing when a turn begins belongs to an earlier turn: the
+	// turn that took it either finished without releasing it or died holding it.
+	// Turns for one node are serialized by the task's own single-runner
+	// guarantee, so clearing it here cannot cancel a live turn's guard - it only
+	// stops a crashed turn from refusing the next turn's wait for the full TTL.
+	c.releaseWaitClaim(nodeID)
 	c.acquireInterrupt(nodeID)
 	var once sync.Once
 	return func() {
@@ -906,6 +912,13 @@ type WaitResult struct {
 	Status     string             `json:"status"` // delivered | timed_out | duplicate_wait | refused
 	WaitedSecs int                `json:"waited_seconds"`
 	Messages   []*db.AgentMessage `json:"messages,omitempty"`
+	// Reason names why the wait did not block, in the agent's own terms. A bare
+	// duplicate_wait told the agent nothing: it could not tell a second wait in
+	// its own turn from a claim a dead turn left behind.
+	Reason string `json:"reason,omitempty"`
+	// ClaimAgeSeconds is how long the claim that refused this wait has been
+	// held. Present on duplicate_wait when the claim has an age to report.
+	ClaimAgeSeconds int `json:"claim_age_seconds,omitempty"`
 }
 
 // WaitForMessage blocks the caller once per turn until any message arrives or
@@ -917,20 +930,38 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	if timeoutSeconds > MaxWaitSeconds {
 		timeoutSeconds = MaxWaitSeconds
 	}
+	// The node must belong to this coordinator's task before anything is claimed
+	// on it. A wait for a node outside the run is refused by name rather than
+	// reported as a duplicate the agent could not explain.
+	caller, err := c.DB.GetAgentNode(callerID)
+	if err != nil {
+		return nil, err
+	}
+	if c.TaskID != 0 && caller.TaskID != c.TaskID {
+		return &WaitResult{
+			Status: "refused",
+			Reason: fmt.Sprintf("agent node %s belongs to task %d, not to this run's task %d", callerID, caller.TaskID, c.TaskID),
+		}, fmt.Errorf("agent node %s belongs to task %d, not to this run's task %d", callerID, caller.TaskID, c.TaskID)
+	}
+
 	// Single-wait-per-turn (FR-008). The claim is the node row, so every caller
 	// over this node agrees - including callers in another process - and it is
 	// released at the turn boundary by BeginTurn, not by a delivery: a delivery
 	// inside the turn must not open a second block in that same turn.
-	claimed, err := c.DB.ClaimWait(callerID)
+	claim, err := c.DB.ClaimWait(caller.TaskID, callerID)
 	if err != nil {
 		return nil, err
 	}
-	if !claimed {
-		return &WaitResult{Status: "duplicate_wait"}, nil
-	}
-
-	if _, err := c.DB.GetAgentNode(callerID); err != nil {
-		return nil, err
+	if !claim.Claimed {
+		reason := "this node already holds a wait claim from an earlier turn of the same turn cycle"
+		if claim.Age > 0 {
+			reason = fmt.Sprintf("this node already holds a wait claim taken %s ago; a turn blocks at most once", claim.Age.Round(time.Second))
+		}
+		res := &WaitResult{Status: "duplicate_wait", Reason: reason}
+		if claim.Age > 0 {
+			res.ClaimAgeSeconds = int(claim.Age.Seconds())
+		}
+		return res, nil
 	}
 	if _, err := c.DB.UpdateStatus(callerID, AgentStatusWaiting, "agents"); err != nil {
 		return nil, err
@@ -995,12 +1026,14 @@ func (c *Coordinator) clearStall(nodeID string) {
 	_ = c.saveSnapshot()
 }
 
-// releaseWaitClaim frees the node's single-wait claim at the turn boundary.
+// releaseWaitClaim frees the node's single-wait claim at the turn boundary. It
+// is bound to this coordinator's task, so a node from another run is never
+// touched.
 func (c *Coordinator) releaseWaitClaim(nodeID string) {
-	if c.DB == nil {
+	if c.DB == nil || c.TaskID == 0 {
 		return
 	}
-	_ = c.DB.ReleaseWaitClaim(nodeID)
+	_ = c.DB.ReleaseWaitClaim(c.TaskID, nodeID)
 }
 
 // ctxFor returns the cancellation context (engine shutdown) or Background.
