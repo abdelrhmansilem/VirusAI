@@ -60,6 +60,8 @@ type LibraryEntry struct {
 	Notes      string          `json:"notes"`
 	Status     string          `json:"status"`
 	Unmet      []string        `json:"unmet,omitempty"`
+	// Pack names the source pack ("strix" for 005B). Empty on first-party rows.
+	Pack string `json:"pack,omitempty"`
 }
 
 // LibraryManifest is the whole skills/library.json document.
