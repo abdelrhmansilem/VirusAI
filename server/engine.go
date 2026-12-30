@@ -108,6 +108,10 @@ type Engine struct {
 	paused   sync.Map // taskID -> bool, user-paused (planner + workers idle but loops alive)
 	deleting sync.Map // taskID -> bool, delete barrier (no new task-owned writes)
 	dropCnt  sync.Map // taskID -> *int64, running count of dropped (unpersistable) activity records
+	// providerState records whether a task's model calls have ever succeeded
+	// ("ok") or have only failed ("dead"), so a run that never talked to a model
+	// cannot settle as a completed one. Absent means no round has finished yet.
+	providerState sync.Map // taskID -> string
 
 	// deleteMu makes installing the delete barrier atomic with registering a new
 	// task operation. Once BeginDelete returns, every admitted writer is reflected
@@ -917,14 +921,7 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		if open, err := t.Store.HasOpenGoal(); err == nil && !open {
 			t.drainTriggers() // discard accumulated done/finding triggers to avoid unbounded growth in long goalless sessions
 			if active, err := t.Store.HasActiveIntent(); err == nil && !active {
-				// Frontier drained and no running intents → settle. Use the Guarded variant for
-				// the CAS, to avoid stepping on concurrent pause/delete/timeout-settlement state transitions.
-				if won, err := e.m.SetTaskStatusGuarded(t.ID, "done", ""); err != nil {
-					log.Printf("[goalless] task %s failed to settle into done: %v", t.ID, err)
-				} else if won {
-					e.emitActivity(t, db.Activity{Worker: "system", Kind: "text",
-						Summary: "All goals have been met, the direct-injected intents have finished executing, and the task is over"})
-				}
+				e.settleGoalless(t)
 			}
 			return // the goalless branch never enters planner.Plan
 		}
@@ -971,7 +968,13 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		switch {
 		case err != nil && ectx.Err() == nil:
 			log.Printf("[planner] task %s planning error: %v", t.ID, err)
+			// A provider/API failure before any round has ever succeeded is the
+			// state the goalless branch must not mistake for a finished run.
+			if isTaskLLMRuntimeError(err) {
+				e.markProviderFailed(t.ID)
+			}
 		case met:
+			e.markProviderAnswered(t.ID)
 			log.Printf("[planner] task %s judged all goals met: %s", t.ID, reason)
 			// All goals met → persist the task state as done (the frontend DTO shows this terminal state first).
 			if err := e.m.SetTaskStatus(t.ID, "done"); err != nil {
@@ -982,6 +985,7 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 			// nothing new at the terminal gate; the cancelled ones take the "task completed" branch below and end up stopped (not blocked).
 			e.cancelExec(t.ID, agent.AbortGoalMet)
 		default:
+			e.markProviderAnswered(t.ID)
 			log.Printf("[planner] task %s planning finished", t.ID)
 		}
 		// Record the post-round open-goal fingerprint for quiet-mode (#79):
@@ -1452,4 +1456,89 @@ func (e *Engine) claimNext(t *Task, name string) (*db.Node, string) {
 		}
 	}
 	return nil, ""
+}
+
+// markProviderFailed records that a model call failed and none has succeeded yet
+// for this task. A task that already got an answer keeps its "ok" state: a run
+// that made real calls and then lost the provider settles normally, and its
+// incomplete coverage is what says so.
+func (e *Engine) markProviderFailed(taskID string) {
+	if v, ok := e.providerState.Load(taskID); ok && v.(string) == providerAnswered {
+		return
+	}
+	e.providerState.Store(taskID, providerFailed)
+}
+
+// markProviderAnswered records that a model call completed for this task.
+func (e *Engine) markProviderAnswered(taskID string) {
+	e.providerState.Store(taskID, providerAnswered)
+}
+
+// providerNeverAnswered reports whether every model call this task made failed.
+func (e *Engine) providerNeverAnswered(taskID string) bool {
+	v, ok := e.providerState.Load(taskID)
+	return ok && v.(string) == providerFailed
+}
+
+// providerState values.
+const (
+	providerFailed   = "dead"
+	providerAnswered = "ok"
+)
+
+// settleGoalless ends a task with nothing left to pursue: no open goal and no
+// active intent.
+//
+// The two endings are not the same event. A run that got answers and worked its
+// way to an empty frontier is finished, and says so. A run whose every model call
+// failed never analyzed anything: settling it "done" would make run.json claim a
+// completed hunt over a provider that never answered, which is the kind of
+// plausible-looking artifact this project treats as a defect. That run settles
+// failed, with the reason in the column and a sentence in the activity feed a
+// person reads first.
+func (e *Engine) settleGoalless(t *Task) {
+	if e.nothingEverHappened(t) || e.providerNeverAnswered(t.ID) {
+		won, err := e.m.SetTaskStatusGuarded(t.ID, "failed", db.EndReasonProviderUnavailable)
+		switch {
+		case err != nil:
+			log.Printf("[goalless] task %s failed to settle after a dead provider: %v", t.ID, err)
+		case won:
+			log.Printf("[goalless] task %s settled failed: the provider never answered", t.ID)
+			e.emitActivity(t, db.Activity{Worker: "system", Kind: "text",
+				Summary: "The provider never answered a single model call, so nothing was analyzed; the task is settled as failed rather than as a completed hunt"})
+		}
+		return
+	}
+	// Frontier drained and no running intents → settle. Use the Guarded variant for
+	// the CAS, to avoid stepping on concurrent pause/delete/timeout-settlement state transitions.
+	if won, err := e.m.SetTaskStatusGuarded(t.ID, "done", ""); err != nil {
+		log.Printf("[goalless] task %s failed to settle into done: %v", t.ID, err)
+	} else if won {
+		e.emitActivity(t, db.Activity{Worker: "system", Kind: "text",
+			Summary: "All goals have been met, the direct-injected intents have finished executing, and the task is over"})
+	}
+}
+
+// nothingEverHappened reports whether a task has neither a goal nor an intent to
+// its name - nothing was ever created, so nothing was ever pursued and nothing
+// was done. Such a task must not settle done however it got here: the ordering
+// bug that produced the observed run (a server that resumed a task before its
+// goals were written) is one way in, and this invariant does not depend on which
+// way it was.
+//
+// A human direct-inject task is goal-less by design and is not this case: it has
+// intents, which is why the test is "no goal AND no intent" rather than "no goal".
+func (e *Engine) nothingEverHappened(t *Task) bool {
+	goal, err := t.Store.HasAnyGoal()
+	if err != nil {
+		return false // unknown: settle as before rather than invent a failure
+	}
+	if goal {
+		return false
+	}
+	intent, err := t.Store.HasAnyIntent()
+	if err != nil {
+		return false
+	}
+	return !intent
 }

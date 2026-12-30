@@ -38,6 +38,11 @@ const (
 // per run: a revive to running clears it (ApplyTaskAdmission, SetStatus).
 const EndReasonBudget = "budget"
 
+// EndReasonProviderUnavailable is the tasks.end_reason of a run whose model
+// calls all failed before any of them succeeded: the provider never answered, so
+// nothing was analyzed and the run must not read as a completed one.
+const EndReasonProviderUnavailable = "provider_unavailable"
+
 // Ledger field limits (characters, after normalisation). Over a limit the write
 // is refused, never truncated.
 const (

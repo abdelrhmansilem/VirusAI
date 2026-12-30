@@ -1222,6 +1222,27 @@ WHERE exploration_id=$1 AND kind='intent' AND state IN ('open','running'))`, s.e
 	return exists, err
 }
 
+// HasAnyGoal reports whether this exploration has ever had a goal, whatever its
+// state. It is the question a run that is about to settle needs to ask: "no open
+// goal" also describes a task that never got one, and those two states are not
+// the same event.
+func (s *ExplorationStore) HasAnyGoal() (bool, error) {
+	var exists bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM exploration_nodes
+WHERE exploration_id=$1 AND kind='goal')`, s.expID).Scan(&exists)
+	return exists, err
+}
+
+// HasAnyIntent reports whether this exploration has ever had an intent, whatever
+// its state. A task with neither a goal nor an intent has had nothing to pursue
+// and nothing done, so its empty frontier is not a finished run.
+func (s *ExplorationStore) HasAnyIntent() (bool, error) {
+	var exists bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM exploration_nodes
+WHERE exploration_id=$1 AND kind='intent')`, s.expID).Scan(&exists)
+	return exists, err
+}
+
 // HasOpenGoal reports whether this exploration still has any goal in state 'open'.
 // false ⇒ all goals are met/abandoned (or the task has no goals) ⇒ enter the
 // goalless (human-dispatched) branch: the planner stops, and whether the task
