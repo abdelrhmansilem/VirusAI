@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/abdelrhmansilem/virusai/db"
@@ -41,9 +42,111 @@ type logSinkT struct {
 
 	dbOnce sync.Once
 	dbCh   chan dbWriteReq // buffered async channel; nil until SetDB is called
+
+	// minRank is the configured threshold (FR-15): a line whose inferred level is
+	// below it is not kept in the ring, not persisted and not streamed. stderr
+	// still gets everything.
+	minRank atomic.Int32
 }
 
-var logSink = &logSinkT{cap: 3000, subs: map[chan LogLine]struct{}{}, out: os.Stderr}
+var logSink = newLogSink(3000, os.Stderr)
+
+func newLogSink(capacity int, out io.Writer) *logSinkT {
+	s := &logSinkT{cap: capacity, subs: map[chan LogLine]struct{}{}, out: out}
+	s.minRank.Store(int32(logLevelRankInfo))
+	return s
+}
+
+// Log levels the sink can be configured to (FR-15). The standard logger has no
+// levels of its own, so the sink infers them (levelOf); debug therefore means
+// "keep everything" and becomes a real level once slog lands (FR-08).
+const (
+	LogLevelDebug = "debug"
+	LogLevelInfo  = "info"
+	LogLevelWarn  = "warn"
+	LogLevelError = "error"
+)
+
+const (
+	logLevelRankDebug = iota
+	logLevelRankInfo
+	logLevelRankWarn
+	logLevelRankError
+)
+
+// logLevelRanks maps a configured level to its threshold; ok is false for an
+// unknown name.
+func logLevelRanks(level string) (rank int, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case LogLevelDebug:
+		return logLevelRankDebug, true
+	case LogLevelInfo:
+		return logLevelRankInfo, true
+	case LogLevelWarn:
+		return logLevelRankWarn, true
+	case LogLevelError:
+		return logLevelRankError, true
+	}
+	return 0, false
+}
+
+// SetLevel sets the threshold. It returns false and changes nothing for an
+// unknown level, so a bad setting can never silence the log.
+func (s *logSinkT) SetLevel(level string) bool {
+	rank, ok := logLevelRanks(level)
+	if !ok {
+		return false
+	}
+	s.minRank.Store(int32(rank))
+	return true
+}
+
+// Level reports the configured threshold as a level name.
+func (s *logSinkT) Level() string {
+	switch int(s.minRank.Load()) {
+	case logLevelRankDebug:
+		return LogLevelDebug
+	case logLevelRankWarn:
+		return LogLevelWarn
+	case logLevelRankError:
+		return LogLevelError
+	default:
+		return LogLevelInfo
+	}
+}
+
+// keep reports whether a line at this inferred level is at or above the
+// threshold.
+func (s *logSinkT) keep(level string) bool {
+	rank, ok := logLevelRanks(level)
+	if !ok {
+		rank = logLevelRankInfo
+	}
+	return rank >= int(s.minRank.Load())
+}
+
+// applyLogLevel loads the stored log_level setting into the sink, falling back
+// to debug in a source build and info in a release build (FR-15).
+func applyLogLevel(pg *db.DB) {
+	level := defaultLogLevel()
+	if pg != nil {
+		if stored, ok, err := pg.GetSetting(settingLogLevel); err == nil && ok && stored != "" {
+			level = stored
+		}
+	}
+	if !logSink.SetLevel(level) {
+		log.Printf("[logs] unknown %s=%q, keeping %s", settingLogLevel, level, logSink.Level())
+	}
+}
+
+// defaultLogLevel is debug for a build from source (BuildVersion is "dev") and
+// info for a released binary.
+func defaultLogLevel() string {
+	if BuildVersion == "dev" {
+		return LogLevelDebug
+	}
+	return LogLevelInfo
+}
 
 // StartLogCapture redirects the standard log package through the in-memory sink
 // (still writing to stderr). Call once at startup, as early as possible.
@@ -122,7 +225,9 @@ func (s *logSinkT) Write(p []byte) (int, error) {
 	_, _ = s.out.Write(p) // keep the terminal output
 	line := strings.TrimRight(string(p), "\n")
 	if strings.TrimSpace(line) != "" {
-		s.add(parseLog(line))
+		if entry := parseLog(line); s.keep(entry.Level) {
+			s.add(entry)
+		}
 	}
 	return len(p), nil
 }
