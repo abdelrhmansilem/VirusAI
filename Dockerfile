@@ -62,13 +62,16 @@ ARG FFUF_VERSION=v2.3.0
 ARG DALFOX_VERSION=v3.2.4
 ARG SQLMAP_VERSION=1.9.9
 ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
+ARG TRIVY_VERSION=v0.77.0
+ARG INTERACTSH_VERSION=v1.4.1
+ARG HURL_VERSION=8.1.0
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) PD_ARCH=amd64; FFUF_ARCH=amd64; DALFOX_ARCH=x86_64 ;; \
-      arm64) PD_ARCH=arm64; FFUF_ARCH=arm64; DALFOX_ARCH=aarch64 ;; \
+      amd64) PD_ARCH=amd64; FFUF_ARCH=amd64; DALFOX_ARCH=x86_64; TRIVY_ARCH=Linux-64bit; HURL_ARCH=x86_64 ;; \
+      arm64) PD_ARCH=arm64; FFUF_ARCH=arm64; DALFOX_ARCH=aarch64; TRIVY_ARCH=Linux-ARM64; HURL_ARCH=aarch64 ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     mkdir -p /out; \
@@ -97,10 +100,37 @@ RUN set -eux; \
       "ffuf_${FFUF_VERSION#v}_linux_${FFUF_ARCH}.tar.gz" "ffuf_${FFUF_VERSION#v}_checksums.txt" ffuf; \
     fetch "$gh/hahwul/dalfox/releases/download/$DALFOX_VERSION" \
       "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz" "dalfox-${DALFOX_VERSION}-linux-${DALFOX_ARCH}-musl.tar.gz.sha256" dalfox; \
+    fetch "$gh/aquasecurity/trivy/releases/download/$TRIVY_VERSION" \
+      "trivy_${TRIVY_VERSION#v}_${TRIVY_ARCH}.tar.gz" "trivy_${TRIVY_VERSION#v}_checksums.txt" trivy; \
+    fetch "$gh/projectdiscovery/interactsh/releases/download/$INTERACTSH_VERSION" \
+      "interactsh-client_${INTERACTSH_VERSION#v}_linux_${PD_ARCH}.zip" "interactsh_${INTERACTSH_VERSION#v}_checksums.txt" interactsh-client; \
     git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
     commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
     if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
     rm -rf /opt/sqlmap/.git
+
+# hurl ships a per-asset .sha256 sidecar (a bare hash, no file name) rather than a
+# combined checksums file, so it does not fit the fetch helper above. The archive is
+# verified against that sidecar from the same release, and the whole extracted tree
+# is removed afterwards.
+RUN set -eux; \
+    case "${TARGETARCH:-amd64}" in \
+      amd64) HURL_ARCH=x86_64 ;; \
+      arm64) HURL_ARCH=aarch64 ;; \
+      *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    base="https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}"; \
+    asset="hurl-${HURL_VERSION}-${HURL_ARCH}-unknown-linux-gnu.tar.gz"; \
+    dir="hurl-${HURL_VERSION}-${HURL_ARCH}-unknown-linux-gnu"; \
+    curl -fsSL "$base/$asset" -o "/tmp/$asset"; \
+    curl -fsSL "$base/$asset.sha256" -o /tmp/hurl.sha256; \
+    want="$(cut -d' ' -f1 /tmp/hurl.sha256)"; \
+    got="$(sha256sum "/tmp/$asset" | cut -d' ' -f1)"; \
+    [ "$want" = "$got" ] || { echo "checksum mismatch for $asset: want $want got $got" >&2; exit 1; }; \
+    tar -xzf "/tmp/$asset" -C /tmp; \
+    install -m 0755 "/tmp/$dir/bin/hurl" /out/hurl; \
+    install -m 0755 "/tmp/$dir/bin/hurlfmt" /out/hurlfmt; \
+    rm -rf "/tmp/$asset" /tmp/hurl.sha256 "/tmp/$dir"
 
 # ---------------------------------------------------------------- runtime ---
 FROM python:3.12-slim-bookworm
@@ -109,7 +139,13 @@ ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip xz-utils \
       dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+      libcurl4 libxml2 \
     && rm -rf /var/lib/apt/lists/*
+# libcurl4 and libxml2 are for hurl, the only dynamically linked tool in the toolbox:
+# trivy and interactsh-client are static, but hurl needs libcurl.so.4 and libxml2.so.2
+# at run time (readelf -d on the released binary lists exactly those two plus libc/
+# libm/libgcc). The `hurl --version` smoke check below is what proves they resolve - a
+# missing soname fails the image build, not a hunt.
 # Node 22 from the official nodejs.org tarball, verified against its SHASUMS256.txt:
 # bookworm's apt nodejs is 18, Playwright requires >=20, and 20 is end-of-life.
 # 22 matches the CI and release workflows.
@@ -133,11 +169,41 @@ RUN set -eux; \
     node --version; npm --version
 # Pinned, checksum-verified recon binaries and the sqlmap checkout from the tools stage.
 COPY --from=tools /out/ /usr/local/bin/
+
+# trivy resolves its vulnerability database from ghcr.io on first scan. It is NOT baked
+# into the image: the DB is refreshed every couple of days and would add ~250 MB to an
+# image every user pays for. Instead the binary moves to trivy-bin and `trivy` becomes a
+# wrapper that makes the failure explicit. A missing DB must never look like a clean scan:
+# the wrapper refuses to run and exits 3, so no empty report can be mistaken for "no
+# vulnerabilities". Closed environments mount a cache at the printed path.
+RUN set -eux; \
+    mv /usr/local/bin/trivy /usr/local/bin/trivy-bin; \
+    printf '%s\n' \
+      '#!/bin/sh' \
+      'set -eu' \
+      'case " $* " in *" --version "*|*" -v "*|*" --help "*|*" -h "*|*" help "*) exec /usr/local/bin/trivy-bin "$@" ;; esac' \
+      'case " ${1:-} " in " clean "|" plugin ") exec /usr/local/bin/trivy-bin "$@" ;; esac' \
+      'cache="${TRIVY_CACHE_DIR:-${HOME:-/root}/.cache/trivy}"' \
+      'db="$cache/db/trivy.db"' \
+      'if [ ! -f "$db" ]; then' \
+      '  if ! /usr/local/bin/trivy-bin image --cache-dir "$cache" --download-db-only >/tmp/trivy-db.log 2>&1; then' \
+      '    cat /tmp/trivy-db.log >&2 || true' \
+      '    echo "trivy: vulnerability database is not available: no egress to ghcr.io and no cache at $cache." >&2' \
+      '    echo "trivy: refusing to scan - an empty result here would read as \"no vulnerabilities\" and would be wrong." >&2' \
+      '    echo "trivy: for offline use, mount a cache directory at $cache, or set TRIVY_CACHE_DIR." >&2' \
+      '    exit 3' \
+      '  fi' \
+      'fi' \
+      'exec /usr/local/bin/trivy-bin --cache-dir "$cache" "$@"' \
+      > /usr/local/bin/trivy; \
+    chmod 0755 /usr/local/bin/trivy; \
+    trivy --version >/dev/null
 COPY --from=tools /opt/sqlmap /opt/sqlmap
 RUN set -eux; \
     ln -s /opt/sqlmap/sqlmap.py /usr/local/bin/sqlmap; \
     nuclei -version >/dev/null; httpx -version; subfinder -version; katana -version; \
-    ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null
+    ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null; \
+    trivy --version >/dev/null; interactsh-client -version >/dev/null; hurl --version >/dev/null
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
 # (same license as VirusAI; standalone CLI dependency, not linked code). Pinned
