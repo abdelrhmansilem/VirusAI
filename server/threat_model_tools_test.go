@@ -122,3 +122,60 @@ func TestHuntingFamilyReachesHunters(t *testing.T) {
 		}
 	}
 }
+
+// 019d T012 at the exposure layer: filing is the reporter's step, and a find-only
+// role records candidates instead. Both halves are pinned, because taking
+// report_finding away from hunters without giving them add_finding would leave
+// them no way to record anything.
+func TestReportFindingIsReporterOnly(t *testing.T) {
+	s, _, _ := p4aHarness(t)
+	ctx := context.Background()
+	for _, role := range []string{"recon", "webapp", "api", "mobile", "cloud"} {
+		if s.RoleAllowsTool(ctx, role, "report_finding") {
+			t.Fatalf("%s must not receive report_finding", role)
+		}
+		if !s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must receive add_finding (its only way to record a candidate)", role)
+		}
+	}
+	for _, role := range []string{"reporter", "manager", "qa"} {
+		if !s.RoleAllowsTool(ctx, role, "report_finding") {
+			t.Fatalf("%s carries report and must receive report_finding", role)
+		}
+		if s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must not receive add_finding", role)
+		}
+	}
+	for _, role := range []string{"critic", "validator"} {
+		if s.RoleAllowsTool(ctx, role, "report_finding") || s.RoleAllowsTool(ctx, role, "add_finding") {
+			t.Fatalf("%s must receive neither filing nor discovery", role)
+		}
+	}
+}
+
+// The call-time gate skips a run with no role header, on the claim that the
+// manifest keeps the filing tools away from such a run. This test records what
+// actually happens: a role-less run is not filtered at all (filterToolsForRun
+// returns the list unchanged, and TestRoleMissingKeepsLegacyToolsAndIsFlagged
+// pins that contract), so the exclusion the claim needs does not exist. The gap
+// is written up in the PR body rather than closed here, because closing it means
+// changing a legacy contract that has its own test.
+func TestRolelessRunIsUnfilteredKnownGap(t *testing.T) {
+	s, _, _ := p4aHarness(t)
+	ctx := agent.WithRunInfo(context.Background(), agent.RunInfo{TaskID: 0, RoleMissing: true})
+	in := s.orchestrationTools()
+	out := filterToolsForRun(ctx, s.m.pg, in)
+	if len(out) != len(in) {
+		t.Fatalf("a role-less run was filtered after all (%d -> %d tools); update the PR body", len(in), len(out))
+	}
+	kept := map[string]bool{}
+	for _, tool := range out {
+		kept[tool.Name()] = true
+	}
+	if !kept["update_finding_report"] {
+		t.Fatal("the report tool is no longer in the host set; the fixture needs revisiting")
+	}
+	if err := agent.RequireStageForTool(ctx, nil, 0, "", "update_finding_report"); err != nil {
+		t.Fatalf("role-less runs are gated at call time after all: %v", err)
+	}
+}

@@ -27,8 +27,13 @@ var noTargetTools = toolSet(
 	"add_hint", "add_intent", "steer_work", "kill_work",
 	"set_goals", "set_constraints", "list_goals", "prove_goal", "goal_met",
 	"insert_assets", "add_company_scope", "add_task_scope", "list_assets",
-	"list_untested_assets", "list_companies", "report_finding", "record_fact",
+	"list_untested_assets", "list_companies", "report_finding", "add_finding", "record_fact",
 	"save_task_credential", "list_task_credentials", "ingest_bbot", "ingest_scan_output", "record_coverage",
+	// 019c threat model: the target parameter is the key the model is stored
+	// under, not an address this tool dials. The model is a platform record, and
+	// a hunter that wants to touch the target uses a target tool that is gated
+	// as usual.
+	"get_threat_model", "save_threat_model", "amend_threat_model",
 	// Disposable identities (007): no parameter of these tools is ever dialled.
 	// Provider hosts come from a compiled-in allowlist over a Proxy:nil transport,
 	// and the verification link is followed only by the scope-gated browser.

@@ -125,7 +125,7 @@ VALUES ($1, 'critique', 'survives', 'critic-1', 'critic', $2, '[]', '[]')`, id,
 	if err := d.QueryRow(`
 INSERT INTO finding_reviews(finding_id, stage, verdict, reviewer, role, evidence, gates, kill_conditions)
 VALUES ($1, 'validation', 'reproduced', 'validator-1', 'validator', $2, $3, '[]') RETURNING id`, id,
-		`[{"kind":"replay","ref":"clean-session/1"}]`,
+		`[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean-session/1"}]`,
 		`[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`).Scan(&validationID); err != nil {
 		t.Fatal(err)
 	}
@@ -420,12 +420,12 @@ VALUES ($1, 'validation', 'reproduced', 'validator-1', 'validator', '[]', '[]', 
 	}
 
 	ok, reason, err := d.Transition(ctx, id, "peer", "validator", LifecycleValidated, "", "[]")
-	if err != nil || ok || !strings.Contains(reason, "validated requires a replay artifact and two named gates") {
+	if err != nil || ok || !strings.Contains(reason, "validated requires a PoC artifact") {
 		t.Fatalf("validation without proof: ok=%v reason=%q err=%v", ok, reason, err)
 	}
 
 	_, err = d.Exec(`UPDATE finding_reviews SET evidence=$1, gates=$2 WHERE id=$3`,
-		`[{"kind":"replay","ref":"clean-session/1"}]`,
+		`[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean-session/1"}]`,
 		`[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`, reviewID)
 	if err != nil {
 		t.Fatal(err)
@@ -454,7 +454,7 @@ func TestPrerequisiteReportRequiresReviewRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok, reason, err := d.Transition(ctx, id, "reporter", "reporter", LifecycleReported, "", "[]")
-	if err != nil || ok || !strings.Contains(reason, "reported requires a validated review cited by the report body") {
+	if err != nil || ok || !strings.Contains(reason, "reported requires a validated review") {
 		t.Fatalf("report without ref: ok=%v reason=%q err=%v", ok, reason, err)
 	}
 
@@ -472,7 +472,7 @@ func TestPrerequisiteReportRequiresReviewRef(t *testing.T) {
 			t.Fatalf("bare/longer id must not satisfy citation: %q -> %+v, %v", bad, v, err)
 		}
 		ok, reason, err := d.Transition(ctx, id, "reporter", "reporter", LifecycleReported, "", "[]")
-		if err != nil || ok || !strings.Contains(reason, "reported requires a validated review cited by the report body") {
+		if err != nil || ok || !strings.Contains(reason, "reported requires a validated review") {
 			t.Fatalf("bare/longer id report must be refused: ok=%v reason=%q err=%v", ok, reason, err)
 		}
 	}

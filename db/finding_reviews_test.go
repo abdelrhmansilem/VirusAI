@@ -81,7 +81,7 @@ func TestReviewValidationAtomic(t *testing.T) {
 	ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
 		FindingID: id, Actor: "validator-actor", Role: "validator", Verdict: "reproduced",
 		Gates:    `[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`,
-		Evidence: `[{"kind":"replay","ref":"clean-session/1"}]`,
+		Evidence: `[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean-session/1"}]`,
 		Target:   LifecycleValidated, Reason: "validated on clean session",
 	})
 	if err != nil || !ok {
@@ -223,7 +223,7 @@ func TestReviewWritesValidatedBy(t *testing.T) {
 	if ok, reason, err := d.WriteReviewAndTransition(ctx, ReviewWrite{
 		FindingID: id2, Actor: "validator-actor", Role: "validator", Verdict: "reproduced",
 		Gates:    `[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`,
-		Evidence: `[{"kind":"replay","ref":"clean/1"}]`,
+		Evidence: `[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean/1"}]`,
 		Target:   LifecycleValidated, Reason: "validated", ValidatedBy: "validator-actor",
 	}); err != nil || !ok {
 		t.Fatalf("validation: ok=%v reason=%q err=%v", ok, reason, err)

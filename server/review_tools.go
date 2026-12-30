@@ -104,9 +104,12 @@ type reviewGateArg struct {
 
 // doValidate is the shared validation core used by both the tool and HTTP paths.
 func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
-	gatesRaw json.RawMessage, replayArtifact, verdict, notes string) (map[string]any, error) {
+	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes string) (map[string]any, error) {
+	if strings.TrimSpace(pocArtifact) == "" {
+		return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
+	}
 	if strings.TrimSpace(replayArtifact) == "" {
-		return nil, fmt.Errorf("validation refused: replay_artifact is required (FR-006)")
+		return nil, fmt.Errorf("validation refused: replay_artifact is required - the artifact that proves it reproduces from a clean session (FR-011)")
 	}
 	var gates []reviewGateArg
 	if len(gatesRaw) == 0 || json.Unmarshal(gatesRaw, &gates) != nil {
@@ -125,7 +128,12 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 		return nil, fmt.Errorf("validation refused: role %q lacks %q capability", role, db.CapabilityValidate)
 	}
 	gatesJSON, _ := json.Marshal(gates)
-	evidence, _ := json.Marshal([]map[string]string{{"kind": "replay", "ref": replayArtifact}})
+	// FR-011 wants both artifacts, and the state machine reads the kinds: one
+	// entry per kind, so a replay alone can no longer stand in for a proof.
+	evidence, _ := json.Marshal([]map[string]string{
+		{"kind": "poc", "ref": pocArtifact},
+		{"kind": "replay", "ref": replayArtifact},
+	})
 	reason := "validation verdict " + verdict
 	if strings.TrimSpace(notes) != "" {
 		reason += ": " + notes
@@ -233,14 +241,16 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 		objSchema(map[string]any{
 			"finding_id":      map[string]any{"type": "integer", "description": "id of the finding to validate"},
 			"gates":           map[string]any{"type": "array", "description": "gates with name and result; must include replay and impact", "items": map[string]any{"type": "object"}},
+			"poc_artifact":    strParam("required: artifact proving the finding is real - the request/response, command output or captured proof of the exploit itself"),
 			"replay_artifact": strParam("required: artifact proving the finding reproduces from a clean session"),
 			"verdict":         strParam("validation verdict, e.g. reproduced or remediated"),
 			"notes":           strParam("optional validation notes"),
-		}, "finding_id", "gates", "replay_artifact"),
+		}, "finding_id", "gates", "poc_artifact", "replay_artifact"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
 				FindingID      json.RawMessage `json:"finding_id"`
 				Gates          json.RawMessage `json:"gates"`
+				PocArtifact    string          `json:"poc_artifact"`
 				ReplayArtifact string          `json:"replay_artifact"`
 				Verdict        string          `json:"verdict"`
 				Notes          string          `json:"notes"`
@@ -251,7 +261,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				return actool.Errorf("validate refused: finding_id is required"), nil
 			}
 			_, actor, role := reviewActor(ctx, s.m.PG())
-			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.ReplayArtifact, a.Verdict, a.Notes)
+			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}

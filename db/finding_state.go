@@ -180,11 +180,11 @@ func evaluate(f FindingView, actor, role, target string) transitionDecision {
 		}
 	case LifecycleValidated:
 		if !f.HasValidationProof {
-			return transitionDecision{reason: "validated requires a replay artifact and two named gates"}
+			return transitionDecision{reason: "validated requires a PoC artifact, a clean-session replay artifact and two named gates (evidence kinds: poc / proof_of_concept / exploit, and replay / clean_session)"}
 		}
 	case LifecycleReported:
 		if !f.HasValidationProof || !f.HasReportRef {
-			return transitionDecision{reason: "reported requires a validated review cited by the report body"}
+			return transitionDecision{reason: "reported requires a validated review with a PoC and a clean-session replay, cited by the report body"}
 		}
 	}
 	return d
@@ -227,6 +227,14 @@ SELECT COALESCE(f.task_id, 0),
        EXISTS(SELECT 1 FROM finding_reviews r
               WHERE r.finding_id = f.id AND r.stage = 'validation'
                 AND jsonb_typeof(r.evidence) = 'array' AND jsonb_array_length(r.evidence) > 0
+                -- 019 FR-011: a proof of concept AND a clean-session replay, not
+                -- just "some evidence". One artifact plus two gates used to be
+                -- enough, which let a validator record a replay alone and call
+                -- the finding proven.
+                AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.evidence) e
+                            WHERE lower(e->>'kind') IN ('poc','proof_of_concept','proof-of-concept','exploit'))
+                AND EXISTS (SELECT 1 FROM jsonb_array_elements(r.evidence) e
+                            WHERE lower(replace(coalesce(e->>'kind',''),'-','_')) IN ('replay','clean_replay','clean_session','clean'))
                 AND jsonb_typeof(r.gates) = 'array' AND jsonb_array_length(r.gates) >= 2),
        (COALESCE(f.report, '') <> '' AND EXISTS(
           SELECT 1 FROM finding_reviews vr

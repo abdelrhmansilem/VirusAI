@@ -66,7 +66,7 @@ func TestFindingReviewHTTPReviewFlow(t *testing.T) {
 		t.Fatalf("HTTP critique: code=%d out=%v", code, out)
 	}
 	code, out = request(http.MethodPost, fmt.Sprintf("/api/findings/%d/validate", id),
-		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"replay_artifact":"clean/1","verdict":"reproduced"}`)
+		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"poc_artifact":"poc/1","replay_artifact":"clean/1","verdict":"reproduced"}`)
 	if code != http.StatusOK {
 		t.Fatalf("HTTP validate: code=%d out=%v", code, out)
 	}
@@ -140,7 +140,7 @@ func TestFindingReviewHTTPSelfValidateViolation(t *testing.T) {
 	id := reviewFinding(t, pg, taskID, "VirusAI", db.LifecycleCritiqued)
 
 	code, out := request(http.MethodPost, fmt.Sprintf("/api/findings/%d/validate", id),
-		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"replay_artifact":"clean/1","verdict":"reproduced"}`)
+		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],"poc_artifact":"poc/1","replay_artifact":"clean/1","verdict":"reproduced"}`)
 	if code != http.StatusForbidden {
 		t.Fatalf("finder own HTTP validate must be refused: code=%d out=%v", code, out)
 	}
