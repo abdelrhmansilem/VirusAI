@@ -35,14 +35,14 @@
 - [x] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded. Done: evidence/024-T032-canary.md, split a/b. No enrolled canary means no poc_verified, and the finding records why in `poc_blocked_reason` instead of being capped.
 - [x] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export. Done: evidence/024-T033-replay-stable.md (a: the label and the exports, b: the path, c: the screen). The label is decided once in `db.TierLabel`; the path refuses the tier without both the exact replay and a control baseline, naming whichever is missing.
 - [x] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled. Done: evidence/024-T034-negative-paths.md. Each tier keeps its own label and its own evidence requirement, a negative review leaves the lifecycle where it is, and the five are reachable from no tier as well as from specialist_validated.
-- [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.
+- [x] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004. Done: evidence/024-T035-report-gate.md. The decision walk is exhaustive over tiers, roles and actor shapes; reporting now requires the latest validation review to be the one carrying a positive tier.
 - [x] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved. Done: evidence/024-T036-reporting-role.md. The guard is on the caller's role (report without validate) and sits immediately before the report write, so a validated finding is refused by the state it is actually in; the reporter seed role reaches no network tool, which is the stored-facts half.
 
 ## M4 - Dispatch pump + leases (P2)
 
 - [x] T040 Scheduler claim + lease row (owner + expiry). Acceptance: SC-006 (claim). Done: evidence/024-T040-lease-claim.md. The claim is one statement (`INSERT ... ON CONFLICT DO UPDATE`), so the check and the write cannot be split by another instance; one row per task, fence + 1 on every claim, and a release from a stale fence is refused.
 - [x] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue). Done: evidence/024-T041-fence-death.md and evidence/024-T041b-intent-fence-gate.md. The fence is the intent claim token the worker renews every 15s; a dead one refuses the tool call before it runs and puts the intent back in the pool, unless another worker already holds it.
-- [ ] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test.
+- [x] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test. Done: evidence/024-T042-parallelism.md. Enforced on the request, not the connection (keep-alive makes a dial hook useless): a round-tripper takes a per-host slot (1) and a global slot (2) from one shared limiter, and the browser pane uses the same counter.
 - [ ] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009.
 
 ## M5 - Scope profiles + mutating (P2)

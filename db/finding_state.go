@@ -98,6 +98,13 @@ type FindingView struct {
 	HasCritiqueKill    bool // critique review with at least one kill condition
 	HasValidationProof bool // validation review with replay artifact and >= 2 gates
 	HasReportRef       bool // report body cites a validation review id
+
+	// The ladder's view (024 T035). CurrentTier is what the finding claims now;
+	// LatestReviewTier is what the newest validation review said. Reporting needs
+	// the two to agree and to be positive, so a report cannot rest on a positive
+	// review that a later negative one superseded.
+	CurrentTier      string
+	LatestReviewTier string
 }
 
 // transitionDecision carries the refusal reason plus a flag identifying the
@@ -186,6 +193,17 @@ func evaluate(f FindingView, actor, role, target string) transitionDecision {
 		if !f.HasValidationProof || !f.HasReportRef {
 			return transitionDecision{reason: "reported requires a validated review with a PoC and a clean-session replay, cited by the report body"}
 		}
+		// 024 T035: the report rests on the tier the latest review carries, not on
+		// any positive review in history. A positive review that a later negative
+		// one superseded cannot carry a report.
+		if f.CurrentTier != "" {
+			if _, positive := positiveTierRank[f.CurrentTier]; !positive {
+				return transitionDecision{reason: fmt.Sprintf("reported requires a positive tier; the finding is %q", f.CurrentTier)}
+			}
+			if f.LatestReviewTier != f.CurrentTier {
+				return transitionDecision{reason: fmt.Sprintf("reported requires the latest validation review to be the one that set the tier: the finding is %q and the latest review recorded %q", f.CurrentTier, f.LatestReviewTier)}
+			}
+		}
 	}
 	return d
 }
@@ -239,10 +257,15 @@ SELECT COALESCE(f.task_id, 0),
        (COALESCE(f.report, '') <> '' AND EXISTS(
           SELECT 1 FROM finding_reviews vr
           WHERE vr.finding_id = f.id AND vr.stage = 'validation'
-            AND f.report ~ ('(^|[^0-9])' || $2 || vr.id::text || '([^0-9]|$)')))
+            AND f.report ~ ('(^|[^0-9])' || $2 || vr.id::text || '([^0-9]|$)'))) ,
+       COALESCE(f.validation_tier, ''),
+       COALESCE((SELECT r.tier FROM finding_reviews r
+                 WHERE r.finding_id = f.id AND r.stage = 'validation'
+                 ORDER BY r.id DESC LIMIT 1), '')
 FROM findings f WHERE f.id = $1`, findingID, ReviewRefMarker).Scan(
 		&f.TaskID, &f.FoundBy, &f.LifecycleState, &f.Report, &f.EvidenceCount,
 		&f.HasCritique, &f.HasValidation, &f.HasCritiqueKill, &f.HasValidationProof, &f.HasReportRef,
+		&f.CurrentTier, &f.LatestReviewTier,
 	)
 	if err != nil {
 		return f, err
