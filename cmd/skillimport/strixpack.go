@@ -193,8 +193,13 @@ func convertStrixSkill(category, srcPath string, lookPath func(string) (string, 
 		droppedKeys: dropped,
 		reference:   strixReferenceOnly[category],
 	}
-	for _, u := range unmapped {
-		sk.unmet = append(sk.unmet, "tool agent-browser "+u)
+	// One reason per tool, not one per subcommand. Twenty-five lines saying
+	// "tool agent-browser <name>" is not a report, it is a section a reader skips;
+	// the count leads and the names follow, so the size of the gap is on the first
+	// line.
+	if len(unmapped) > 0 {
+		sk.unmet = append(sk.unmet, fmt.Sprintf("tool agent-browser: %d subcommands not mapped (%s)",
+			len(unmapped), strings.Join(unmapped, ", ")))
 	}
 	for _, b := range binaries {
 		if _, err := lookPath(b); err != nil {
