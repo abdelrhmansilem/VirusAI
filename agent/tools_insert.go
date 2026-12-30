@@ -232,6 +232,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 
 			var results []result
 			var errs []errEntry
+			var scopeRefused []errEntry
 
 			// Asset gate rules are loaded once; on read failure the check is skipped
 			// (insertion not blocked).
@@ -378,14 +379,22 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 					if svcIP == "" {
 						svcIP = item.IP
 					}
-					_ = t.as.AddAutoScope(taskID, typ, item.Domain, item.URL, svcIP)
+					if err := t.as.AddAutoScope(taskID, typ, item.Domain, item.URL, svcIP); err != nil {
+						// The asset is recorded; only the scope row was refused. Say so
+						// per item instead of letting coverage come up short silently.
+						scopeRefused = append(scopeRefused, errEntry{Index: i, Error: err.Error()})
+					}
 				}
 			}
 
-			return jsonResult(map[string]any{
+			out := map[string]any{
 				"results": results,
 				"errors":  errs,
-			})
+			}
+			if len(scopeRefused) > 0 {
+				out["scope_refused"] = scopeRefused
+			}
+			return jsonResult(out)
 		},
 	)
 }

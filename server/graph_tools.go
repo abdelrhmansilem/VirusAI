@@ -472,6 +472,11 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 			if err := agent.RequireThreatModelBeforeHunterSpawn(ctx, s.m.pg, c.TaskID, a.Role, a.Target); err != nil {
 				return squadRefusal(err), nil
 			}
+			// 005B T014: a child's skills must fit its role. The 5-skill cap is
+			// enforced inside Spawn; this is the half that did not exist.
+			if err := CheckSkillRoles(s.skillDir, a.Role, a.Skills); err != nil {
+				return squadRefusal(err), nil
+			}
 			child, err := c.Spawn(ctx, agent.SpawnInput{
 				ParentID: caller.ID, Name: a.Name, Task: a.Task, Role: a.Role,
 				Skills: a.Skills, InheritContext: a.InheritContext == nil || *a.InheritContext,

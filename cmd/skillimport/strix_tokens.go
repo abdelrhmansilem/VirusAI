@@ -51,7 +51,22 @@ var agentBrowserMap = map[string]string{
 var strixBinaries = []string{
 	"nmap", "sqlmap", "nuclei", "ffuf", "katana", "subfinder", "naabu",
 	"opengrep", "trivy", "hurl", "interactsh-client", "ripgrep",
+	"trufflehog", "gitleaks",
+	// Not installed, and each has a rule in docs/strix-skill-conversion.md saying so:
+	// a token that is named by the pack and has no rule is a skill that reaches an
+	// agent with a command this image cannot run. tool_rules_test.go enforces that.
+	"aws", "terraform", "kubectl", "gcloud", "az", "docker",
+	"jwt_tool", "smbclient", "impacket", "hashcat", "enum4linux", "dirsearch", "arjun",
+	"nxc", "certipy", "pipx", "uv",
+	// Installed through apt rather than a release, but named by the pack all the same.
+	"ps", "nslookup", "xargs",
 }
+
+// strixContextTokens are decided by context, not by PATH: `httpx` is either the
+// installed CLI or the Python library, and `python` becomes `python3`. They have
+// rules in docs/strix-skill-conversion.md but are not part of the degraded-on-
+// missing-binary list, because their meaning depends on the line they appear in.
+var strixContextTokens = []string{"httpx", "python"}
 
 var (
 	reAgentBrowser = regexp.MustCompile(`agent-browser\s+([a-z][a-z-]*)`)
