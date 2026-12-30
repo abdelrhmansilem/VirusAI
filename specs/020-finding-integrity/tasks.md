@@ -20,20 +20,20 @@
 
 ## Phase 3: FP gate (US3)
 
-- [ ] T011 Add mode config key with off, shadow, enforce; default off.
-- [ ] T012 Move `assessFindingVerification` before the finding write in the orchestration path.
-- [ ] T013 Return a decisive error in enforce mode; write a shadow verdict row in shadow mode.
-- [ ] T014 Write verification_status, poe_level and verification_note from the verdict.
-- [ ] T015 Tests `TestEnforceRefusesBeforeWrite`, `TestShadowRecordsOnly`, `TestNotAssessedPolicy`, `TestValidQuoteWrites`.
+- [x] T011 `VIRUSAI_FINDING_GATE` with `off` (default), `shadow` and `enforce`, read per report so a change needs no restart; an unreadable value falls back to off with a log line rather than starting to refuse findings (`server/finding_gate.go`, `TestFindingGateMode`).
+- [x] T012 The gate runs inside the evidence store's write transaction, after the traffic is prepared and before the insert (`evidence.Store.Record` + `Gate` interface), so an enforce refusal leaves no row and a shadow verdict lands on the row it judged. `assessVerificationFromBindings` is the rule set, unchanged, reading bindings the caller already holds.
+- [x] T013 Enforce returns a decisive error naming the status, the reason and what the caller can do; shadow writes the finding and records the verdict with a note saying enforce would have refused it. A gate that cannot decide (unreadable evidence) is a refusal, never a pass.
+- [x] T014 The verdict is written in the same insert as the finding (`verification_status`, `verification_note`, `poe_level`), with `COALESCE(NULLIF(status,''),'unverified')` so a finding filed with no gate keeps the column's honest default.
+- [x] T015 `TestEnforceRefusesBeforeWrite`, `TestShadowRecordsOnly`, `TestNotAssessedPolicy`, `TestValidQuoteWrites`, plus `TestGateErrorRefusesTheWrite`, `TestNoGateWritesUnassessed` and `TestFindingGateMode` (`evidence/gate_test.go`, `server/finding_gate_test.go`).
 
 ## Phase 4: History, dedupe, export (US4, US5)
 
-- [ ] T016 Append triage events on every status change; keep findings.status unchanged in value space.
-- [ ] T017 Append update history on revision; recompute CVSS when the vector changes.
+- [x] T016 `SetFindingStatusBy` moves the human triage status and appends one `finding_triage_events` row with previous status, new status, actor and reason; a move to the status it already holds writes nothing, an unknown status is refused, and `findings.status` keeps its existing value space. `PUT /api/findings/{id}/status` is the HTTP path with the actor taken from the authenticated user, and `GET /api/findings/{id}/events` returns the triage and revision trails next to the lifecycle events.
+- [x] T017 `ReviseFinding` applies a closed field set (name, severity, summary, cvss_vector, cvss_score, cwe_id, confidence, proof_basis, counterevidence, report) and appends one `finding_update_history` row holding only the fields that moved, each as `{from, to}`; a field outside the set is refused rather than ignored, and `status` is not revisable there so its history stays in one place. The caller supplies the recomputed score for a new vector, which is where `report.BaseScore` is applied.
 - [ ] T018 Implement LLM dedupe judge with separate profile and deterministic fallback; record model and reason.
-- [ ] T019 Implement exporter for the seven artifacts with atomic writes and redaction.
+- [x] T019 `report/artifacts.go` renders the seven files (`penetration_test_report.md`, `vulnerabilities/<id>.md`, `vulnerabilities.json`, `vulnerabilities.csv`, `findings.sarif`, `coverage.json`, `run.json`) and `report/export.go` writes them through one path - staged in the destination directory, synced, read back and verified against its own hash and length, then renamed into place - with redaction applied inside the writer (`report/redact.go`). `run.json` records status, mode, targets, model, tokens, cost, budget, finish reason and version.
 - [x] T020 `report/sarif.go` emits SARIF 2.1.0: one rule per finding class, one result per finding, level from the finding's severity, `partialFingerprints["virusaiFindingId/v1"]` from the finding id, deterministic ordering, and a valid empty run. Conformance is checked against the **published** SARIF 2.1.0 document fetched at a pinned commit (`ffa72eb4…`, the Approved Errata) with its SHA-256 verified before use (`report/sarif_schema_test.go`), not against a copy in the repository: the schema belongs to the OASIS SARIF TC and their `LICENSE.md` is the OASIS IPR notice (RF on RAND), which is not a redistribution licence. The check is behind `VIRUSAI_SARIF_SCHEMA_CHECK=1`: the test exists, the CI step that sets the flag is pending (it needs a `workflow`-scoped change to `ci.yml`, which lands separately), so conformance is **not** enforced in CI yet. The structural tests stay unconditional, so the suite still means something offline. Failure modes are reported separately: `schema fetch failed` versus `artifact does not conform`.
-- [ ] T021 Render unresolved coverage gaps into the executive report.
+- [x] T021 The executive report carries the ledger's completeness caveat, then every unresolved gap and every unexamined class, and a run with no ledger says so in words instead of printing a clean-looking report (`TestExecutiveReportNamesGaps`, `TestExecutiveReportWithoutCoverage`).
 - [ ] T022 Add `web/src/pages/Exports.tsx` with artifact list and download.
 - [ ] T023 Tests `TestDedupeCanonical`, `TestExportSetComplete`, `TestSarifValid`, `TestGapNamed`, `TestRedaction`.
 
