@@ -549,6 +549,19 @@ func (c *Coordinator) taskScopeRows() ([]scopeRow, error) {
 				return nil, err
 			}
 			out = append(out, rows...)
+		case "icp", "keyword":
+			// An ICP registration or a keyword is the operator naming a group,
+			// not a host: the hosts it covers are the declared scope of the
+			// companies that sit under it. Resolve them here, at spawn time, so a
+			// run scoped only by an ICP or a keyword can spawn at all - it used to
+			// inherit zero host rows and refuse every spawn with no_parent_scope.
+			// Same snapshot rule as the company case: a host added later cannot
+			// widen a child that was already spawned.
+			rows, err := c.icpKeywordScopeRows(strings.ToLower(r.Kind), r.Value)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, rows...)
 		}
 	}
 	return out, nil
@@ -571,6 +584,14 @@ func (c *Coordinator) companyScopeRows(r db.TaskScope) ([]scopeRow, error) {
 		}
 		id = comp.ID
 	}
+	if id <= 0 {
+		return nil, nil
+	}
+	return c.companyScopeRowsByID(id)
+}
+
+// companyScopeRowsByID is companyScopeRows once the company is known.
+func (c *Coordinator) companyScopeRowsByID(id int64) ([]scopeRow, error) {
 	if id <= 0 {
 		return nil, nil
 	}
@@ -600,6 +621,33 @@ func (c *Coordinator) companyScopeRows(r db.TaskScope) ([]scopeRow, error) {
 				out = append(out, scopeRow{Kind: strings.ToLower(rule.Kind), Value: value})
 			}
 		}
+	}
+	return out, nil
+}
+
+// icpKeywordScopeRows resolves an ICP registration or a keyword row into the
+// host rules of the companies that declare it. A value no company declares
+// contributes nothing: the operator has named a group that owns no hosts, and a
+// run scoped to it can spawn nothing - the honest answer, not an inferred host.
+func (c *Coordinator) icpKeywordScopeRows(kind, value string) ([]scopeRow, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	if kind == "icp" {
+		value = db.NormalizeICP(value)
+	}
+	ids, err := c.DB.Companies().CompaniesDeclaringScope(kind, value)
+	if err != nil {
+		return nil, err
+	}
+	var out []scopeRow
+	for _, id := range ids {
+		rows, err := c.companyScopeRowsByID(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
 	}
 	return out, nil
 }
