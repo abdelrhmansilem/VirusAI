@@ -31,7 +31,11 @@ const (
 	// against (FR-002). Overridable with --source-ref.
 	defaultStrixSourceRef = "a1ccf77"
 	defaultStrixPack      = "strix"
-	maxSkillFileBytes     = 64 * 1024 // FR-006, same cap as 005A
+	// defaultBinariesFile is the committed list of executables the runtime
+	// image provides. It is the authority for the requirement check, so the
+	// decision does not depend on the machine that ran the import.
+	defaultBinariesFile = "docs/runtime-binaries.txt"
+	maxSkillFileBytes   = 64 * 1024 // FR-006, same cap as 005A
 )
 
 // strixReferenceOnly lists the categories FR-004 keeps out of the runtime pack:
@@ -51,6 +55,10 @@ type strixOptions struct {
 	sourceRef    string
 	dryRun       bool
 	force        bool
+	// binariesFile is the committed runtime tool set; binaries overrides it
+	// manually. When both are empty the check falls back to PATH.
+	binariesFile string
+	binaries     []string
 	// lookPath is exec.LookPath in production and a stub in tests, so the
 	// degraded decision is exercised without depending on the test machine.
 	lookPath func(string) (string, error)
@@ -395,7 +403,7 @@ func dedupe(in []string) []string {
 func runImportStrixPack(opts strixOptions) (importResult, error) {
 	var res importResult
 	if opts.lookPath == nil {
-		opts.lookPath = exec.LookPath
+		opts.lookPath = strixBinaryResolver(opts)
 	}
 	if opts.dest == "" {
 		opts.dest = defaultDest
@@ -480,6 +488,62 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 		return res, err
 	}
 	return res, nil
+}
+
+// strixBinaryResolver returns the requirement check for one run: the manual
+// --binaries override first, then the committed --binaries-file, and PATH only
+// when neither was given. PATH is last because it describes the machine that
+// ran the import, not the runtime.
+func strixBinaryResolver(opts strixOptions) func(string) (string, error) {
+	if len(opts.binaries) > 0 {
+		set := map[string]bool{}
+		for _, b := range opts.binaries {
+			if b = strings.TrimSpace(b); b != "" {
+				set[b] = true
+			}
+		}
+		return func(name string) (string, error) {
+			if set[name] {
+				return name, nil
+			}
+			return "", fmt.Errorf("%s is not in --binaries", name)
+		}
+	}
+	path := opts.binariesFile
+	if path == "" {
+		path = defaultBinariesFile
+	}
+	if set, err := loadRuntimeBinaries(path); err == nil {
+		return func(name string) (string, error) {
+			if set[name] {
+				return name, nil
+			}
+			return "", fmt.Errorf("%s is not in %s", name, path)
+		}
+	}
+	return exec.LookPath
+}
+
+// loadRuntimeBinaries reads the committed tool set: one executable name per
+// line, # comments and blank lines ignored.
+func loadRuntimeBinaries(path string) (map[string]bool, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	set := map[string]bool{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if i := strings.Index(line, "#"); i >= 0 {
+			line = line[:i]
+		}
+		if name := strings.TrimSpace(line); name != "" {
+			set[name] = true
+		}
+	}
+	if len(set) == 0 {
+		return nil, fmt.Errorf("%s lists no binaries", path)
+	}
+	return set, nil
 }
 
 // strixNotes records what the import changed and what it refused to guess.
