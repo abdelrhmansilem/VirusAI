@@ -28,8 +28,10 @@ vim
 wget
 xz
 dig
+nslookup
 whois
 rg
+ps
 # network and web
 chromium
 nmap

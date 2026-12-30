@@ -212,6 +212,25 @@ Not installed. Each has a rule here so that none of them can reach a skill witho
 with `unmet_binary: <name>`. Adding any of them later is the same shape as the tools above - pinned, checksum-verified,
 and its rule flips to "keep as a binary" in the same change.
 
+### 23. `ps`, `nslookup` -> keep as binaries
+
+Where: `ps` in 2 files (`vulnerabilities`, `cloud`), `nslookup` in 3 (`technologies`, `tooling`).
+
+Both are installed through apt (`procps` provides `ps`, `dnsutils` provides `nslookup`), so keep them and let the
+terminal tools run them. `ps -axo pid,ppid,user,command` is how the process-enumeration playbook reads a host, and
+`nslookup` is the quick DNS check several skills use before reaching for `dig`.
+
+### 24. `nxc`, `certipy`, `pipx` -> degraded by name
+
+Where: `nxc` in 1 file (`technologies`), `certipy` in 1 (`technologies`), `pipx` in 3 (`cloud`, `frameworks`).
+
+Not installed. `nxc` (netexec) and `certipy` are the Active Directory tooling the AD skill is built around, and `pipx`
+is only used to install another tool at run time - neither a playbook that needs the binary nor an install step that
+can be assumed to reach the network. Mark the skill `degraded` with `unmet_binary: <name>`.
+
+`ntlmrelayx.py` in the same AD skill belongs to `impacket`, which rule 22 already degrades; it does not need a rule of
+its own.
+
 ## On rules 14-16 becoming fallbacks
 
 The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded

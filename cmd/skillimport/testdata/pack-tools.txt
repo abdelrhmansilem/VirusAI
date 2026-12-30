@@ -29,6 +29,11 @@ kubectl        # 2
 naabu          # 4
 nmap           # 4
 nuclei         # 8
+certipy        # 1
+nxc            # 1
+pipx           # 3
+ps             # 2
+nslookup       # 3
 opengrep       # 9
 ripgrep        # 2
 smbclient      # 1

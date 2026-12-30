@@ -144,7 +144,7 @@ ARG TARGETARCH
 # Common tools: ripgrep / curl / vim, plus a set of recon staples (add/remove as needed).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip xz-utils \
-      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap procps \
       libcurl4 libxml2 \
     && rm -rf /var/lib/apt/lists/*
 # libcurl4 and libxml2 are for hurl, the only dynamically linked tool in the toolbox:
