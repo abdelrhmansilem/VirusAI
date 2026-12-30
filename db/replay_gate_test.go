@@ -44,7 +44,7 @@ func TestReviewReplayStableNeedsAControl(t *testing.T) {
 	id := pocFinding(t, d)
 	w := &ReviewWrite{
 		FindingID: id, Actor: "validator-b", Role: "validator", Verdict: "reproduced",
-		Tier: TierReplayStable,
+		Tier:     TierReplayStable,
 		Gates:    `[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}]`,
 		Evidence: `[{"kind":"poc","ref":"poc/1"},{"kind":"replay","ref":"clean/1"}]`,
 		Target:   LifecycleValidated, Reason: "replay reproduced", ValidatedBy: "validator-b",
