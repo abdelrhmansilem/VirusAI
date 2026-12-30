@@ -183,7 +183,25 @@ func ParseScope(data []byte) (*Scope, error) {
 		return nil, refuse(ReqTargetList, "the scope file declares no targets under \"targets\"")
 	}
 
-	return &Scope{Targets: targets, Roots: roots, Excluded: excluded}, nil
+	scope := &Scope{Targets: targets, Roots: roots, Excluded: excluded}
+	// A target the file does not cover is a contradiction, not a warning: the run
+	// would either refuse it a moment later or, worse, touch it under a root its
+	// author thought they had narrowed. Either way the file is wrong, and the
+	// refusal names the target and the rule that decided (US3 scenario 1).
+	if err := scope.checkTargets(); err != nil {
+		return nil, err
+	}
+	return scope, nil
+}
+
+// checkTargets refuses the first target the declaration does not cover.
+func (s *Scope) checkTargets() error {
+	for _, t := range s.Targets {
+		if ok, reason := s.Permits(t.Host); !ok {
+			return refuse(ReqTargetList, "target %q is outside the declared scope: %s", t.Raw, reason)
+		}
+	}
+	return nil
 }
 
 // parseEntries classifies one list of scope lines with the engine's own

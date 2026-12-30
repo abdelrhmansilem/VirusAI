@@ -194,3 +194,36 @@ exclude:
 		t.Fatal("a nil scope permitted a host")
 	}
 }
+
+// TestOutOfScopeRefused covers US3 scenario 1: a target the file does not cover
+// is refused while the file is parsed, before the engine exists and before any
+// request, and the refusal names the target and why.
+func TestOutOfScopeRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{"outside every root", "targets: [app.other.example]\nscope: [example.com]\n", "not inside any in-scope root"},
+		{"excluded target", "targets: [staging.example.com]\nscope: [example.com]\nexclude: [staging.example.com]\n", "excluded by"},
+		{"address outside the network", "targets: [198.51.100.10]\nscope: [example.com]\n", "not inside any in-scope root"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseScope([]byte(tc.doc))
+			if err == nil {
+				t.Fatalf("ParseScope accepted an uncovered target: %s", tc.doc)
+			}
+			var refusal *Refusal
+			if !errors.As(err, &refusal) {
+				t.Fatalf("error is %T, want *Refusal: %v", err, err)
+			}
+			if refusal.Requirement != ReqTargetList {
+				t.Fatalf("requirement = %q, want %q", refusal.Requirement, ReqTargetList)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("message %q does not say %q", err.Error(), tc.want)
+			}
+		})
+	}
+}
