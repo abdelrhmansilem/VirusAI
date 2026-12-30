@@ -1,7 +1,10 @@
 package agent
 
-import "strings"
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+)
 
 // The #49 block is a code-owned tail now, not part of any editable seed body.
 func TestPromptSeedsDoNotCarryInjectionBlock(t *testing.T) {
@@ -23,8 +26,8 @@ func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
 	SetPromptOverride(func(string) (string, bool) { return "BARE BODY", true })
 
 	content := map[string]string{
-		"worker":    workerSystem("", "", "/data", "/run"),
-		"mainagent": mainAgentSystem("goal", "/data", "/work"),
+		"worker":    workerSystem(context.Background(), "", "", "/data", "/run"),
+		"mainagent": mainAgentSystem(context.Background(), "goal", "/data", "/work"),
 		"auto":      chatSystem("auto", "/data", "/work"),
 		"pentest":   chatSystem("pentest", "/data", "/work"),
 		"reporter":  chatSystem("reporter", "/data", "/work"),
@@ -44,7 +47,7 @@ func TestInjectionTailSurvivesPromptOverride(t *testing.T) {
 		}
 	}
 
-	planner := plannerSystem("goal", "/data", "/work")
+	planner := plannerSystem(context.Background(), "goal", "/data", "/work")
 	if !strings.HasPrefix(planner, "BARE BODY") {
 		t.Errorf("planner: override body not honored: %q", planner)
 	}
@@ -69,8 +72,8 @@ func TestInjectionTailNotDuplicated(t *testing.T) {
 
 	render := func() map[string]string {
 		return map[string]string{
-			"worker":    workerSystem("", "", "/data", "/run"),
-			"mainagent": mainAgentSystem("goal", "/data", "/work"),
+			"worker":    workerSystem(context.Background(), "", "", "/data", "/run"),
+			"mainagent": mainAgentSystem(context.Background(), "goal", "/data", "/work"),
 			"auto":      chatSystem("auto", "/data", "/work"),
 			"pentest":   chatSystem("pentest", "/data", "/work"),
 			"reporter":  chatSystem("reporter", "/data", "/work"),

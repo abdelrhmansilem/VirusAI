@@ -2,6 +2,8 @@ package agent
 
 import (
 	"bytes"
+	"context"
+	"strings"
 	"sync"
 	"text/template"
 	"time"
@@ -29,6 +31,66 @@ func PromptOverride() func(agentKey string) (string, bool) {
 	promptOverrideMu.RLock()
 	defer promptOverrideMu.RUnlock()
 	return promptOverride
+}
+
+// RolePromptOverride, if set, returns the stored system-prompt template for a
+// task ROLE (016), and whether one exists. Roles are the layer above agent keys:
+// a task carries one, and its prompt says what that role is for. The hook exists
+// so the server can serve role text from the database later without changing a
+// signature again; when it is nil or has nothing, RolePromptSeeds below is used.
+var (
+	rolePromptOverrideMu sync.RWMutex
+	rolePromptOverride   func(roleKey string) (string, bool)
+)
+
+// SetRolePromptOverride installs (or, with nil, removes) the role-prompt hook.
+func SetRolePromptOverride(f func(roleKey string) (string, bool)) {
+	rolePromptOverrideMu.Lock()
+	rolePromptOverride = f
+	rolePromptOverrideMu.Unlock()
+}
+
+// RolePrompt returns the text for a role, or "" when the role has none. Code
+// seeds come first, then the family registry (a family role's prompt already
+// lives there), so a role never silently claims a prompt it does not have.
+func RolePrompt(roleKey string) string {
+	roleKey = strings.TrimSpace(roleKey)
+	if roleKey == "" {
+		return ""
+	}
+	rolePromptOverrideMu.RLock()
+	hook := rolePromptOverride
+	rolePromptOverrideMu.RUnlock()
+	if hook != nil {
+		if t, ok := hook(roleKey); ok && t != "" {
+			return t
+		}
+	}
+	if t, ok := RolePromptSeeds()[roleKey]; ok && t != "" {
+		return t
+	}
+	if seeds, err := FamilyPromptSeeds(); err == nil {
+		if t, ok := seeds[roleKey]; ok && t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+// renderSystemFor is renderSystem plus the run's role. It is ADDITIVE: a run
+// with no role, or a role with no prompt text, renders exactly what renderSystem
+// renders today - the agent-key template, unchanged. A run whose role has text
+// renders that text with the same variables, falling back to the agent template
+// if the role text fails to render.
+func renderSystemFor(ctx context.Context, agentKey, def string, vars any) string {
+	if role := strings.TrimSpace(RunInfoFrom(ctx).Role); role != "" {
+		if text := RolePrompt(role); text != "" {
+			if out, err := renderTmpl(text, vars); err == nil {
+				return out
+			}
+		}
+	}
+	return renderSystem(agentKey, def, vars)
 }
 
 // Prompt-variable structs — fields mirror each agent's catalog (docs §5a) so a

@@ -458,8 +458,8 @@ Task goal: {{.Goal}}
 
 No duplicates, no padding; but when the goal is unmet and there are uncovered, deeper plays, dispatch them. Concise, focused, efficient.`
 
-func plannerSystem(goal, dataDir, workDir string) string {
-	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
+func plannerSystem(ctx context.Context, goal, dataDir, workDir string) string {
+	body := renderSystemFor(ctx, "planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
 	return body + untrustedDataRules + artifactSpec(workDir) + noiseProfileBlock()
 }
 
@@ -524,7 +524,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	// This task's work dir <workDir>/tasks/<taskID>; create it first.
 	taskDir := ensureRunDir(p.workDir, taskID, 0)
 	ctx = intercept.WithReviewContext(ctx, taskDir, intercept.ReviewBackground{})
-	sysBody := plannerSystem(goal, p.workDir, taskDir) + p.lessonsBlock + p.memoryBlock
+	sysBody := plannerSystem(ctx, goal, p.workDir, taskDir) + p.lessonsBlock + p.memoryBlock
 	constraints := ""
 	if p.wantConstraints() {
 		constraints = constraintBlock(ts)
