@@ -1708,6 +1708,18 @@ func (s *Server) seed(t *Task, text string) {
 	var rootID int64
 	if as := s.m.Assets(); as != nil {
 		taskID, _ := strconv.ParseInt(t.ID, 10, 64)
+		// The operator typed this target: record it as THEIR authorisation, so the
+		// run has an operator ceiling from birth. Without this row every normal run
+		// would start with no operator scope, and an agent could only get host scope
+		// by widening — which the ceiling now refuses.
+		scopeKind := "subdomain"
+		if net.ParseIP(host) != nil {
+			scopeKind = "ip"
+		}
+		if _, err := as.AddAgentScope(taskID, scopeKind, host,
+			"target typed at task creation", "manual"); err != nil {
+			log.Printf("[seed] task %s: could not record the typed target as operator scope: %v", t.ID, err)
+		}
 		if net.ParseIP(host) != nil {
 			rootID, _ = as.UpsertIP(db.UpsertIPReq{IP: host, TaskID: taskID})
 		} else if scheme == "https" || scheme == "http" {

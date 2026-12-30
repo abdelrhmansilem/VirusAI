@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -822,4 +823,160 @@ ORDER BY t.id LIMIT $`+limPos+` OFFSET $`+offPos, pageArgs...)
 		out = append(out, a)
 	}
 	return out, total, rows.Err()
+}
+
+// ErrAgentScopeWidening is the refusal reason for an agent that tries to add
+// scope outside what the operator authorised.
+var ErrAgentScopeWidening = errors.New("agent scope widening refused")
+
+// CheckAgentScopeWithinCeiling refuses an agent-added scope row that is not
+// inside the task's operator-authorised scope.
+//
+// The ceiling is the task's non-agent rows: the operator's ('manual') and the
+// run's own conservative discoveries ('auto'). Rows an agent added ('agent') are
+// deliberately NOT part of the ceiling, so an agent cannot bootstrap its own
+// widening one row at a time — without that rule every check that reads
+// task_scope is advisory, because the agent it constrains can lift it. A task
+// with no non-agent rows has no authorised scope yet, and the refusal says so
+// rather than letting the agent pick its own ceiling.
+//
+// Host-bearing kinds are checked with the same containment rule the proxy gate
+// uses (ScopeRowsAllowHost); a CIDR must be fully contained in an authorised
+// network. company/icp/keyword rows are selectors rather than host rules, so
+// they must match an authorised row exactly.
+func (s *AssetStore) CheckAgentScopeWithinCeiling(taskID int64, kind, value string) error {
+	rows, err := s.ListTaskScope(taskID)
+	if err != nil {
+		return err
+	}
+	ceiling := make([]TaskScope, 0, len(rows))
+	for _, r := range rows {
+		if !strings.EqualFold(strings.TrimSpace(r.Source), "agent") {
+			ceiling = append(ceiling, r)
+		}
+	}
+	if len(ceiling) == 0 {
+		return fmt.Errorf("%w: task %d declares no operator scope yet, so %s %q cannot be added by an agent — set the task's target first",
+			ErrAgentScopeWidening, taskID, kind, value)
+	}
+	// A company row authorises hosts inside that company's OWN declared scope:
+	// the operator chose the company, the company's scope says which hosts that
+	// covers. A company with no declared scope authorises nothing — observed
+	// assets are evidence of reach, not permission.
+	ceiling = s.expandCompanyCeiling(ceiling)
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	value = strings.TrimSpace(value)
+
+	switch kind {
+	case "root_domain", "subdomain":
+		if ScopeRowsAllowHost(ceiling, value) {
+			return nil
+		}
+	case "ip", "cidr":
+		if cidrWithinCeiling(ceiling, value) {
+			return nil
+		}
+	case "company", "icp", "keyword":
+		for _, r := range ceiling {
+			if !strings.EqualFold(strings.TrimSpace(r.Kind), kind) {
+				continue
+			}
+			switch kind {
+			case "company":
+				if r.CompanyID != nil && strconv.FormatInt(*r.CompanyID, 10) == value {
+					return nil
+				}
+				if strings.EqualFold(r.CompanyName, value) {
+					return nil
+				}
+			default:
+				if strings.EqualFold(strings.TrimSpace(r.Value), value) {
+					return nil
+				}
+			}
+		}
+	default:
+		return fmt.Errorf("%w: unsupported scope kind %q", ErrAgentScopeWidening, kind)
+	}
+	return fmt.Errorf("%w: %s %q is outside the task's authorised scope", ErrAgentScopeWidening, kind, value)
+}
+
+// expandCompanyCeiling turns the ceiling's company rows into the host rules those
+// companies declare, so one containment rule covers both. A company row with no
+// declared scope contributes nothing (fail closed).
+func (s *AssetStore) expandCompanyCeiling(rows []TaskScope) []TaskScope {
+	if s.company == nil {
+		return rows
+	}
+	out := make([]TaskScope, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r)
+		if !strings.EqualFold(strings.TrimSpace(r.Kind), "company") || r.CompanyID == nil {
+			continue
+		}
+		rules, err := s.company.GetScope(*r.CompanyID)
+		if err != nil {
+			continue
+		}
+		for _, rule := range rules {
+			// Company scope spells a domain rule "domain"; the host gate speaks
+			// root_domain/subdomain/ip/cidr. Map, never re-invent the rule.
+			switch strings.ToLower(strings.TrimSpace(rule.Kind)) {
+			case "domain":
+				out = append(out, TaskScope{Kind: "root_domain", Domain: rule.Domain, Value: rule.Value, Source: "company"})
+			case "ip", "cidr":
+				out = append(out, TaskScope{Kind: strings.ToLower(rule.Kind), Net: rule.Net, Value: rule.Value, Source: "company"})
+			}
+		}
+	}
+	return out
+}
+
+// cidrWithinCeiling reports whether value (an IP or a network) is fully inside
+// one of the ceiling's ip/cidr rows.
+func cidrWithinCeiling(ceiling []TaskScope, value string) bool {
+	value = stripHostPort(value)
+	ip := net.ParseIP(value)
+	var req *net.IPNet
+	if ip != nil {
+		// Normalise to the address length that matches the mask: a 16-byte
+		// net.IP with a 4-byte IPv4 mask would index past the mask.
+		if v4 := ip.To4(); v4 != nil {
+			req = &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)}
+		} else {
+			req = &net.IPNet{IP: ip.To16(), Mask: net.CIDRMask(128, 128)}
+		}
+	} else if _, n, err := net.ParseCIDR(value); err == nil {
+		req = n
+	} else {
+		return false
+	}
+	last := lastIP(req)
+	for _, r := range ceiling {
+		switch strings.ToLower(strings.TrimSpace(r.Kind)) {
+		case "ip", "cidr":
+			_, c, err := net.ParseCIDR(strings.TrimSpace(r.Net))
+			if err != nil {
+				continue
+			}
+			if c.Contains(req.IP) && (last == nil || c.Contains(last)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lastIP returns the highest address in n, or nil when the address and mask
+// lengths disagree.
+func lastIP(n *net.IPNet) net.IP {
+	if len(n.IP) != len(n.Mask) {
+		return nil
+	}
+	ip := make(net.IP, len(n.IP))
+	copy(ip, n.IP)
+	for i := range ip {
+		ip[i] |= ^n.Mask[i]
+	}
+	return ip
 }

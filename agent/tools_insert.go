@@ -441,18 +441,20 @@ func (t *ToolSet) addCompanyScope() actool.CoreTool {
 	)
 }
 
-// taskScopeLabel is the honest description of task_scope while the RoE is not back:
-// it drives coverage and asset filters, and nothing enforces it on tool calls.
-const taskScopeLabel = "coverage scope, not enforced"
+// taskScopeLabel describes task_scope for the model. It drives coverage and asset
+// filters AND it is the fail-closed boundary the embedded recording proxy enforces
+// (AssetStore.ScopeAllowsHost), so it must not be described as unenforced.
+const taskScopeLabel = "the task's enforced scope: the proxy carries traffic only to hosts inside it, and it is also the coverage denominator"
 
-// addTaskScope lets the plan agent add test scope to THE CURRENT TASK — the coverage
-// denominator (coverage scope, not enforced). Worker discoveries are auto-scoped
-// (precise host) by insertAssets; this tool is for DELIBERATELY WIDENING: pull a whole
-// root domain or whole company into scope, or add a specific subdomain / ip.
+// addTaskScope lets the plan agent add test scope to THE CURRENT TASK. Worker
+// discoveries are auto-scoped (precise host) by insertAssets; this tool adds a whole
+// root domain or company, or a specific subdomain / ip — but only inside the scope the
+// operator authorised (CheckAgentScopeWithinCeiling): an agent cannot widen its own
+// ceiling, because task scope is the proxy's enforced boundary.
 func (t *ToolSet) addTaskScope() actool.CoreTool {
 	return writeTool(
 		"add_task_scope",
-		"Add test scope to [this task] — "+taskScopeLabel+": it is the denominator of asset test coverage; nothing blocks a tool call outside it.\n"+
+		"Add test scope to [this task] — "+taskScopeLabel+". New rows must stay inside the scope the operator authorised; widening past it is refused.\n"+
 			"Supported kinds: company (all assets under the company) / root_domain (a whole root domain, including all subdomains) / subdomain (a single precise subdomain) / ip / cidr / icp / keyword.\n"+
 			"Note: hosts a worker touches one by one are [automatically] added to the scope by the system (precise subdomains), but they count toward coverage and list_untested_assets only under a declared domain or IP root (a root_domain/subdomain/ip/cidr goal target or scope added here or manually; a company/icp/keyword entry is not such a root); this tool is for [deliberate widening] — pulling in a whole root domain / whole company, or adding a specific subdomain/IP.\n"+
 			"value: for company pass the company name or id (the company must already exist); for root_domain/subdomain pass a domain; for ip/cidr pass an IP or range; for icp/keyword pass an ICP number or company keyword.\n"+
@@ -487,6 +489,14 @@ func (t *ToolSet) addTaskScope() actool.CoreTool {
 			var added []map[string]any
 			errs := map[string]string{}
 			for i, e := range items {
+				// An agent may widen only inside what the operator authorised: task
+				// scope is the proxy's fail-closed boundary, so an agent that could
+				// add any row would be lifting its own ceiling and every downstream
+				// scope check would be advisory.
+				if err := t.as.CheckAgentScopeWithinCeiling(t.taskID, strings.TrimSpace(e.Kind), e.Value); err != nil {
+					errs[strconv.Itoa(i)] = err.Error()
+					continue
+				}
 				ts, err := t.as.AddAgentScope(t.taskID, strings.TrimSpace(e.Kind), e.Value, a.Reason, "agent")
 				if err != nil {
 					errs[strconv.Itoa(i)] = err.Error()
