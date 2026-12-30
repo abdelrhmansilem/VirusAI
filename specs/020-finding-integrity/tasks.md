@@ -32,7 +32,7 @@
 - [ ] T017 Append update history on revision; recompute CVSS when the vector changes.
 - [ ] T018 Implement LLM dedupe judge with separate profile and deterministic fallback; record model and reason.
 - [ ] T019 Implement exporter for the seven artifacts with atomic writes and redaction.
-- [ ] T020 Implement `report/sarif.go` and validate output against SARIF 2.1.0.
+- [x] T020 `report/sarif.go` emits SARIF 2.1.0: one rule per finding class, one result per finding, level from the finding's severity, `partialFingerprints["virusaiFindingId/v1"]` from the finding id, deterministic ordering, and a valid empty run. Conformance is checked against the **published** SARIF 2.1.0 document fetched at a pinned commit (`ffa72eb4…`, the Approved Errata) with its SHA-256 verified before use (`report/sarif_schema_test.go`), not against a copy in the repository: the schema belongs to the OASIS SARIF TC and their `LICENSE.md` is the OASIS IPR notice (RF on RAND), which is not a redistribution licence. The check runs with `VIRUSAI_SARIF_SCHEMA_CHECK=1` in CI, so the structural tests stay unconditional and the suite still means something offline. Failure modes are reported separately: `schema fetch failed` versus `artifact does not conform`.
 - [ ] T021 Render unresolved coverage gaps into the executive report.
 - [ ] T022 Add `web/src/pages/Exports.tsx` with artifact list and download.
 - [ ] T023 Tests `TestDedupeCanonical`, `TestExportSetComplete`, `TestSarifValid`, `TestGapNamed`, `TestRedaction`.
