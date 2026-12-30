@@ -65,13 +65,15 @@ ARG SQLMAP_COMMIT=cceda39208b5aad478de2c3f731df4239d9881f6
 ARG TRIVY_VERSION=v0.77.0
 ARG INTERACTSH_VERSION=v1.4.1
 ARG HURL_VERSION=8.1.0
+ARG TRUFFLEHOG_VERSION=v3.101.0
+ARG GITLEAKS_VERSION=v8.30.1
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git unzip \
     && rm -rf /var/lib/apt/lists/*
 RUN set -eux; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) PD_ARCH=amd64; FFUF_ARCH=amd64; DALFOX_ARCH=x86_64; TRIVY_ARCH=Linux-64bit; HURL_ARCH=x86_64 ;; \
-      arm64) PD_ARCH=arm64; FFUF_ARCH=arm64; DALFOX_ARCH=aarch64; TRIVY_ARCH=Linux-ARM64; HURL_ARCH=aarch64 ;; \
+      amd64) PD_ARCH=amd64; FFUF_ARCH=amd64; DALFOX_ARCH=x86_64; TRIVY_ARCH=Linux-64bit; HURL_ARCH=x86_64; GL_ARCH=x64 ;; \
+      arm64) PD_ARCH=arm64; FFUF_ARCH=arm64; DALFOX_ARCH=aarch64; TRIVY_ARCH=Linux-ARM64; HURL_ARCH=aarch64; GL_ARCH=arm64 ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     mkdir -p /out; \
@@ -104,6 +106,10 @@ RUN set -eux; \
       "trivy_${TRIVY_VERSION#v}_${TRIVY_ARCH}.tar.gz" "trivy_${TRIVY_VERSION#v}_checksums.txt" trivy; \
     fetch "$gh/projectdiscovery/interactsh/releases/download/$INTERACTSH_VERSION" \
       "interactsh-client_${INTERACTSH_VERSION#v}_linux_${PD_ARCH}.zip" "interactsh_${INTERACTSH_VERSION#v}_checksums.txt" interactsh-client; \
+    fetch "$gh/trufflesecurity/trufflehog/releases/download/$TRUFFLEHOG_VERSION" \
+      "trufflehog_${TRUFFLEHOG_VERSION#v}_linux_${PD_ARCH}.tar.gz" "trufflehog_${TRUFFLEHOG_VERSION#v}_checksums.txt" trufflehog; \
+    fetch "$gh/gitleaks/gitleaks/releases/download/$GITLEAKS_VERSION" \
+      "gitleaks_${GITLEAKS_VERSION#v}_linux_${GL_ARCH}.tar.gz" "gitleaks_${GITLEAKS_VERSION#v}_checksums.txt" gitleaks; \
     git clone --quiet --depth 1 --branch "$SQLMAP_VERSION" https://github.com/sqlmapproject/sqlmap /opt/sqlmap; \
     commit="$(git -C /opt/sqlmap rev-parse HEAD)"; \
     if [ "$commit" != "$SQLMAP_COMMIT" ]; then echo "sqlmap commit mismatch: want $SQLMAP_COMMIT got $commit" >&2; exit 1; fi; \
@@ -138,7 +144,7 @@ ARG TARGETARCH
 # Common tools: ripgrep / curl / vim, plus a set of recon staples (add/remove as needed).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip xz-utils \
-      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap procps \
       libcurl4 libxml2 \
     && rm -rf /var/lib/apt/lists/*
 # libcurl4 and libxml2 are for hurl, the only dynamically linked tool in the toolbox:
@@ -204,6 +210,7 @@ RUN set -eux; \
     nuclei -version >/dev/null; httpx -version; subfinder -version; katana -version; \
     ffuf -V >/dev/null; dalfox --version >/dev/null; sqlmap --version >/dev/null; \
     trivy --version >/dev/null; interactsh-client -version >/dev/null; hurl --version >/dev/null
+    trufflehog --version >/dev/null; gitleaks version >/dev/null
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
 # (same license as VirusAI; standalone CLI dependency, not linked code). Pinned

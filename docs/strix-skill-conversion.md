@@ -178,6 +178,76 @@ still the better answer inside a task, because the request is recorded and attri
 
 Where: 2 files. Installed in the image. Keep the binary; runs through `bash`.
 
+### 18. `trufflehog` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `technologies`).
+
+Installed (`trufflehog` 3.101.0, pinned and checksum-verified). Keep the binary; it runs through `bash`. Its scanning is
+local by default, so it needs no credentials and no egress for a filesystem or git-history scan.
+
+### 19. `gitleaks` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `cloud`).
+
+Installed (`gitleaks` 8.30.1, pinned and checksum-verified). Keep the binary; it runs through `bash`. Same as trufflehog:
+a local scan needs neither credentials nor network.
+
+### 20. `aws`, `terraform`, `kubectl`, `gcloud`, `az` -> degraded by name
+
+Where: `aws` in 5 files, `terraform` in 3, `kubectl` in 2, `gcloud` and `az` in 1 each; mostly `cloud` and `tooling`.
+
+Not installed, and the decision is deliberate: these are large, they are useless without credentials that a local
+workspace does not hold, and each one is another surface inside the image. Mark the skill `degraded` with
+`unmet_binary: <name>` and keep it out of the agent-facing list. The conversion does not replace them with `bash` calls
+that would fail at the same place.
+
+### 21. `docker` -> degraded by name
+
+Where: 3 files (`cloud`, `tooling`, `scan_modes`).
+
+Not installed, and installing it would not help: a container cannot build or run containers here without a host daemon
+and privileges the image does not have. Mark the skill `degraded` with `unmet_binary: docker`. A skill that says
+"docker build" in this environment is a skill that cannot finish.
+
+### 22. `jwt_tool`, `smbclient`, `impacket`, `hashcat`, `enum4linux`, `dirsearch`, `arjun` -> degraded by name
+
+Where: one file each, across `protocols`, `tooling` and `vulnerabilities`.
+
+Not installed. Each has a rule here so that none of them can reach a skill without a decision: mark the skill `degraded`
+with `unmet_binary: <name>`. Adding any of them later is the same shape as the tools above - pinned, checksum-verified,
+and its rule flips to "keep as a binary" in the same change.
+
+### 23. `ps`, `nslookup` -> keep as binaries
+
+Where: `ps` in 2 files (`vulnerabilities`, `cloud`), `nslookup` in 3 (`technologies`, `tooling`).
+
+Both are installed through apt (`procps` provides `ps`, `dnsutils` provides `nslookup`), so keep them and let the
+terminal tools run them. `ps -axo pid,ppid,user,command` is how the process-enumeration playbook reads a host, and
+`nslookup` is the quick DNS check several skills use before reaching for `dig`.
+
+### 24. `nxc`, `certipy`, `pipx` -> degraded by name
+
+Where: `nxc` in 1 file (`technologies`), `certipy` in 1 (`technologies`), `pipx` in 3 (`cloud`, `frameworks`).
+
+Not installed. `nxc` (netexec) and `certipy` are the Active Directory tooling the AD skill is built around, and `pipx`
+is only used to install another tool at run time - neither a playbook that needs the binary nor an install step that
+can be assumed to reach the network. Mark the skill `degraded` with `unmet_binary: <name>`.
+
+`ntlmrelayx.py` in the same AD skill belongs to `impacket`, which rule 22 already degrades; it does not need a rule of
+its own.
+
+### 25. `uv`, `xargs` -> one keep, one degraded
+
+Where: `uv` in 1 file (`tooling`), `xargs` in 1 (`tooling`).
+
+- `xargs` is in the base image (`findutils`), so keep it; the terminal tools run it like any other shell utility.
+- `uv` is not installed, and it is not a drop-in rewrite either: the only line that uses it is
+  `uv pip install --python /app/.venv/bin/python <package>`, and that venv path does not exist here. Mark the skill
+  `degraded` with `unmet_binary: uv` rather than rewriting it to a `pip install` that would install into a different
+  interpreter than the line promises.
+
+`view_image` in the agent-browser skill is that skill's own SDK call, covered by rule 2, not a binary.
+
 ## On rules 14-16 becoming fallbacks
 
 The image now carries `trivy`, `interactsh-client` and `hurl` (2026-12-30), so rules 14-16 read "keep as a binary".
