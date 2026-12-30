@@ -42,6 +42,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "scan" {
 		os.Exit(scanCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `virusai exact-endpoints` is the operator's path to an engagement's
+	// exact-endpoint scope profile (024 T050). It is deliberately not a tool the
+	// agent can call: a run must not be able to widen the scope it is held to.
+	if len(os.Args) > 1 && os.Args[1] == "exact-endpoints" {
+		os.Exit(exactEndpointsCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(run())
 }
 

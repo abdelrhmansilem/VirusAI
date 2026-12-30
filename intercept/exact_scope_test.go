@@ -92,3 +92,70 @@ func TestExactScopeMalformedRuleRejectsTheWholeProfile(t *testing.T) {
 		}
 	}
 }
+
+// 024 T050 follow-up: the profile and the request are canonicalised by the same
+// function, so the spellings an operator writes and a client sends are the same
+// endpoint - and canonicalisation must not create a match that is not there.
+func TestExactScopeCanonicalisation(t *testing.T) {
+	scope, err := ParseExactScope([]string{
+		"https://api.example.com/v1/orders?x=1&y=2",
+		"https://api.example.com/v1/items",
+	})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	same := []string{
+		"https://api.example.com/v1/orders?y=2&x=1",     // order
+		"https://api.example.com/v1/orders?x=%31&y=2",   // unreserved escape
+		"https://api.example.com/v1/orders?x=1&&y=2",    // empty segment
+		"https://API.example.com:443/v1/orders?x=1&y=2", // case and default port
+		"https://api.example.com/v1/./orders?x=1&y=2",   // dot segment
+		"https://api.example.com//v1//orders?x=1&y=2",   // repeated slashes
+		"https://api.example.com/v1/items/",             // trailing slash
+		"https://api.example.com/v1/../v1/items",        // dot-dot segment
+	}
+	for _, u := range same {
+		if ok, why := scope.Allows(u); !ok {
+			t.Errorf("%s should be the same endpoint: %s", u, why)
+		}
+	}
+
+	// Canonicalisation must not turn a difference into a match.
+	differ := []string{
+		"https://api.example.com/v1/orders?x=1&y=3",     // a value that differs
+		"https://api.example.com/v1/orders?x=1",         // a parameter missing
+		"https://api.example.com/v1/orders?x=1&y=2&z=3", // a parameter added
+		"https://api.example.com/v1/orders%2F?x=1&y=2",  // %2F is a reserved escape
+	}
+	for _, u := range differ {
+		if ok, _ := scope.Allows(u); ok {
+			t.Errorf("%s is a different endpoint and was allowed", u)
+		}
+	}
+}
+
+// A repeated query parameter is ambiguous, and ambiguity is refused rather than
+// compared: neither in a rule nor in a request.
+func TestExactScopeRejectsRepeatedParameters(t *testing.T) {
+	if _, err := ParseExactScope([]string{"https://api.example.com/x?a=1&a=2"}); err == nil {
+		t.Fatal("a rule with a repeated parameter was accepted")
+	}
+	scope, err := ParseExactScope([]string{"https://api.example.com/x?a=1&a=2"})
+	if err == nil && scope != nil {
+		t.Fatal("a partial scope came back")
+	}
+
+	ok, why := (*ExactScope)(nil).Allows("https://api.example.com/x?a=1&a=2")
+	if !ok {
+		t.Fatalf("a nil scope refused a request: %s", why)
+	}
+	good, err := ParseExactScope([]string{"https://api.example.com/x?a=1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, why := good.Allows("https://api.example.com/x?a=1&a=2"); ok {
+		t.Fatal("a request with a repeated parameter matched")
+	} else if !strings.Contains(why, "more than once") {
+		t.Fatalf("the refusal does not say why: %q", why)
+	}
+}
