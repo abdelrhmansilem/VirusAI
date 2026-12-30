@@ -715,6 +715,33 @@ func (s *CompanyStore) UpdateScopeInputsChecked(companyID int64, inputs []ScopeI
 	return added, invalid, errs, nil
 }
 
+// CompaniesDeclaringScope returns the companies that declare a scope row of
+// this kind and value - for example an ICP registration. It is the operator's
+// own statement that those companies sit under that registration, which is what
+// lets a run scoped only by an ICP or a keyword resolve the hosts it may spawn
+// on instead of refusing every spawn.
+func (s *CompanyStore) CompaniesDeclaringScope(kind, value string) ([]int64, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	value = strings.TrimSpace(value)
+	if kind == "" || value == "" {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`SELECT DISTINCT company_id FROM company_scope WHERE kind = $1 AND value = $2 ORDER BY company_id`, kind, value)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // ResolveCompany returns the company_id for a given root_domain and/or ip, or nil
 // if no scope rule matches. Mirrors the attribution logic used at asset insert time.
 func (s *CompanyStore) ResolveCompany(rootDomain, ipStr string) (*int64, error) {

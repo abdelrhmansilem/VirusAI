@@ -1286,6 +1286,10 @@ export interface MCPTool {
 // description covers both "what the skill does" and "when to use it".
 export interface SkillItem {
   name: string; // unique key = directory name
+  dir?: string; // path relative to the skills root (005B: "strix/<category>/<name>")
+  pack?: string; // source pack ("strix"); absent on first-party skills
+  status?: string; // "ok" | "degraded" | "unknown" (unknown = no manifest row)
+  unmet?: string[]; // concrete missing requirements when status is degraded
   description?: string; // required per spec; covers what + when to use
   license?: string; // optional: SPDX identifier or free text
   compatibility?: string; // optional: environment requirements

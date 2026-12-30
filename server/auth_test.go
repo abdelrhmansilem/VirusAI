@@ -226,7 +226,7 @@ func TestLoadOrCreateJWTKeyNeverOverwrites(t *testing.T) {
 func TestAuthStatusFailsClosedWhenDataSourceUnavailable(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	// Close the pool so subsequent GetSetting returns an error instead of sql.ErrNoRows.
@@ -252,7 +252,7 @@ func TestAuthStatusFailsClosedWhenDataSourceUnavailable(t *testing.T) {
 func TestAuthInitFailsClosedWhenDataSourceUnavailable(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	if err := m.pg.Close(); err != nil {
@@ -277,7 +277,7 @@ func TestAuthInitFailsClosedWhenDataSourceUnavailable(t *testing.T) {
 func TestAuthInitRequiresSetupToken(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	clearPassword := func() {

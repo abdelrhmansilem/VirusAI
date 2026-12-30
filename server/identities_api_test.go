@@ -38,7 +38,7 @@ func (p *apiMockProvider) Release(context.Context, identities.Account, string) e
 func TestIdentitiesAPI(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable: %v", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	td := t.TempDir()

@@ -13,7 +13,7 @@ import (
 func TestMgmtAPI(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("database unavailable (%v) — skipping management API test", err)
+		skipUnavailable(t, err)
 	}
 	if m.pg == nil {
 		t.Skip("postgres unavailable — skipping management API test")
