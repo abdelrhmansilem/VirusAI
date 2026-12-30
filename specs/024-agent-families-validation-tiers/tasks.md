@@ -42,7 +42,7 @@
 
 - [ ] T040 Scheduler claim + lease row (owner + expiry). Acceptance: SC-006 (claim).
 - [ ] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue).
-- [ ] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test.
+- [x] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test. Done: evidence/024-T042-parallelism.md. Enforced on the request, not the connection (keep-alive makes a dial hook useless): a round-tripper takes a per-host slot (1) and a global slot (2) from one shared limiter, and the browser pane uses the same counter.
 - [ ] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009.
 
 ## M5 - Scope profiles + mutating (P2)
