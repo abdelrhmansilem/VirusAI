@@ -1,0 +1,17 @@
+$ go test ./server/ -run "TestAgentFinishPostsCompletionToParent|TestToolCallsAreAudited|TestTerminalNoticeWhenTaskEndsWithoutCompletion" -count=1 -v
+=== RUN   TestAgentFinishPostsCompletionToParent
+--- PASS: TestAgentFinishPostsCompletionToParent (0.13s)
+=== RUN   TestTerminalNoticeWhenTaskEndsWithoutCompletion
+--- PASS: TestTerminalNoticeWhenTaskEndsWithoutCompletion (0.13s)
+=== RUN   TestToolCallsAreAudited
+--- PASS: TestToolCallsAreAudited (0.12s)
+PASS
+ok  	github.com/abdelrhmansilem/virusai/server	0.438s
+
+$ go test ./agent/ -run "TestConsumePendingDrainsInPriorityOrder|TestSnapshotRestore" -count=1 -v
+=== RUN   TestConsumePendingDrainsInPriorityOrder
+--- PASS: TestConsumePendingDrainsInPriorityOrder (0.05s)
+=== RUN   TestSnapshotRestore
+--- PASS: TestSnapshotRestore (0.05s)
+PASS
+ok  	github.com/abdelrhmansilem/virusai/agent	0.123s

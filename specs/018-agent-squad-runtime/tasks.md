@@ -12,12 +12,12 @@
 ## Phase 2: Graph core (US1, US4)
 
 - [x] T005 Define status constants and active/terminal sets in `agent/graph.go` (ported from `core/agents.py:25-38`, Apache notice in `NOTICE`).
-- [ ] T006 Implement `Coordinator.Spawn` with role lookup, skill cap 5, depth 3, duplicate-task check and subset scope check.
-- [ ] T007 Implement `Coordinator.SetStatus`, `Graph`, `Reachability`, `TerminalNotice`.
-- [ ] T008 Implement `Coordinator.Send` and `ConsumePending` with priority ordering and terminal-target refusal.
-- [ ] T009 Implement `WaitForMessage` with default 300 s, hard ceiling, single-wait-per-turn guard and idle timeout.
-- [ ] T010 Implement `Stop` with leaves-first descendant cascade and graceful cancel.
-- [ ] T011 Implement `Snapshot` and `Restore` in `agent/graph_snapshot.go`; restore parked agents only.
+- [x] T006 Implement `Coordinator.Spawn` with role lookup, skill cap 5, depth 3, duplicate-task check and subset scope check. Evidence: `TestSpawnHappyPath`, `TestSpawnSubsetScope`, `TestSpawnDepthLimit`, `TestDuplicateTask`, `TestSkillCap`, and the scope attack tests (`TestAttackScope*`).
+- [x] T007 Implement `Coordinator.SetStatus`, `Graph`, `Reachability`, `TerminalNotice`. Evidence: `TestGraphView`, `TestCascadeStop` (Reachability), `TestTerminalNoticeWhenTaskEndsWithoutCompletion`.
+- [x] T008 Implement `Coordinator.Send` and `ConsumePending` with priority ordering and terminal-target refusal. Evidence: `TestSendRefusals`, `TestConsumePendingDrainsInPriorityOrder`.
+- [x] T009 Implement `WaitForMessage` with default 300 s, hard ceiling, single-wait-per-turn guard and idle timeout. Evidence: `TestSingleWait`, `TestWaitDelivered`, `TestSingleWaitHoldsUnderConcurrency`, `TestWaitTimesOutIntoWaitingWithOneStallNotice`, and the turn-scoped guard attacks (`TestAttackTwoBlockingWaitsInOneTurn`, `TestAttackWaitGuardNotTurnScoped`, `TestAttackTwoCoordinatorsSameNode`).
+- [x] T010 Implement `Stop` with leaves-first descendant cascade and graceful cancel. Evidence: `TestCascadeStop`, `TestStopAgentCascadeAndSelfRefusal`.
+- [x] T011 Implement `Snapshot` and `Restore` in `agent/graph_snapshot.go`; restore parked agents only. Evidence: `TestSnapshotRestore`.
 - [x] T012 Unit tests: `TestSpawnSubsetScope`, `TestSpawnDepthLimit`, `TestDuplicateTask`, `TestSkillCap`, `TestSingleWait`, `TestCascadeStop`, `TestSnapshotRestore`.
 
 ## Phase 3: Tools (US1, US2, US3)
@@ -45,5 +45,5 @@
 - [x] T027 Add `GET /api/tasks/{id}/agent-graph` in `server/graph_api.go` with auth and project-scope checks.
 - [x] T028 Add `web/src/pages/AgentGraph.tsx`: read-only tree, status badges, counts, open-items count. Stop control is operator-only and audited.
 - [x] T029 Add the route to the existing SPA router and a nav entry in the sidebar.
-- [ ] T030 Write `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md`, `G-ship.md`.
+- [x] T030 Write `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md`, `G-ship.md`. All six exist; G-ship records BLOCKED with what is unproven (T-026, SC-005, T-031 sign-off) rather than claiming a ship.
 - [ ] T031 Run the critic gate on the scope-subset and single-wait claims; record the verdict before calling the phase done.
