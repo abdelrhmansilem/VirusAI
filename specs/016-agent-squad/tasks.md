@@ -14,7 +14,7 @@ One line per task. Fields: owner | input files | exact output path | done-criter
 
 Order is execution order. T-01 starts after 014 T-06 and 015 T-01 land.
 
-- [ ] T-01 builder | in: `db/migrations/0007_*`, `agent/toolcatalog.go`, `agent/promptcatalog.go`, `db/schema.sql` | out: `db/migrations/0009_agent_squad.sql`, `db/roles.go`, `db/roles_test.go` | done: roles table with capabilities and tool families; ten seeds; run manifest built from the role; legacy task without a role is marked `role_missing` and behaves as today | OOB: no prompt text moved into Go, no deletion of existing agent keys |
+- [x] T-01 builder | in: `db/migrations/0007_*`, `agent/toolcatalog.go`, `agent/promptcatalog.go`, `db/schema.sql` | out: `db/migrations/0009_agent_squad.sql`, `db/roles.go`, `db/roles_test.go` | done: roles table with capabilities and tool families; ten seeds; run manifest built from the role; legacy task without a role is marked `role_missing` and behaves as today | OOB: no prompt text moved into Go, no deletion of existing agent keys |
 
 - [ ] T-02 builder (security-sensitive) | in: `server/orchestration.go`, `server/spawn` path, T-01 output | out: `delegate` tool, `server/delegate_test.go` | done: role validation, scope-subset validation, depth and width caps; structured result built from rows; widening delegation refused | OOB: no scope widening path, no free-text result parsing |
 
