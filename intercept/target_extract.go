@@ -148,6 +148,39 @@ type declaredInput struct {
 	URL     string `json:"url"`
 	Command string `json:"command"`
 	Text    string `json:"text"`
+	Method  string `json:"method"`
+}
+
+// declaredMethod is the HTTP method the call will use, upper-cased. A tool that
+// names no method is a read: the platform's own clients only send a mutating verb
+// when the tool input says so (024 T051).
+func declaredMethod(toolName string, input []byte) string {
+	if toolName == executeExtraTool {
+		var in struct {
+			ToolName string          `json:"tool_name"`
+			Params   json.RawMessage `json:"params"`
+		}
+		if json.Unmarshal(input, &in) == nil && in.ToolName != "" && in.ToolName != executeExtraTool {
+			toolName, input = in.ToolName, in.Params
+		}
+	}
+	if noTargetTools[toolName] {
+		return ""
+	}
+	m := strings.ToUpper(strings.TrimSpace(declaredFields(input).Method))
+	if m == "" {
+		return "GET"
+	}
+	return m
+}
+
+// IsMutatingMethod reports whether a method changes state on the target.
+func IsMutatingMethod(m string) bool {
+	switch strings.ToUpper(strings.TrimSpace(m)) {
+	case "POST", "PUT", "PATCH", "DELETE":
+		return true
+	}
+	return false
 }
 
 // declaredFields decodes the input into a struct, as the tools themselves do:
