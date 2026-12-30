@@ -2,6 +2,7 @@ import { BrowserWindow, WebContentsView, session } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { BROWSER_PARTITION, certRejectForUrl } from "./certpin";
+import { proxyRules, setProxyAttribution } from "./proxy-auth";
 
 export interface Bounds {
   x: number;
@@ -35,22 +36,28 @@ export class BrowserTabs {
     this.proxyOn = enabled;
     const ses = this.ses();
     if (enabled) {
-	  const attribution = taskId?.trim() ?? "";
-	  if (!attribution) {
-		this.proxyOn = false;
-		await ses.setProxy({ mode: "direct" });
-		throw new Error("Browser proxy requires an explicitly selected task for scope attribution");
-	  }
+      const attribution = taskId?.trim() ?? "";
+      if (!attribution) {
+        this.proxyOn = false;
+        setProxyAttribution({ enabled: false, port: 0, taskId: "" });
+        await ses.setProxy({ mode: "direct" });
+        throw new Error("Browser proxy requires an explicitly selected task for scope attribution");
+      }
+      // The rule carries NO userinfo: Chromium rejects a proxy rule with
+      // credentials outright and then blocks every request without contacting
+      // the proxy at all (T003, measured). The marker reaches the proxy as
+      // Proxy-Authorization instead, in answer to its 407 challenge, from the
+      // app-wide login handler in index.ts - which is why the attribution is
+      // recorded here before the session is pointed anywhere.
+      setProxyAttribution({ enabled: true, port: proxyPort, taskId: attribution });
       await ses.setProxy({
-        // The proxy sink consumes this Basic-auth marker before it forwards any
-        // request. `virusai-pace` turns on pacing; the password carries the
-        // task identity used by the fail-closed scope gate.
-        proxyRules: `http://virusai-pace:${encodeURIComponent(attribution)}@127.0.0.1:${proxyPort}`,
+        proxyRules: proxyRules(proxyPort),
         // Loopback targets are in scope as often as public ones; Chromium skips
         // them by default, which would silently record nothing.
         proxyBypassRules: "<-loopback>",
       });
     } else {
+      setProxyAttribution({ enabled: false, port: 0, taskId: "" });
       await ses.setProxy({ mode: "direct" });
     }
     for (const view of this.views.values()) {
