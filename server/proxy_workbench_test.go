@@ -16,7 +16,7 @@ import (
 func TestProxyRepeaterScopeMatrixAndNoRedirect(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 
@@ -84,7 +84,7 @@ func TestProxyRepeaterScopeMatrixAndNoRedirect(t *testing.T) {
 func TestProxyAttributionPersistsSelectedTaskAndActiveIDIsDisplayOnly(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	task, err := m.CreateTask("proxy attribution", "persist task selection", nil, 0, 0)
