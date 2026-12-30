@@ -66,7 +66,9 @@ type Server struct {
 	desktopTokenAt   time.Time // when the active desktop token was minted
 	desktopTokenUsed bool      // a used token is never accepted again this run
 
-	loginLimit *loginLimiter // per-IP attempt limit on POST /api/auth/login
+	loginLimit      *loginLimiter // per-IP attempt limit on POST /api/auth/login
+	authInitLimit   *loginLimiter // per-IP attempt limit on POST /api/auth/init (FR-03: 5/min)
+	authChangeLimit *loginLimiter // per-IP attempt limit on POST /api/auth/change-password (FR-03: 10/min)
 	// identityProviderFor is overridden by tests with a mock provider factory; nil = production adapters.
 	identityProviderFor func(name string) (identities.Provider, error)
 	trustedProxies      []netip.Prefix // VIRUSAI_TRUSTED_PROXIES; see clientIP
@@ -184,7 +186,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
 		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1),
-		loginLimit: newLoginLimiter(time.Now)}
+		loginLimit:      newLoginLimiter(time.Now),
+		authInitLimit:   newLoginLimiterWithMax(time.Now, authInitMaxAttempts),
+		authChangeLimit: newLoginLimiterWithMax(time.Now, authChangeMaxAttempts)}
 	for _, o := range opts {
 		o(s)
 	}

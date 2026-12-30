@@ -29,19 +29,31 @@ type loginEntry struct {
 	lastSeen     time.Time
 }
 
-// loginLimiter counts login attempts per IP. Past loginMaxAttempts in one
+// loginLimiter counts attempts per IP for one endpoint. Past max in one
 // loginWindow the IP is blocked for loginBaseBlock; every attempt while blocked,
 // and every later block, doubles the block up to loginMaxBlock. State is in
 // memory only and swept of idle entries, so a restart clears it.
 type loginLimiter struct {
 	mu        sync.Mutex
 	now       func() time.Time
+	max       int // attempts allowed per window; loginMaxAttempts when unset
 	entries   map[string]*loginEntry
 	lastSweep time.Time
 }
 
 func newLoginLimiter(now func() time.Time) *loginLimiter {
-	return &loginLimiter{now: now, entries: map[string]*loginEntry{}}
+	return newLoginLimiterWithMax(now, loginMaxAttempts)
+}
+
+// newLoginLimiterWithMax builds a limiter with its own per-window cap, for an
+// endpoint whose budget differs from login's (FR-03: init 5/min, change-password
+// 10/min). Each endpoint keeps its own limiter so exhausting one budget never
+// locks another endpoint out.
+func newLoginLimiterWithMax(now func() time.Time, max int) *loginLimiter {
+	if max <= 0 {
+		max = loginMaxAttempts
+	}
+	return &loginLimiter{now: now, max: max, entries: map[string]*loginEntry{}}
 }
 
 // allow records one attempt from ip. It returns 0 when the attempt may go on,
@@ -73,7 +85,11 @@ func (l *loginLimiter) allow(ip string) time.Duration {
 	if now.Sub(e.windowStart) >= loginWindow {
 		e.attempts, e.windowStart = 0, now
 	}
-	if e.attempts >= loginMaxAttempts {
+	max := l.max
+	if max <= 0 {
+		max = loginMaxAttempts
+	}
+	if e.attempts >= max {
 		if e.block == 0 {
 			e.block = loginBaseBlock
 		} else {
