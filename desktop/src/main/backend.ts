@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { Settings } from "./settings";
-
-const sensitiveDesktopToken = /(Setup token for the \/setup page:\s*)[A-Za-z0-9]+|(Desktop session token for the local shell:\s*)[A-Za-z0-9]+/g;
+import { redactTokens } from "./session-tokens";
 
 export type BackendState = {
   running: boolean;
@@ -251,7 +250,7 @@ export class Backend extends EventEmitter {
       }
 	  // Tokens are consumed from memory by the local shell. The persistent log
 	  // must remain useful for diagnostics without becoming credential storage.
-	  this.pushLog(line.replace(sensitiveDesktopToken, (_match, setupPrefix?: string, desktopPrefix?: string) => `${setupPrefix ?? desktopPrefix}<redacted>`));
+	  this.pushLog(redactTokens(line));
     }
   }
 
