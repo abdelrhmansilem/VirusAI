@@ -64,8 +64,35 @@ export class FsBridge {
       }
       return real;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return target;
-      throw err;
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      // Target does not exist yet: walk up to the nearest existing ancestor and
+      // resolve its real path so a symlinked parent directory cannot escape the
+      // workspace root on write, mkdir, or rename (cwe-61).
+      const missing: string[] = [];
+      let cur = target;
+      while (true) {
+        const parent = path.dirname(cur);
+        if (parent === cur) {
+          throw new Error("path escapes the workspace root through a link");
+        }
+        missing.unshift(path.basename(cur));
+        cur = parent;
+        try {
+          const realAncestor = await fs.realpath(cur);
+          const relAncestor = path.relative(this.realRoot, realAncestor);
+          if (relAncestor.startsWith("..") || path.isAbsolute(relAncestor)) {
+            throw new Error("path escapes the workspace root through a link");
+          }
+          const resolved = path.join(realAncestor, ...missing);
+          const relFinal = path.relative(this.realRoot, resolved);
+          if (relFinal.startsWith("..") || path.isAbsolute(relFinal)) {
+            throw new Error("path escapes the workspace root through a link");
+          }
+          return resolved;
+        } catch (ancestorErr) {
+          if ((ancestorErr as NodeJS.ErrnoException).code !== "ENOENT") throw ancestorErr;
+        }
+      }
     }
   }
 
@@ -116,7 +143,7 @@ export class FsBridge {
 
   async rename(fromRel: string, toRel: string): Promise<void> {
     const from = await this.resolveReal(fromRel);
-    const to = this.resolve(toRel);
+    const to = await this.resolveReal(toRel);
     await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
   }

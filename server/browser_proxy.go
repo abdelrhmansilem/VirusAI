@@ -132,7 +132,10 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	isProxied := r.URL.Query().Get("proxied") == "1" || r.URL.Query().Get("proxied") == "true"
+	// Always route through the recording proxy when active so the task scope
+	// gate is enforced on every request and redirect hop (cwe-918). Callers may
+	// not bypass scope enforcement by omitting ?proxied=1 or passing ?proxied=0.
+	isProxied := s.m != nil && s.m.ProxyAddr() != ""
 
 	// Dialer with Control callback ensuring the actual socket connects to an allowed IP (FR-SH-005)
 	dialer := &net.Dialer{

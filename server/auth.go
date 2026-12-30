@@ -677,7 +677,11 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "Save failed: "+err.Error())
 		return
 	}
-	_ = pg.UpsertUser(r.Context(), "usr_admin", "VirusAI", string(newHash), "admin")
+	if err := pg.UpsertUser(r.Context(), "usr_admin", "VirusAI", string(newHash), "admin"); err != nil {
+		_ = pg.SetSetting(authPassKey, hash)
+		writeErr(w, 500, "Save failed: "+err.Error())
+		return
+	}
 	s.loginLimit.reset(ip)
 	newTok, err := s.rotateJWTKey()
 	if err != nil {
@@ -696,6 +700,15 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.login(w, r, pg.GetSetting)
 }
+
+// loginDummyHash is a bcrypt hash of a throwaway string. It is never a
+// credential: login compares against it only when the username does not exist,
+// so a failed attempt costs one bcrypt round whichever branch runs.
+var loginDummyHash = []byte("$2a$10$DImylsWrH5mB9QMvsM0/0uvRxb6FSPotA8VsgPqSef/PUxtgpFBMO")
+
+// bcryptCompare is bcrypt.CompareHashAndPassword as a variable, so a test can
+// count how many comparisons one login attempt performs.
+var bcryptCompare = bcrypt.CompareHashAndPassword
 
 // login is authLogin past the data-source check; getSetting is pg.GetSetting,
 // a parameter so tests can run it without PostgreSQL. Every attempt counts
@@ -731,6 +744,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 		// Fallback to legacy VirusAI settings credentials
 		validUser := strings.EqualFold(req.Username, "VirusAI")
 		if !validUser {
+			// Spend one bcrypt round before answering, so an unknown username
+			// costs the same wall-clock time as a wrong password for a known
+			// one. Answering straight away made the response time an oracle for
+			// which accounts exist.
+			_ = bcryptCompare(loginDummyHash, []byte(req.Password))
 			writeErr(w, 401, "Incorrect username or password")
 			return
 		}
@@ -746,7 +764,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, getSetting func(s
 			return
 		}
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
+	if err := bcryptCompare([]byte(hash), []byte(req.Password)); err != nil {
 		writeErr(w, 401, "Incorrect username or password")
 		return
 	}

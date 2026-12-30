@@ -7,16 +7,22 @@ package traffic
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -38,6 +44,59 @@ import (
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 	_ "modernc.org/sqlite"
 )
+
+// ensureStrongCA generates an RSA-3072 self-signed root CA in caRoot when none
+// exists yet, instead of letting go-mitmproxy fall back to its RSA-2048 default
+// (cwe-326). Existing CA files are preserved so pinned desktop sessions keep
+// working until the operator deliberately rotates _ca.
+func ensureStrongCA(caRoot string) error {
+	caFile := filepath.Join(caRoot, "mitmproxy-ca.pem")
+	certFile := filepath.Join(caRoot, "mitmproxy-ca-cert.pem")
+	if _, err := os.Stat(caFile); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(caRoot, 0o700); err != nil {
+		return err
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
+	if err != nil {
+		return err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:   "VirusAI Recording Proxy CA",
+			Organization: []string{"VirusAI"},
+		},
+		NotBefore:             now.Add(-24 * time.Hour),
+		NotAfter:              now.AddDate(10, 0, 0),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	combined := append(append([]byte(nil), keyPEM...), certPEM...)
+	if err := os.WriteFile(caFile, combined, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(certFile, certPEM, 0o644)
+}
 
 // chainedCA wraps go-mitmproxy's self-sign CA so every minted leaf is served
 // together with its issuing certificate. The library serves the leaf alone
@@ -295,6 +354,9 @@ func Open(dir, addr string) (*Traffic, error) {
 		// Same CA the library would load on its own (persisted under _ca), but
 		// wrapped so served chains carry the issuer — see chainedCA.
 		NewCaFunc: func() (mcert.CA, error) {
+			if err := ensureStrongCA(caRoot); err != nil {
+				return nil, err
+			}
 			ca, err := mcert.NewSelfSignCA(caRoot)
 			if err != nil {
 				return nil, err

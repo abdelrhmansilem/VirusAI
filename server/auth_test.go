@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // jwtKeyDirs returns fresh key, data and legacy base dirs and points
@@ -486,5 +488,57 @@ func TestRequireAuthTokenInQueryScope(t *testing.T) {
 				t.Fatalf("%s: status = %d, want %d (body %s)", tc.target, rec.Code, tc.want, rec.Body.String())
 			}
 		})
+	}
+}
+
+// TestLoginUnknownUserSpendsOneBcryptCompare pins the timing-oracle fix: an
+// attempt for a username that does not exist must cost the same single bcrypt
+// comparison as a wrong password for one that does. The counter seam is
+// bcryptCompare, so the test measures work rather than wall-clock time.
+func TestLoginUnknownUserSpendsOneBcryptCompare(t *testing.T) {
+	if err := bcrypt.CompareHashAndPassword(loginDummyHash, []byte("wrong")); err != bcrypt.ErrMismatchedHashAndPassword {
+		t.Fatalf("loginDummyHash is not a usable bcrypt hash: %v", err)
+	}
+
+	calls := 0
+	prev := bcryptCompare
+	bcryptCompare = func(hash, pw []byte) error {
+		calls++
+		return prev(hash, pw)
+	}
+	t.Cleanup(func() { bcryptCompare = prev })
+
+	s := &Server{}
+	post := func(t *testing.T, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		s.login(rec, req, func(string) (string, bool, error) { return "", false, nil })
+		return rec
+	}
+
+	// Unknown username: no user row and no legacy match.
+	calls = 0
+	if rec := post(t, `{"username":"nobody","password":"whatever"}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unknown user status = %d, want 401", rec.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("unknown user: bcrypt compares = %d, want 1", calls)
+	}
+
+	// Known legacy user with a real hash: same number of comparisons.
+	hash, err := bcrypt.GenerateFromPassword([]byte("correct-horse-battery-staple"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatalf("bcrypt: %v", err)
+	}
+	calls = 0
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"virusai","password":"wrong-password"}`))
+	rec := httptest.NewRecorder()
+	s.login(rec, req, func(string) (string, bool, error) { return string(hash), true, nil })
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("known user, wrong password: status = %d, want 401", rec.Code)
+	}
+	if calls != 1 {
+		t.Fatalf("known user: bcrypt compares = %d, want 1", calls)
 	}
 }

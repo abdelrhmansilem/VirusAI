@@ -11,12 +11,12 @@ import (
 
 // --- utils ---
 
-// defaultCORSOrigins is the exact allowlist of dev origins (scheme+host+port)
+// defaultCORSOrigins is the exact allowlist of engine origins (scheme+host+port)
 // permitted to make credentialed cross-origin requests. Same-origin requests
-// carry no Origin header and are never filtered.
+// carry no Origin header and are never filtered. Port 3000 is intentionally NOT
+// trusted by default (cwe-942): operators running a separate dev server can opt
+// in via VIRUSAI_CORS_ORIGINS.
 var defaultCORSOrigins = []string{
-	"http://localhost:3000",
-	"http://127.0.0.1:3000",
 	"http://localhost:8790",
 	"http://127.0.0.1:8790",
 }
