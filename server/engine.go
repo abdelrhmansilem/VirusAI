@@ -550,6 +550,11 @@ type steerHooks struct {
 	// budget meters this intent's run (nil = no budget). Once exhausted, every tool
 	// but the write-back ones is refused with the wrap-up instruction.
 	budget *agent.IntentMeter
+	// fence asks whether this run's claim on its intent is still live (024 T041b).
+	// nil means no gate; the engine always sets it for a claimed intent. A false
+	// answer refuses the tool call before it runs, because a dead claim must not
+	// reach a target even though the state writes are fenced too.
+	fence func(context.Context) (bool, string)
 	// squadDrain drains a message a teammate delivered to this agent's running turn
 	// (018 T022). It is called at a tool boundary, i.e. after the previous tool
 	// result is saved. nil = this run is not a squad agent.
@@ -591,6 +596,11 @@ func isThinkingOnlyTurn(messages []llm.Message) bool {
 }
 
 func (h steerHooks) PreToolUse(ctx context.Context, name string, input []byte) (bool, string, []byte) {
+	if h.fence != nil {
+		if live, msg := h.fence(ctx); !live {
+			return true, msg, nil
+		}
+	}
 	if h.squadDrain != nil {
 		if msg, ok := h.squadDrain(); ok {
 			return true, "[Agent message] " + msg +
@@ -1210,8 +1220,41 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// planned.
 	batch := newBatchBudget(intercept.DefaultReconBatchTargets, intercept.DefaultBatchWindow, intercept.DefaultStrictPerTarget, workCancel)
 	workCtx = intercept.WithTargetBudget(workCtx, batch)
+	// 024 T041b: the intent claim is the fence this run's tool calls are held to.
+	// It is the narrowest live question available - the token the worker renews
+	// every IntentClaimHeartbeatInterval, and the one its state writes are already
+	// fenced on. A claim that lapsed or was taken over refuses the next tool call
+	// and puts the intent back in the pool, unless somebody else already holds it.
+	claimFence := func(context.Context) (bool, string) {
+		live, err := t.Store.ClaimTokenLive(intent.ID, token)
+		if err != nil {
+			// Fail closed. The harms are not equal: a worker stopped by mistake waits
+			// and retries, while a tool call that should not have run has already sent
+			// a request to somebody else's system, and that does not come back. A
+			// database that cannot answer is also not renewing this claim's heartbeat,
+			// so the intent dies at the TTL regardless - closing stops work that was
+			// about to end anyway.
+			log.Printf("[worker %s] task %s intent #%d claim check failed: %v", name, t.ID, intent.ID, err)
+			return false, "[Claim fence] Could not verify the claim on this intent: the claim check itself failed, so the tool call was not executed. This says nothing about whether the claim is still live - retry once the database answers."
+		}
+		if live {
+			return true, ""
+		}
+		reopened, rerr := t.Store.ReopenDeadClaim(intent.ID, token)
+		if rerr != nil {
+			log.Printf("[worker %s] task %s intent #%d reopen failed: %v", name, t.ID, intent.ID, rerr)
+		}
+		msg := "[Claim fence] This intent's claim is no longer live - it was taken over, or its heartbeat lapsed past the claim TTL. The tool call was not executed."
+		if reopened {
+			msg += " The intent has been put back in the pool for whichever worker claims it next."
+		} else {
+			msg += " Another worker holds this intent now, so it was not reopened."
+		}
+		return false, msg
+	}
 	hooks := steerHooks{
 		inner:      t.Guard.Hooks(),
+		fence:      claimFence,
 		drain:      func() (string, bool) { return e.drainSteer(iid) },
 		nudges:     &atomic.Int64{},
 		limit:      e.emptyTurnNudgeLimit(),
