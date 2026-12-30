@@ -95,3 +95,25 @@ func TestTierNamesAreClosed(t *testing.T) {
 		t.Error("the lifecycle state name was accepted as a tier")
 	}
 }
+
+// 024 T033: the reader-facing words for a tier live in one place, and the phrase
+// FR-006 fixes for replay_stable is the one an export or a screen gets.
+func TestTierLabels(t *testing.T) {
+	for tier := range validationTiers {
+		if tier == TierNone {
+			if TierLabel(tier) != "" {
+				t.Errorf("no tier must have no label, got %q", TierLabel(tier))
+			}
+			continue
+		}
+		if TierLabel(tier) == "" {
+			t.Errorf("tier %q has no label", tier)
+		}
+	}
+	if got := TierLabel(TierReplayStable); got != "repeated signature, not semantic proof of impact" {
+		t.Fatalf("replay_stable label = %q", got)
+	}
+	if got := TierLabel("some_future_tier"); got != "some_future_tier" {
+		t.Fatalf("an unknown tier must read as itself, got %q", got)
+	}
+}

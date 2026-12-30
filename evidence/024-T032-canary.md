@@ -85,10 +85,32 @@ The mechanism it tests is unchanged.
 `0024` (canaries) and `0025` (poc_blocked_reason). Main's newest is `0020`;
 `0021` is #122's, `0022` is #118's, `0023` is #132's (T031).
 
+## T032c - the gateway fetch becomes a record, not a claim
+
+The first cut recorded the fetch as an evidence path the validator supplied. That
+is a claim about a fetch, not a fetch: a path a caller typed proves that someone
+can type. T032c closes it by cross-checking the guard's own audit log, which is
+the only place a gated tool call is recorded.
+
+The witness has to be all of these:
+
+- a `guard_audit` row on the **finding's own task**, so a fetch made for another
+  engagement cannot verify this finding;
+- `action = 'allow'`, because a blocked call reached nothing;
+- recorded **after the canary was enrolled**, because a fetch before the artifact
+  existed cannot be a fetch of it;
+- whose `command` **names the canary host**. This is the part that carries the
+  weight: an allowed entry on its own only says that some gated tool ran.
+
+Any of those failing refuses the tier claim with a reason that names the task and
+the host, and the review itself still stands:
+
+    no allowed guard_audit entry for task 12 after canary 4 was enrolled whose command reaches poc.example.test
+
+A finding with no task has no guard record to witness anything, and is refused
+for that reason rather than passing quietly.
+
 ## What this does not do
 
 No `replay_stable` labelling (T033), no negative-tier paths (T034), no
-`manual_review` gate test (T035). The gateway fetch is recorded as an evidence
-path the validator supplies; this repository has no request log to cross-check it
-against, so the record is an artifact, not a proof of independence. That gap is
-worth naming rather than hiding.
+`manual_review` gate test (T035).

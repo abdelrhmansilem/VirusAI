@@ -327,6 +327,13 @@ type FindingDTO struct {
 	Counterevidence       string                     `json:"counterevidence,omitempty"`      // what was tested and did not work; optional
 	ConfidenceRationale   string                     `json:"confidence_rationale,omitempty"` // why the conclusion holds; optional
 
+	// The validation ladder (024). TierLabel is the reader-facing wording, decided
+	// once in db.TierLabel so no screen or export writes its own: FR-006 fixes
+	// replay_stable's phrase, and a label written per call site is a label that
+	// drifts into claiming impact.
+	ValidationTier string `json:"validation_tier,omitempty"`
+	TierLabel      string `json:"tier_label,omitempty"`
+
 	ID        string `json:"id"`
 	FindingID string `json:"finding_id,omitempty"` // standalone findings-table id — the handle for status updates
 	VulnClass string `json:"vulnclass"`
@@ -468,6 +475,7 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 		ReportStale: f.Report != "" && f.EvidenceVersion != f.ReportEvidenceVersion, TrafficBindings: f.TrafficBindings,
 		PoELevel: f.PoELevel, VerificationStatus: f.VerificationStatus, VerificationNote: f.VerificationNote,
 		Counterevidence: f.Counterevidence, ConfidenceRationale: f.ConfidenceRationale,
+		ValidationTier: f.ValidationTier, TierLabel: db.TierLabel(f.ValidationTier),
 		VulnClass: f.VulnClass,
 		Name:      f.Name,
 		Severity:  f.Severity,
