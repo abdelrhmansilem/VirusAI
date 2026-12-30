@@ -93,6 +93,26 @@ export function VerificationBadge({ finding }: { finding: Pick<Finding, "verific
   );
 }
 
+// TierBadge shows the validation ladder's tier in the engine's own words. The
+// label comes from the API (db.TierLabel), never from a literal here: replay_stable
+// has one fixed phrase, and a screen that writes its own would drift into
+// presenting a repeated signature as proof of impact.
+export function TierBadge({ finding }: { finding: Pick<Finding, "validation_tier" | "tier_label"> }) {
+  if (!finding.tier_label) return null;
+  const tone: Tone = finding.validation_tier === "replay_stable" ? "amber" : "slate";
+  return (
+    <span
+      title={finding.validation_tier}
+      className={cn(
+        "inline-flex w-fit items-center rounded-md border px-2 py-0.5 font-medium text-xs",
+        toneClasses[tone],
+      )}
+    >
+      {finding.tier_label}
+    </span>
+  );
+}
+
 export const UNASSIGNED_TASK = "__unassigned__";
 
 // Inline edit buffer: the expanded row's name/category/severity.
@@ -255,6 +275,7 @@ export function FindingsTable({
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge variant="outline">Traffic evidence: {f.traffic_count ?? 0}</Badge>
                       <VerificationBadge finding={f} />
+                      <TierBadge finding={f} />
                     </div>
                   </div>
                 </TableCell>

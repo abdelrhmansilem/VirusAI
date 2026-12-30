@@ -604,6 +604,8 @@ export const findings: Finding[] = [
     intent_id: "i-2",
     task_id: "t-acme-web",
     task_description: "External penetration of the Acme official site and admin",
+    validation_tier: "replay_stable",
+    tier_label: "repeated signature, not semantic proof of impact",
     ts: T("2026-11-14T01:20:00Z"),
   },
   {

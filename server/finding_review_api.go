@@ -63,6 +63,7 @@ func (s *Server) findingValidate(w http.ResponseWriter, r *http.Request) {
 		Tier            string          `json:"tier"`
 		CanaryID        int64           `json:"canary_id"`
 		GatewayEvidence string          `json:"gateway_evidence"`
+		ControlArtifact string          `json:"control_artifact"`
 		Notes           string          `json:"notes"`
 	}
 	if !decodeReviewBody(w, r, &a) {
@@ -70,7 +71,7 @@ func (s *Server) findingValidate(w http.ResponseWriter, r *http.Request) {
 	}
 	actor := s.approver(r)
 	_, role := roleForFindingTask(r.Context(), s.m.PG(), id)
-	out, err := doValidate(r.Context(), s.m.PG(), id, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier, a.CanaryID, a.GatewayEvidence)
+	out, err := doValidate(r.Context(), s.m.PG(), id, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier, a.CanaryID, a.GatewayEvidence, a.ControlArtifact)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, err.Error())
 		return

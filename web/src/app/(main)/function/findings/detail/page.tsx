@@ -189,6 +189,19 @@ function FindingDetailInner() {
                   )}
                 </CardContent>
               </Card>
+              {finding.tier_label && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">Proof</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm leading-relaxed">{finding.tier_label}</p>
+                    {finding.validation_tier && (
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">{finding.validation_tier}</p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
               {finding.counterevidence?.trim() && (
                 <Card>
                   <CardHeader>
