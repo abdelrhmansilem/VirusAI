@@ -136,3 +136,88 @@ func TestGraphStoreRoundTrip(t *testing.T) {
 		t.Fatalf("missing node err=%v, want ErrAgentNodeNotFound", err)
 	}
 }
+
+// 018 T-031 follow-up: the wait claim is bound to the caller's task, not only
+// to the node id. A coordinator running task A could take the claim on a node
+// that belongs to task B, which any future caller passing an id from outside
+// its own run would have hit.
+func TestClaimWaitBoundToTask(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable: %v", err)
+	}
+	defer d.Close()
+
+	taskA, err := d.CreateTask("wait claim owner A", "goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.DeleteTask(taskA.ID)
+	taskB, err := d.CreateTask("wait claim owner B", "goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.DeleteTask(taskB.ID)
+
+	node := &AgentNode{
+		ID: "claimb01", TaskID: taskB.ID, Name: "b-root", RoleKey: "manager",
+		RoleSnapshot: json.RawMessage(`{"role":"manager"}`), Status: "running", Task: "task B work",
+	}
+	if err := d.InsertNode(node); err != nil {
+		t.Fatal(err)
+	}
+
+	// Task A's coordinator must not claim task B's node.
+	claim, err := d.ClaimWait(taskA.ID, node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claim.Claimed {
+		t.Fatal("task A claimed a node owned by task B")
+	}
+	if claim.OwnerTaskID != taskB.ID {
+		t.Fatalf("refusal reports owner task %d, want %d", claim.OwnerTaskID, taskB.ID)
+	}
+
+	// The owner still can.
+	claim, err = d.ClaimWait(taskB.ID, node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !claim.Claimed {
+		t.Fatalf("owner could not claim its own node: %+v", claim)
+	}
+
+	// And a release from the wrong task must not free it either.
+	if err := d.ReleaseWaitClaim(taskA.ID, node.ID); err != nil {
+		t.Fatal(err)
+	}
+	claim, err = d.ClaimWait(taskB.ID, node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claim.Claimed {
+		t.Fatal("task A's release freed task B's claim")
+	}
+
+	// The owner's release does free it.
+	if err := d.ReleaseWaitClaim(taskB.ID, node.ID); err != nil {
+		t.Fatal(err)
+	}
+	claim, err = d.ClaimWait(taskB.ID, node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !claim.Claimed {
+		t.Fatal("owner could not re-claim after releasing")
+	}
+
+	// An unknown id is reported as missing, not as a silent refusal.
+	missing, err := d.ClaimWait(taskA.ID, "nope0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !missing.NodeMissing || missing.Claimed {
+		t.Fatalf("unknown node: got %+v, want NodeMissing and not claimed", missing)
+	}
+}
