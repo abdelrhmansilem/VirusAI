@@ -133,3 +133,60 @@ func filepathAbs(p string) string {
 	a, _ := filepath.Abs(p)
 	return a
 }
+
+// TestDataDirResolution pins the three-way choice: explicit env, portable mode,
+// per-user default. The last one is what keeps an extraction from writing
+// anything beside the executable (T033).
+func TestDataDirResolution(t *testing.T) {
+	t.Run("env wins", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("VIRUSAI_DATA_DIR", dir)
+		t.Setenv("VIRUSAI_PORTABLE", "1")
+		if got := DataDir(); got != dir && got != filepathAbs(dir) {
+			t.Fatalf("DataDir() = %q, want the env override %q", got, dir)
+		}
+	})
+	t.Run("portable keeps data and keys together beside the executable", func(t *testing.T) {
+		t.Setenv("VIRUSAI_DATA_DIR", "")
+		t.Setenv("VIRUSAI_PORTABLE", "1")
+		if got, want := DataDir(), filepathAbs(filepath.Join(BaseDir(), "data")); got != want {
+			t.Fatalf("DataDir() = %q, want %q", got, want)
+		}
+		// The key must travel with the store: a portable store whose key stayed
+		// behind cannot be opened on another machine.
+		if got, want := KeyDir(), filepathAbs(filepath.Join(BaseDir(), "keys")); got != want {
+			t.Fatalf("KeyDir() in portable mode = %q, want %q", got, want)
+		}
+	})
+	t.Run("default is the per-user directory", func(t *testing.T) {
+		t.Setenv("VIRUSAI_DATA_DIR", "")
+		t.Setenv("VIRUSAI_PORTABLE", "0")
+		got := DataDir()
+		if got == filepathAbs(filepath.Join(BaseDir(), "data")) {
+			t.Fatalf("DataDir() = %q: default must not be beside the executable", got)
+		}
+		if !strings.HasSuffix(got, filepath.Join("virusai", "data")) && !strings.HasSuffix(got, filepath.Join("VirusAI", "data")) {
+			t.Fatalf("DataDir() = %q, want a per-user .../virusai/data path", got)
+		}
+	})
+}
+
+// TestPortableFlagFile covers the launcher case: a file next to the binary is
+// the flag, without any environment set.
+func TestPortableFlagFile(t *testing.T) {
+	t.Setenv("VIRUSAI_PORTABLE", "")
+	flagPath := filepath.Join(BaseDir(), "portable.flag")
+	if _, err := os.Stat(flagPath); err == nil {
+		t.Skip("portable.flag already exists beside the test binary")
+	}
+	if Portable() {
+		t.Fatal("Portable() = true with no flag file and no env")
+	}
+	if err := os.WriteFile(flagPath, []byte("portable"), 0o600); err != nil {
+		t.Skipf("cannot write beside the test binary: %v", err)
+	}
+	defer os.Remove(flagPath)
+	if !Portable() {
+		t.Fatal("Portable() = false with a portable.flag beside the binary")
+	}
+}
