@@ -530,6 +530,69 @@ func (c *Coordinator) taskScopeRows() ([]scopeRow, error) {
 			if v := strings.TrimSpace(r.Net); v != "" {
 				out = append(out, scopeRow{Kind: strings.ToLower(r.Kind), Value: v})
 			}
+		case "company":
+			// A company row is the operator choosing a company; the hosts it
+			// covers are that company's own declared scope, which is operator
+			// data as well. Resolve them HERE, at spawn time, and hand the child
+			// the resolved host rows: the child keeps that snapshot, so a host
+			// added to the company later cannot widen a run already spawned.
+			// A company that declares no hosts contributes nothing - a run
+			// scoped to it can spawn nothing, which is the honest answer.
+			rows, err := c.companyScopeRows(r)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, rows...)
+		}
+	}
+	return out, nil
+}
+
+// companyScopeRows resolves one company row into the host rules that company
+// declares. Company scope spells a domain rule "domain"; the graph speaks
+// root_domain/subdomain/ip/cidr, so the rule is mapped, never re-invented.
+func (c *Coordinator) companyScopeRows(r db.TaskScope) ([]scopeRow, error) {
+	id := int64(0)
+	if r.CompanyID != nil {
+		id = *r.CompanyID
+	} else if name := strings.TrimSpace(r.CompanyName); name != "" {
+		comp, err := c.DB.Companies().GetCompanyByName(name)
+		if err != nil {
+			return nil, err
+		}
+		if comp == nil {
+			return nil, nil
+		}
+		id = comp.ID
+	}
+	if id <= 0 {
+		return nil, nil
+	}
+	rules, err := c.DB.Companies().GetScope(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]scopeRow, 0, len(rules))
+	for _, rule := range rules {
+		value := strings.TrimSpace(rule.Domain)
+		if value == "" {
+			value = strings.TrimSpace(rule.Value)
+		}
+		switch strings.ToLower(strings.TrimSpace(rule.Kind)) {
+		case "domain", "root_domain":
+			if value != "" {
+				out = append(out, scopeRow{Kind: "root_domain", Value: value})
+			}
+		case "subdomain":
+			if value != "" {
+				out = append(out, scopeRow{Kind: "subdomain", Value: value})
+			}
+		case "ip", "cidr":
+			if netValue := strings.TrimSpace(rule.Net); netValue != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(rule.Kind), Value: netValue})
+			} else if value != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(rule.Kind), Value: value})
+			}
 		}
 	}
 	return out, nil
