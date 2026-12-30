@@ -29,11 +29,10 @@ back?
 
 ## What is NOT proven, and must not be claimed
 
-- **Two real workers running planner rounds** (T-026, open). The coordinator is
-  tested with real database rows and real goroutines, but not with two live
-  worker loops behind a stub provider.
 - **SC-005** (the graph view showing the same counts as the database during a
   live run): the endpoint and the page are tested, the live-run comparison is not.
+  T-026 proves the runtime's effects on real rows, not that the page's numbers
+  equal the database's during that same run.
 - **T-031** (the critic gate): the independent pass overturned both claims, the
   repair is in review, and the sign-off is the critic's to give. Until it does,
   the phase's two headline claims are "fixed and under review", not "signed".
@@ -47,5 +46,20 @@ back?
 ## Verdict
 
 **BLOCKED.** The code, the migration and the tools are shippable and reversible,
-but T-026, SC-005 and the T-031 sign-off are open, and none of them may be
-implied as done by shipping the rest.
+but SC-005 and the T-031 sign-off are still open, and neither may be implied as
+done by shipping the rest. T-026 is no longer one of them (see below).
+
+## Update 2026-12-30: T-026 closed
+
+T-026 is done and on `main` (PR #156). `server/squad_integration_test.go::TestSquadTwoWorkersFiveVerbs`
+runs two real `agent.Worker` loops and drives all five verbs - spawn, message, wait, completion, stop -
+through the real gates (threat model, operator-derived scope), asserting the effects on real rows: the
+child's messages land in the parent's inbox and the node status follows the run. No sleeps, no
+assertions on internal state that the runtime does not write.
+
+Its note (`specs/018-agent-squad-runtime/verify/T-026.md`) states the limit instead of hiding it: the
+test drives the workers directly, so the engine's own admission of a stub provider is not exercised.
+Issue #157 records that gap as a harness limitation with the readiness gate named.
+
+That leaves SC-005's live-run comparison and the T-031 sign-off as the only two blockers on this gate.
+
