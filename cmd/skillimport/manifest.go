@@ -46,20 +46,23 @@ type LibraryRequires struct {
 // outcome recorded at import time: "ok" or "degraded" (FR-004); Unmet lists
 // the concrete missing requirement names ("mcp foo" / "binary jadx").
 type LibraryEntry struct {
-	Name       string          `json:"name"`
-	Dir        string          `json:"dir"`
-	Source     string          `json:"source"`
-	SourceRef  string          `json:"source_ref"`
-	ImportedAt string          `json:"imported_at"`
-	SHA256     string          `json:"sha256"`
-	Trust      string          `json:"trust"`
-	Tags       []string        `json:"tags"`
-	Roles      []string        `json:"roles"`
-	Requires   LibraryRequires `json:"requires"`
-	License    string          `json:"license"`
-	Notes      string          `json:"notes"`
-	Status     string          `json:"status"`
-	Unmet      []string        `json:"unmet,omitempty"`
+	Name       string `json:"name"`
+	Dir        string `json:"dir"`
+	Source     string `json:"source"`
+	SourceRef  string `json:"source_ref"`
+	ImportedAt string `json:"imported_at"`
+	SHA256     string `json:"sha256"`
+	// Pack names the source pack ("strix" for 005B). Empty on 005A rows, and
+	// omitempty keeps those rows byte-identical to what 005A wrote.
+	Pack     string          `json:"pack,omitempty"`
+	Trust    string          `json:"trust"`
+	Tags     []string        `json:"tags"`
+	Roles    []string        `json:"roles"`
+	Requires LibraryRequires `json:"requires"`
+	License  string          `json:"license"`
+	Notes    string          `json:"notes"`
+	Status   string          `json:"status"`
+	Unmet    []string        `json:"unmet,omitempty"`
 }
 
 // LibraryManifest is the whole skills/library.json document.
