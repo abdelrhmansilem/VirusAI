@@ -42,10 +42,24 @@ type TaskScope struct {
 // "api.example.com:8080" is simply discarded rather than baked into the key.
 func stripHostPort(v string) string {
 	v = strings.TrimSpace(v)
-	if host, _, err := net.SplitHostPort(v); err == nil {
+	// Only a numeric port counts as one: net.SplitHostPort splits on the last
+	// colon whatever follows it, so "https://example.com/x" came back as host
+	// "https" with a port of "//example.com/x" and the URL was stored as the
+	// host name "https".
+	if host, port, err := net.SplitHostPort(v); err == nil && port != "" && isDigits(port) {
 		return host
 	}
 	return v
+}
+
+// isDigits reports whether s is a non-empty run of ASCII digits.
+func isDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // ipToHostCIDR turns a bare IP into its single-host CIDR (/32 or /128). "" if invalid.
@@ -104,19 +118,29 @@ ON CONFLICT DO NOTHING`
 	return rows > 0, err
 }
 
+// ErrAutoScopeRefused marks an observed host that was not recorded as scope
+// because it sits outside the operator's declared scope. The asset itself is
+// still recorded; only the scope row is refused, so the ceiling never moves.
+var ErrAutoScopeRefused = errors.New("auto scope refused")
+
 // addAutoRow records an observed host only when the host is already inside the
 // operator's declared scope. An 'auto' row is a note about what a tool saw, not
 // an authorisation: if the host is outside the ceiling the row is not written at
-// all, so no amount of scanning can move the boundary the proxy enforces. The
-// refusal is silent on purpose - a scan that finds a third-party host must keep
-// going, it just does not get to claim it.
+// all, so no amount of scanning can move the boundary the proxy enforces.
+//
+// The refusal is reported, not swallowed. Returning nil made a refused host
+// indistinguishable from a recorded one: coverage came up short with nothing
+// saying why, and the caller could not tell the operator that a host it found
+// was left outside the scope on purpose. The caller keeps scanning; it just has
+// a named reason to show.
 func (s *AssetStore) addAutoRow(ts TaskScope) error {
 	kind, value := strings.ToLower(strings.TrimSpace(ts.Kind)), strings.TrimSpace(ts.Domain)
 	if kind == "ip" || kind == "cidr" {
 		value = strings.TrimSpace(ts.Net)
 	}
 	if err := s.CheckAgentScopeWithinCeiling(ts.TaskID, kind, value); err != nil {
-		return nil
+		return fmt.Errorf("%w: %s %q was not added to the task scope; the asset stays recorded and the scope does not move: %w",
+			ErrAutoScopeRefused, kind, value, err)
 	}
 	return s.upsertTaskScope(ts)
 }
@@ -138,11 +162,11 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 	}
 	switch assetType {
 	case "root_domain":
-		if d := DomainKey(domain); d != "" {
+		if d, err := NormalizeHost(domain); err == nil && d != "" {
 			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "root_domain", Domain: d})
 		}
 	case "subdomain":
-		if d := DomainKey(domain); d != "" {
+		if d, err := NormalizeHost(domain); err == nil && d != "" {
 			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: d})
 		}
 	case "service", "endpoint":
@@ -202,19 +226,19 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 		}
 		ts.CompanyID = &comp.ID
 	case "root_domain":
-		d := DomainKey(stripHostPort(value))
+		d, err := NormalizeHost(stripHostPort(value))
+		if err != nil {
+			return ts, err
+		}
 		root, _ := RootDomain(d)
 		if root == "" {
 			root = d
 		}
-		if root == "" {
-			return ts, fmt.Errorf("invalid root domain: %s", value)
-		}
 		ts.Domain = root
 	case "subdomain":
-		d := DomainKey(stripHostPort(value))
-		if d == "" {
-			return ts, fmt.Errorf("invalid subdomain: %s", value)
+		d, err := NormalizeHost(stripHostPort(value))
+		if err != nil {
+			return ts, err
 		}
 		ts.Domain = d
 	case "ip", "cidr":
