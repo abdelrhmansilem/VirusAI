@@ -16,7 +16,7 @@ Order is execution order. T-01 starts after 014 T-06 and 015 T-01 land.
 
 - [x] T-01 builder | in: `db/migrations/0007_*`, `agent/toolcatalog.go`, `agent/promptcatalog.go`, `db/schema.sql` | out: `db/migrations/0009_agent_squad.sql`, `db/roles.go`, `db/roles_test.go` | done: roles table with capabilities and tool families; ten seeds; run manifest built from the role; legacy task without a role is marked `role_missing` and behaves as today | OOB: no prompt text moved into Go, no deletion of existing agent keys |
 
-- [ ] T-02 builder (security-sensitive) | in: `server/orchestration.go`, `server/spawn` path, T-01 output | out: `delegate` tool, `server/delegate_test.go` | done: role validation, scope-subset validation, depth and width caps; structured result built from rows; widening delegation refused | OOB: no scope widening path, no free-text result parsing |
+- [x] T-02 builder (security-sensitive) | in: `server/orchestration.go`, `server/spawn` path, T-01 output | out: `delegate` tool, `server/delegate_test.go` | done: role validation, scope-subset validation, depth and width caps; structured result built from rows; widening delegation refused | OOB: no scope widening path, no free-text result parsing |
 
 - [ ] T-03 builder (security-sensitive) | in: `db/schema.sql` findings, `server/findings*.go`, `agent/tools_insert.go:664` | out: migration for `finding_events` and `finding_reviews`, `db/finding_state.go`, `db/finding_state_test.go` | done: 6x6 transition matrix enumerated; every transition goes through one function; direct column writes removed; legacy migration assigns states with logged counts | OOB: no SQL back door outside the function, no finding deletion |
 
