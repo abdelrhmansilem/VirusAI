@@ -1068,6 +1068,13 @@ type skillFileNode struct {
 	Compatibility string   `json:"compatibility,omitempty"`
 	MCPs          []string `json:"mcps,omitempty"`
 	Files         []string `json:"files"`
+	// 005B T016: pack provenance and requirement state, so the page can filter by
+	// pack and show whether a skill is usable. Status is "unknown" for a skill
+	// with no manifest row.
+	Dir    string   `json:"dir,omitempty"`
+	Pack   string   `json:"pack,omitempty"`
+	Status string   `json:"status,omitempty"`
+	Unmet  []string `json:"unmet,omitempty"`
 	// Usage ledger (db/skill_usage.go). Calls is 0 and LastUsed nil for a skill that
 	// was never invoked — the ledger only has rows for skills agents actually loaded.
 	Calls    int        `json:"calls"`
@@ -1087,11 +1094,6 @@ func (s *Server) fsListSkills(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	entries, err := os.ReadDir(s.skillDir)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
 	// Usage is best-effort decoration: a ledger read failure leaves the counts at
 	// zero rather than failing the skill list itself.
 	statBySkill := map[string]db.SkillStat{}
@@ -1104,27 +1106,23 @@ func (s *Server) fsListSkills(w http.ResponseWriter, r *http.Request) {
 			statBySkill[st.Skill] = st
 		}
 	}
-	nodes := []skillFileNode{}
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
+	// 005B T016: list every skill on disk, pack skills included, decorated from
+	// the manifest. A manifest that cannot be read leaves every status unknown
+	// rather than failing the listing - the page still has to show the skills.
+	manifest, merr := LoadSkillLibrary(filepath.Join(s.skillDir, "library.json"))
+	if merr != nil {
+		log.Printf("[skills] cannot read %s, statuses will show unknown: %v", filepath.Join(s.skillDir, "library.json"), merr)
+		manifest = nil
+	}
+	nodes, err := skillNodesFromDisk(s.skillDir, manifest)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	for i := range nodes {
+		if st, ok := statBySkill[nodes[i].Name]; ok {
+			nodes[i].Calls, nodes[i].Tasks, nodes[i].Agents, nodes[i].LastUsed = st.Calls, st.Tasks, st.Agents, st.LastUsed
 		}
-		dirName := e.Name()
-		node := skillFileNode{Name: dirName, Agents: []string{}}
-		if st, ok := statBySkill[dirName]; ok {
-			node.Calls, node.Tasks, node.Agents, node.LastUsed = st.Calls, st.Tasks, st.Agents, st.LastUsed
-		}
-		if meta, ok := metaByDir[dirName]; ok {
-			node.Description = meta.Description
-			node.License = meta.License
-			node.Compatibility = meta.Compatibility
-			node.MCPs = meta.MCPs
-		}
-		node.Files, _ = walkSkillFiles(filepath.Join(s.skillDir, dirName))
-		if node.Files == nil {
-			node.Files = []string{}
-		}
-		nodes = append(nodes, node)
 	}
 	writeJSON(w, 200, map[string]any{"skills": nodes})
 }
