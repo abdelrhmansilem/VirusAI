@@ -76,3 +76,23 @@ The application will launch and serve the entire UI directly on `http://127.0.0.
 2. Follow the setup wizard to create your admin password.
 3. Default username is **VirusAI**.
 4. Configure your preferred LLM provider API keys (OpenAI, Anthropic, OpenRouter, or local Ollama).
+
+---
+
+## 6. Container Image: Bundled Tools and Runtime Egress
+
+The container image ships the recon and scanning tools the skills call (`nuclei`, `httpx`, `subfinder`, `katana`, `ffuf`, `dalfox`, `sqlmap`, `bbot`, `trivy`, `interactsh-client`, `hurl`), each pinned to a version and verified against its release checksums at build time.
+
+`trivy` is the one tool whose data is **not** baked in: its vulnerability database is refreshed every couple of days, so it is fetched at run time from `ghcr.io` into `TRIVY_CACHE_DIR` (default `$HOME/.cache/trivy`).
+
+- **First scan needs egress** to `ghcr.io`. If it cannot reach it, `trivy` exits with code **3** and says the database is unavailable. It never returns an empty report, because an empty report reads as "no vulnerabilities" and would be wrong.
+- **Closed or air-gapped environments:** mount a directory that already holds the database at the cache path, so trivy uses it instead of downloading:
+
+  ```bash
+  docker run -v /srv/trivy-cache:/root/.cache/trivy ...
+  # or point elsewhere:
+  docker run -e TRIVY_CACHE_DIR=/cache -v /srv/trivy-cache:/cache ...
+  ```
+
+  Populate that directory once from a machine with egress using `trivy image --download-db-only`, then copy it across.
+- **`interactsh-client` needs egress too.** By default it registers with the public interactsh servers (`oast.pro,oast.live,oast.site,oast.online,oast.fun,oast.me`). In a closed environment point it at your own server with `interactsh-client -s https://your-server`, otherwise out-of-band confirmation of blind findings cannot work.
