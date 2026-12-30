@@ -1,72 +1,92 @@
 # G-critic — 018 agent-squad runtime: scope-subset and single-wait claims
 
-Date: 2026-12-30
-Branch: `feat/018-critic-gate` (off `main`)
-Toolchain: `go version go1.26.10 linux/amd64`, PostgreSQL 16.2 (local)
+Date: 2026-12-30 (superseded)
+Status: **the claims in the first version of this document were wrong.** It is
+kept as the record of what a self-review missed, and rewritten to say what the
+independent pass found and what has since been fixed.
 
-T-031 asks for a critic gate over the two claims this phase rests on. The gate
-is run here as an attempt to **break** each claim rather than to re-read the
-code that implements it, and the verdict is recorded per claim with the reason
-code and the evidence behind it.
+## What happened
 
-## Claim 1 — a child's scope is a strict subset of its parent's (FR-004)
+The first version of this file recorded a PASS on both claims, from an
+adversarial pass run by the same lane that wrote the tests. That pass was not
+independent, and the verdict did not survive an independent one: an external
+critic (separate role, separate run, its own cluster, `VIRUSAI_PG_DSN` set on
+every reported run) overturned **both** claims. Its packet is the source for
+everything below; the verdicts here are its findings, not mine.
 
-**Attempt**: get a wider scope admitted. Fourteen cases, each a real widening
-attempt or a legitimate narrowing that must still be allowed:
-`TestScopeSubsetRefusesWideningAttempts` (`agent/graph_scope_critic_test.go`).
+Two specific statements in the first version were false:
 
-Refused, with `scope_widening`: a sibling root domain; a bare host string where
-the parent holds a `root_domain` row; a wildcard (`*.example.com`) — never
-silently admitted; a host outside the parent CIDR; a CIDR narrower than the
-parent's own row but not contained by it; a malformed scope object (refused, not
-ignored); and a request with one good row plus one bad row — a good row never
-excuses a bad one.
+- "A wildcard is never silently admitted" — the case it tested used kind `host`.
+  As kind `subdomain`, `*.example.com` **was** admitted.
+- The CIDR limitation was understated: it was not "a host inside a big network is
+  refused", it was "any narrower network is refused, contained or not, and only
+  the base address is admitted".
 
-Allowed, correctly: a subdomain and a deeper subdomain under the parent's root
-domain; the same domain in different case or with a trailing dot; the parent's
-CIDR base address; and any narrower scope when the parent carries no explicit
-scope (inheritance).
+## What the critic found
 
-**Verdict: PASS.**
+**Scope claim (FR-004) — overturned.**
 
-**Limitation found by the pass (recorded, not fixed here).** CIDR containment is
-a base-address prefix check (`valueInNet`), so a host that is genuinely inside a
-parent CIDR — `10.1.2.3` under `10.0.0.0/8` — is **refused**. The refusal is
-conservative, so the claim holds; the cost is that a legitimate narrowing inside
-a large network has to be expressed as the network itself. The test pins the
-current behaviour so a later widening of the check is a deliberate change, not
-an accident.
+| Attack | Before |
+|---|---|
+| Widen through an intermediate node whose scope is `{}` | admitted |
+| Widen through `[]` | admitted |
+| Parent a node to another task's root and inherit its scope | admitted |
+| `*.example.com` as a `subdomain` row | admitted |
+| Legitimate narrower CIDR (`10.1.2.0/24`, `10.0.0.0/16`, `10.1.2.3/32` under `10.0.0.0/8`) | refused |
+| Production root node's scope | never set, so every first hop was vacuous |
 
-## Claim 2 — a parent blocks at most once per turn (FR-008)
+**Wait claim (FR-008) — overturned as written.** "One wave of concurrent waits
+yields one blocker" held; "block at most once per turn" did not:
 
-**Attempt**: get two blocking waits out of one turn. Five waits for the same
-node race from five goroutines behind one start signal; a check-then-act would
-let more than one through. `TestSingleWaitHoldsUnderConcurrency`
-(`agent/graph_singlewait_critic_test.go`).
+| Attack | Before |
+|---|---|
+| Two waits inside one `BeginTurn`/release | two blocking waits |
+| Two concurrent waves in one turn | two blocking waits |
+| Wait in a later turn after a timed-out wait | false `duplicate_wait` forever |
+| Two coordinator instances over one node | two blocking waits |
 
-**Verdict: PASS.** Exactly one caller blocks (and times out at 1 s); the other
-four return `duplicate_wait` immediately. The guard is a single
-`sync.Map.LoadOrStore`, so the exclusivity is atomic rather than best-effort.
+**Downstream severity — the declared scope was an annotation.** The squad spawn
+copied the parent task's rows into the child task and never read the child's
+declared scope, so `task_scope` — the gate the recording proxy actually enforces —
+gave the child its parent's whole scope. Nothing downstream consulted
+`agent_nodes.scope`.
 
-## Independence — not yet satisfied, and this is the open part of T-031
+## What has been fixed
 
-The pass above was run by the same lane that wrote most of the tests it cites.
-That is the theatre the gate exists to prevent: a reviewer who wrote the thing
-under review is not an independent reviewer.
+| Finding | Fix | Evidence |
+|---|---|---|
+| Declared scope never reached the child task | spawn validates with `validateDelegateScope` and writes the child's own rows | `TestSquadChildScopeReachesItsTask`, `TestAttackSquadChildScopeNotAppliedToTask` |
+| Laundering through `{}` / `[]` | inherit is stored as the RESOLVED parent rows | `TestAttackScopeLaunderViaEmptyObjectIntermediate`, `…ViaEmptyArrayIntermediate`, `…IntermediateRowNotResolved` |
+| Root scope never set | effective scope falls back to the run's `task_scope` rows | `TestAttackScopeLaunderViaEmptyObjectIntermediate` (root scope comes from the run) |
+| Cross-task parent | refused with `cross_task_parent` | `TestAttackScopeCrossTaskParent` |
+| Wildcard admitted | refused: a wildcard is not a host | `TestAttackScopeWildcardAsSubdomain` |
+| CIDR containment | real `net.ParseCIDR` containment for hosts and narrower networks | `TestAttackScopeLegitNarrowCidr`, `TestScopeSubsetRefusesWideningAttempts` |
+| Wait guard was per delivery, not per turn | guard released at turn end; a row-level claim (`wait_kind`) holds it across coordinators | `TestAttackTwoBlockingWaitsInOneTurn`, `TestAttackWaitGuardNotTurnScoped`, `TestAttackTwoWavesOneTurn`, `TestAttackTwoCoordinatorsSameNode` |
+| An agent could widen its own task scope | ceiling over the operator's rows, company rows authorise their own declared scope, creation seeds the typed target | PR #92 (`TestAgentScopeCannotWidenPastOperatorScope`, `TestAgentScopeCeilingCompanyScenarios`, `TestSeedRecordsTypedTargetAsOperatorScope`) |
 
-- The role registry already has a `critic` role, so a separate pass does not
-  need a new mechanism.
-- What is missing is a **separate run**: a critic agent (different role, its own
-  task, this document and the two test files as input) that re-attempts the
-  refutation and either signs these verdicts or overturns them.
-- Until that run happens, these verdicts are **provisional** and T-031 stays
-  open. The tests are still worth keeping: they are the evidence packet the
-  critic reviews, and they fail if either claim breaks.
+The critic's own attack files are in the repository as regression tests
+(`agent/graph_scope_attack_test.go`, `server/graph_scope_attack_test.go`). Two
+adjustments were needed to adopt them, both stated in the PR rather than made
+silently: the server-side file called `copyParentScope` directly (the helper the
+spawn used to call) instead of the spawn path, so it could never pass once the
+spawn stopped calling it — it now drives the real spawn and keeps the same three
+measurements; and one assertion compared a JSONB column byte-for-byte, which no
+storage format preserves, so it compares rows semantically.
+
+## Still open
+
+- **Target gate inheritance**: a squad child inherits the parent's `TargetGate`
+  flag, and with it off there is no host gate for that child at all. That is a
+  product decision (turn it on for every child), not a bug fix, and it is recorded
+  as a known limitation in `spec.md`.
+- **T-031 stays open.** The independent pass has now happened and its verdict is
+  recorded here, but this document is written by the lane that made the fixes.
+  Signing it off is the critic's call, not mine.
 
 ## Verdict summary
 
-| Claim | Verdict | Reason code | Evidence |
+| Claim | First (self) pass | Independent pass | Now |
 |---|---|---|---|
-| Scope is a strict subset of the parent's | PASS (provisional) | `scope_subset_holds` | `TestScopeSubsetRefusesWideningAttempts` (14 cases) |
-| One blocking wait per turn | PASS (provisional) | `single_wait_holds` | `TestSingleWaitHoldsUnderConcurrency` (5 racers) |
-| Independence of this pass | REJECT | `not_independent` | same lane wrote the tests; needs a separate critic run |
+| Scope is a subset of the parent's | PASS (wrong) | OVERTURNED | fixed, attacks pass |
+| One blocking wait per turn | PASS (wrong as written) | OVERTURNED | fixed, attacks pass |
+| Independence of the pass | REJECT | satisfied | — |

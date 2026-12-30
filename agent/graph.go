@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -189,7 +190,16 @@ func (c *Coordinator) signalInterrupt(nodeID string) {
 func (c *Coordinator) BeginTurn(nodeID string) func() {
 	c.acquireInterrupt(nodeID)
 	var once sync.Once
-	return func() { once.Do(func() { c.releaseInterrupt(nodeID) }) }
+	return func() {
+		once.Do(func() {
+			c.releaseInterrupt(nodeID)
+			// The wait guard is per TURN, not per delivery: it is released when the
+			// turn ends, so one turn can block at most once and the next turn can
+			// wait again even if the previous wait timed out.
+			c.waits.Delete(nodeID)
+			c.releaseWaitClaim(nodeID)
+		})
+	}
 }
 
 // TurnInterrupt drains the messages a delivery left for a running turn. It is
@@ -211,7 +221,7 @@ func (c *Coordinator) TurnInterrupt(nodeID string) (string, bool) {
 	if err != nil || len(msgs) == 0 {
 		return "", false
 	}
-	c.clearWait(nodeID) // a delivery clears the wait guard and the recheck count
+	c.clearStall(nodeID) // a delivery ends the idle period (the turn guard stays)
 	return formatAgentMessages(msgs), true
 }
 
@@ -328,6 +338,13 @@ func (c *Coordinator) Spawn(ctx context.Context, in SpawnInput) (*ChildDescripto
 	if err != nil {
 		return nil, &ErrRefusal{Reason: "parent_not_found", Details: err.Error()}
 	}
+	// A coordinator owns exactly one task's graph: a node from another task as
+	// parent would be checked against that task's scope, so the spawning task's
+	// own scope would never be the thing enforced.
+	if parent.TaskID != c.TaskID {
+		return nil, &ErrRefusal{Reason: "cross_task_parent",
+			Details: fmt.Sprintf("parent belongs to task %d, this graph is task %d", parent.TaskID, c.TaskID)}
+	}
 
 	role, err := c.DB.GetRole(ctx, in.Role)
 	if err != nil || role == nil {
@@ -355,13 +372,30 @@ func (c *Coordinator) Spawn(ctx context.Context, in SpawnInput) (*ChildDescripto
 		}
 	}
 
-	// Scope subset (FR-004): omit = inherit the parent's scope verbatim;
-	// provided = every row must be a strict subset of the parent's rows.
+	// Scope subset (FR-004). The parent's effective scope is its own declared
+	// rows, or — when it declares none — the run's task_scope rows: "no scope on
+	// the node" means "inherit the run's", never "admits anything". A child that
+	// inherits is stored with the RESOLVED rows, so a {} node can never become an
+	// unconstrained parent one hop down.
+	parentRows, err := c.effectiveScope(parent)
+	if err != nil {
+		return nil, err
+	}
+	childRows, err := scopeRows(in.Scope)
+	if err != nil {
+		return nil, &ErrRefusal{Reason: "invalid_scope", Details: err.Error()}
+	}
 	scope := in.Scope
-	if len(scope) == 0 {
-		scope = parent.Scope
-	} else if err := scopeIsSubset(scope, parent.Scope); err != nil {
-		return nil, &ErrRefusal{Reason: "scope_widening", Details: err.Error()}
+	if len(childRows) == 0 {
+		scope = mustJSON(parentRows)
+	} else {
+		if len(parentRows) == 0 {
+			return nil, &ErrRefusal{Reason: "no_parent_scope",
+				Details: "this run declares no scope, so a child cannot be granted one"}
+		}
+		if err := scopeIsSubset(in.Scope, mustJSON(parentRows)); err != nil {
+			return nil, &ErrRefusal{Reason: "scope_widening", Details: err.Error()}
+		}
 	}
 
 	snapshot, err := roleSnapshotFor(role.Name)
@@ -462,6 +496,46 @@ func scopeRows(raw json.RawMessage) ([]scopeRow, error) {
 	return nil, fmt.Errorf("scope must be an array of {kind,value} rows or hosts")
 }
 
+// effectiveScope is the scope a node's children are checked against: the node's
+// own declared rows, or the run's task_scope rows when it declares none. An
+// empty result means the run declares no scope at all, which admits nothing.
+func (c *Coordinator) effectiveScope(n *db.AgentNode) ([]scopeRow, error) {
+	rows, err := scopeRows(n.Scope)
+	if err != nil {
+		return nil, &ErrRefusal{Reason: "invalid_scope", Details: err.Error()}
+	}
+	if len(rows) > 0 {
+		return rows, nil
+	}
+	return c.taskScopeRows()
+}
+
+// taskScopeRows reads the run's host-bearing task_scope rows as graph scope
+// rows: the operator's declaration is the root of every subset check.
+func (c *Coordinator) taskScopeRows() ([]scopeRow, error) {
+	if c.DB == nil || c.TaskID <= 0 {
+		return nil, nil
+	}
+	ts, err := c.DB.Assets().ListTaskScope(c.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]scopeRow, 0, len(ts))
+	for _, r := range ts {
+		switch strings.ToLower(strings.TrimSpace(r.Kind)) {
+		case "root_domain", "subdomain":
+			if v := strings.TrimSpace(r.Domain); v != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(r.Kind), Value: v})
+			}
+		case "ip", "cidr":
+			if v := strings.TrimSpace(r.Net); v != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(r.Kind), Value: v})
+			}
+		}
+	}
+	return out, nil
+}
+
 // scopeIsSubset proves child ⊆ parent row-by-row (018 FR-004, 016 semantics:
 // same kind and value, or a host value admitted by the parent's cidr/ip rows).
 func scopeIsSubset(child, parent json.RawMessage) error {
@@ -481,6 +555,11 @@ func scopeIsSubset(child, parent json.RawMessage) error {
 		return nil
 	}
 	for _, cr := range cRows {
+		// A wildcard is not a host: admitting "*.example.com" as a subdomain row
+		// would hand the child every subdomain, which is a widening in disguise.
+		if strings.Contains(cr.Value, "*") {
+			return fmt.Errorf("%s %q is a wildcard, not a host or network", cr.Kind, cr.Value)
+		}
 		ok := false
 		for _, pr := range pRows {
 			switch {
@@ -496,7 +575,8 @@ func scopeIsSubset(child, parent json.RawMessage) error {
 				ok = true
 			// A host child value is narrower than a cidr/ip parent row.
 			case (pr.Kind == "cidr" || pr.Kind == "ip") &&
-				(cr.Kind == "host" || cr.Kind == "") && valueInNet(cr.Value, pr.Value):
+				(cr.Kind == "host" || cr.Kind == "" || cr.Kind == "ip" || cr.Kind == "cidr") &&
+				valueInNet(cr.Value, pr.Value):
 				ok = true
 			}
 			if ok {
@@ -524,17 +604,40 @@ func domainContained(value, parent string) bool {
 // valueInNet reports whether host is contained in the parent net value. The
 // engine keeps this dependency-free: same-string match plus a prefix check for
 // cidr literals is enough for the graph layer's refusal fast-path.
-func valueInNet(host, net string) bool {
+func valueInNet(host, netValue string) bool {
 	host = strings.TrimSpace(host)
-	net = strings.TrimSpace(net)
-	if strings.EqualFold(host, net) {
+	netValue = strings.TrimSpace(netValue)
+	if strings.EqualFold(host, netValue) {
 		return true
 	}
-	if i := strings.IndexByte(net, '/'); i > 0 {
-		base := net[:i]
-		return strings.EqualFold(host, base)
+	// Real containment: a host inside the network, or a narrower network fully
+	// inside it. The old base-address prefix check admitted exactly one address
+	// per network and refused every other one.
+	_, parentNet, err := net.ParseCIDR(netValue)
+	if err != nil {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return parentNet.Contains(ip)
+	}
+	if _, childNet, err := net.ParseCIDR(host); err == nil {
+		first, last := childNet.IP, lastAddr(childNet)
+		return parentNet.Contains(first) && (last == nil || parentNet.Contains(last))
 	}
 	return false
+}
+
+// lastAddr returns the highest address in n, or nil when IP and mask lengths differ.
+func lastAddr(n *net.IPNet) net.IP {
+	if len(n.IP) != len(n.Mask) {
+		return nil
+	}
+	ip := make(net.IP, len(n.IP))
+	copy(ip, n.IP)
+	for i := range ip {
+		ip[i] |= ^n.Mask[i]
+	}
+	return ip
 }
 
 func mustJSON(v any) json.RawMessage {
@@ -758,6 +861,18 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	if _, loaded := c.waits.LoadOrStore(callerID, true); loaded {
 		return &WaitResult{Status: "duplicate_wait"}, nil
 	}
+	// The in-memory guard only covers this coordinator instance. The claim on the
+	// node row covers the others: two coordinators over one task must not each
+	// block a wait for the same agent in the same turn.
+	claimed, err := c.claimWait(callerID)
+	if err != nil {
+		c.waits.Delete(callerID)
+		return nil, err
+	}
+	if !claimed {
+		c.waits.Delete(callerID)
+		return &WaitResult{Status: "duplicate_wait"}, nil
+	}
 
 	if _, err := c.DB.GetAgentNode(callerID); err != nil {
 		return nil, err
@@ -772,8 +887,9 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		// like any other, so the node must leave waiting here too. Leaving it
 		// behind parked a node that had just received its instruction: it stayed
 		// 'waiting' with an empty mailbox until the next turn happened to touch
-		// it, which reads to the operator as a stuck agent.
-		c.clearWait(callerID)
+		// it, which reads to the operator as a stuck agent. The per-turn wait
+		// guard stays: a delivery does not buy a second blocking wait this turn.
+		c.clearStall(callerID)
 		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	}
@@ -792,8 +908,8 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		if len(msgs) == 0 {
 			return &WaitResult{Status: "timed_out"}, nil
 		}
-		// Delivered: clear the wait guard and return to running.
-		c.clearWait(callerID)
+		// Delivered: return to running. The wait guard stays for this turn.
+		c.clearStall(callerID)
 		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	case <-deadline.C:
@@ -803,7 +919,7 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		// notice to the parent. The count is fixed, so this cannot spin.
 		for i := 0; i < MaxIdleRechecks; i++ {
 			if msgs, err := c.ConsumePending(callerID); err == nil && len(msgs) > 0 {
-				c.clearWait(callerID)
+				c.clearStall(callerID)
 				_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 				return &WaitResult{Status: "delivered", WaitedSecs: timeoutSeconds, Messages: msgs}, nil
 			}
@@ -818,12 +934,32 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	}
 }
 
-// clearWait drops the single-wait guard, the idle stall latch and refreshes the
-// snapshot.
-func (c *Coordinator) clearWait(nodeID string) {
-	c.waits.Delete(nodeID)
+// clearStall ends one idle period: the stall latch resets so a later stall still
+// reaches the parent. It deliberately does NOT touch the wait guard — the guard
+// belongs to the turn (018 FR-008).
+func (c *Coordinator) clearStall(nodeID string) {
 	c.clearStalled(nodeID)
 	_ = c.saveSnapshot()
+}
+
+// claimWait takes the node's wait claim on the row itself, so the guard holds
+// across coordinator instances. False means another waiter already holds it.
+func (c *Coordinator) claimWait(nodeID string) (bool, error) {
+	res, err := c.DB.Exec(`UPDATE agent_nodes SET wait_kind='agents'
+		WHERE id=$1 AND COALESCE(wait_kind,'') <> 'agents'`, nodeID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// releaseWaitClaim drops the claim at the end of the turn.
+func (c *Coordinator) releaseWaitClaim(nodeID string) {
+	_, _ = c.DB.Exec(`UPDATE agent_nodes SET wait_kind='' WHERE id=$1 AND wait_kind='agents'`, nodeID)
 }
 
 // ctxFor returns the cancellation context (engine shutdown) or Background.

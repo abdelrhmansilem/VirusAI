@@ -96,6 +96,35 @@ Acceptance scenarios:
 3. Given budget exhaustion with policy `pause`, when an agent is about to make an LLM call, then its status becomes `budget_paused` and no call is made.
 4. Given policy `stop`, when the budget is exhausted, then no new calls are made and the run ends with a budget reason recorded.
 
+### Scope and wait semantics (as implemented after the T-031 critic pass)
+
+The scope claim is only worth what the code enforces, so these are the rules the
+implementation now follows:
+
+- A node's effective scope is its own declared rows, or — when it declares none —
+  the run's `task_scope` host rows. "No scope on the node" means "inherit the
+  run's", never "admits anything".
+- A child that inherits is stored with the RESOLVED rows, so an intermediate node
+  with `{}` or `[]` can no longer become an unconstrained parent one hop down.
+- A spawn whose parent belongs to another task is refused (`cross_task_parent`): a
+  coordinator owns exactly one task's graph, and the scope that must be enforced
+  is the spawning task's own.
+- Wildcards are refused: `*.example.com` is every subdomain, which is a widening
+  in disguise.
+- CIDR containment is real containment: a host or a narrower network inside the
+  parent's network is admitted, one outside it is refused. This replaces the
+  earlier base-address-only check, which admitted exactly one address per network.
+- `wait_for_agents` blocks at most once per TURN, not once per delivery: the guard
+  is released when the turn ends, and a claim on the node row (`wait_kind`) makes
+  it hold across coordinator instances.
+
+### Known limitations
+
+- The host gate is a per-task flag: a squad child inherits its parent's
+  `TargetGate` setting, and with it off there is no host gate for that child at
+  all. Turning it on for every child is a product decision, not a bug fix, so it
+  is recorded here rather than changed.
+
 ### Edge Cases
 
 - A message to self is refused; the agent is told to use a private note or a lifecycle tool.
