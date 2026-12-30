@@ -22,6 +22,7 @@ import { loadSettings, saveSettings, type Settings } from "./settings";
 import { isEnginePort, isPortAvailable, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 import { shouldUseDesktopSession } from "./session-tokens";
+import { decidePortableProfile, PORTABLE_FLAG } from "./portable";
 
 const isDev = process.argv.includes("--dev");
 const devUi = process.env.VIRUSAI_DEV_UI ?? "";
@@ -35,15 +36,18 @@ const devUi = process.env.VIRUSAI_DEV_UI ?? "";
 // cluster. Probe before redirecting — a profile that cannot be written makes the
 // engine fail later with a confusing error. Falling back to Electron's default
 // userData keeps the app usable and is reported to the operator once.
-const portableFlag = path.join(path.dirname(process.execPath), "portable.flag");
+const portableFlag = path.join(path.dirname(process.execPath), PORTABLE_FLAG);
 let portableFallbackDir = "";
-if (!isDev && fs.existsSync(portableFlag)) {
-  const portableData = path.join(path.dirname(process.execPath), "userdata");
-  if (isWritableDir(portableData)) {
-    app.setPath("userData", portableData);
-  } else {
-    portableFallbackDir = portableData;
-  }
+const portableProfile = decidePortableProfile({
+  isDev,
+  exeDir: path.dirname(process.execPath),
+  hasFlag: fs.existsSync(portableFlag),
+  isWritable: isWritableDir,
+});
+if (portableProfile.kind === "portable") {
+  app.setPath("userData", portableProfile.userData);
+} else if (portableProfile.kind === "fallback") {
+  portableFallbackDir = portableProfile.attemptedDir;
 }
 
 function isWritableDir(dir: string): boolean {
