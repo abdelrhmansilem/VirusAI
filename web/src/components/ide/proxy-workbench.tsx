@@ -134,6 +134,25 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   const [activeTab, setActiveTab] = React.useState<TabMode>("intercept");
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [attributionTaskID, setAttributionTaskID] = React.useState("");
+  // The address the engine actually bound, for the copyable proxy URL.
+  const [proxyAddr, setProxyAddr] = React.useState("");
+  const [copiedProxyURL, setCopiedProxyURL] = React.useState(false);
+  // The proxy URL carrying the pace marker: user `virusai-pace`, password is
+  // the attributed task id (egress.MarkProxyURL). Clients that can send their
+  // own credentials (curl, an external browser) get attributed with it; the
+  // desktop pane gets the same marker from the proxy's 407 challenge.
+  const markedProxyURL = React.useMemo(() => {
+    const base = proxyAddr || "http://127.0.0.1:8791";
+    if (!attributionTaskID) return base;
+    try {
+      const url = new URL(base);
+      url.username = "virusai-pace";
+      url.password = attributionTaskID;
+      return url.toString();
+    } catch {
+      return base;
+    }
+  }, [proxyAddr, attributionTaskID]);
   const [proxyStats, setProxyStats] = React.useState({ count: 0, blocked: 0, last_block_reason: "" });
 
   // ==========================================
@@ -253,13 +272,20 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
       // Pause polling in a hidden tab: stale-by-2s stats are fine, an idle
       // background poll every 2s forever is not.
       if (typeof document !== "undefined" && document.hidden) return;
-      const [attribution, stats] = await Promise.allSettled([api.proxyAttribution(), api.proxyStats()]);
+      const [attribution, stats, traffic] = await Promise.allSettled([
+        api.proxyAttribution(),
+        api.proxyStats(),
+        api.traffic(0, 1),
+      ]);
       if (!live) return;
       if (attribution.status === "fulfilled") {
         setAttributionTaskID(attribution.value.task_exists ? attribution.value.task_id : "");
       }
       if (stats.status === "fulfilled") {
         setProxyStats({ ...stats.value, last_block_reason: stats.value.last_block_reason ?? "" });
+      }
+      if (traffic.status === "fulfilled" && traffic.value.proxy) {
+        setProxyAddr(traffic.value.proxy);
       }
     };
     const loadTasks = async () => {
@@ -623,6 +649,27 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
           <div className="flex flex-col items-end gap-0.5 font-mono text-[11px]">
             <span className="text-[10px] text-muted-foreground">
               {attributionTaskID ? `Attributing to Task ${attributionTaskID}` : "No attribution task"}
+            </span>
+            {/* The same marker the desktop browser gets from the proxy's 407
+                challenge, for clients that can send it themselves (curl, an
+                external browser). Without a task it is the plain URL: an empty
+                marker is refused, so there is nothing useful to copy. */}
+            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <code className="max-w-56 truncate" title={markedProxyURL}>
+                {markedProxyURL}
+              </code>
+              <button
+                type="button"
+                className="rounded border border-border px-1 hover:text-foreground"
+                onClick={() => {
+                  void navigator.clipboard.writeText(markedProxyURL).then(() => {
+                    setCopiedProxyURL(true);
+                    window.setTimeout(() => setCopiedProxyURL(false), 1500);
+                  });
+                }}
+              >
+                {copiedProxyURL ? "Copied" : <Copy className="size-3" />}
+              </button>
             </span>
             <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-emerald-600 dark:text-emerald-400 font-medium">
               <span className="size-2 rounded-full bg-emerald-500" />
