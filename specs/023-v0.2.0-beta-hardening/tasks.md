@@ -1,4 +1,4 @@
-﻿# Tasks: v0.2.0-beta.1 Release Hardening
+# Tasks: v0.2.0-beta.1 Release Hardening
 
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 **Rule**: a task is done only when its acceptance check ran and the result is linked from
@@ -25,7 +25,7 @@
 - [ ] **T011** [P] `traffic/scope_gate.go`: actionable 403 body (HTML when `Accept: text/html`, JSON
   otherwise) with reason, remediation and a link to the Proxy page. Keep reason strings unchanged.
   Acceptance: new tests in `traffic/scope_gate_test.go`; existing attribution tests still pass.
-- [ ] **T012** [P] Traffic counters: recorded, blocked, last block reason; expose `GET /api/traffic/stats`.
+- [ ] **T012** [P] Traffic counters: recorded, blocked, last block reason; expose `GET /api/proxy/stats`.
   Files: `traffic/`, `server/`. Acceptance: counts match three manual requests; race test passes.
 - [ ] **T013** Desktop browser: `setProxy(enabled, port, taskID)` using the marked URL; refuse an
   un-attributed session; IPC from the workbench. Files: `desktop/src/main/browser.ts`,

@@ -1,4 +1,4 @@
-﻿# Implementation Plan: v0.2.0-beta.1 Release Hardening
+# Implementation Plan: v0.2.0-beta.1 Release Hardening
 
 **Feature**: `023-v0.2.0-beta-hardening`
 **Spec**: [spec.md](spec.md)
@@ -163,7 +163,7 @@ links. A check task fails the release if any `0.1.0-beta.1` string remains in sh
 - `desktop/src/main/browser.ts` - `setProxy(enabled, port, taskID)`; refuse un-attributed sessions.
 - `desktop/src/main/index.ts` / preload bridge - pass the selected task to the browser pane.
 - `web/src/components/ide/proxy-workbench.tsx` - task selector, copyable marked URL, live status
-  (recorded / blocked / last reason) from a new `GET /api/traffic/stats`.
+  (recorded / blocked / last reason) from `GET /api/proxy/stats`.
 - `traffic/scope_gate.go` - actionable 403 body (HTML + JSON), same reason strings.
 - `server/manager.go` - do not change the loader; add stats counters beside the gate.
 - Tests: `traffic/scope_gate_test.go` (new cases), `traffic/task_attribution_test.go` (regression),
