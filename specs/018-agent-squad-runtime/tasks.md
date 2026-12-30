@@ -38,7 +38,7 @@
 - [x] T023 Implement terminal notices for crash and unexpected exit. Evidence: `onSquadTerminal` + `TestTerminalNoticeWhenTaskEndsWithoutCompletion`.
 - [x] T024 Extend `agent/budget.go` with `stop` / `pause` policy and `ResumeBudget`; park agents before the next LLM call. Evidence: `TestBudgetPolicyDefaultsToStop`, `TestResumeBudgetKeepsSpendAndClearsWrapup`, `TestBudgetPolicyFromEnv`, `TestPauseTaskForBudgetParksActiveNodes`.
 - [x] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent. Evidence: bounded recheck loop in `WaitForMessage`, `TestWaitTimesOutIntoWaitingWithOneStallNotice`, `TestStallLatchResetsAfterDelivery`.
-- [ ] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.
+- [x] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.
 
 ## Phase 5: API, UI and gates
 
