@@ -69,14 +69,21 @@ export class Backend extends EventEmitter {
     const env = process.env.VIRUSAI_BACKEND;
     if (env && fs.existsSync(env)) return env;
 
-    const candidates = [
-      path.join(process.resourcesPath ?? "", "backend", "virusai.exe"),
-      path.join(app.getAppPath(), "..", "..", "virusai.exe"),
-      path.join(app.getAppPath(), "..", "virusai.exe"),
-      path.join(app.getAppPath(), "virusai.exe"),
+    // The engine is named for the platform it was built for. Accept either
+    // name, preferring the host's own, so a Linux or macOS package does not
+    // have to ship a file renamed to look like Windows (and vice versa).
+    const names = process.platform === "win32" ? ["virusai.exe", "virusai"] : ["virusai", "virusai.exe"];
+    const roots = [
+      path.join(process.resourcesPath ?? "", "backend"),
+      path.join(app.getAppPath(), "..", ".."),
+      path.join(app.getAppPath(), ".."),
+      app.getAppPath(),
     ];
-    for (const candidate of candidates) {
-      if (candidate && fs.existsSync(candidate)) return candidate;
+    for (const root of roots) {
+      for (const name of names) {
+        const candidate = path.join(root, name);
+        if (candidate && fs.existsSync(candidate)) return candidate;
+      }
     }
     return "";
   }
