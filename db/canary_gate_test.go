@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 024 T032: poc_verified rests on an owner-enrolled canary. Without one the
@@ -34,6 +35,24 @@ func pocFinding(t *testing.T, d *DB) int64 {
 		t.Fatalf("critique: ok=%v refusal=%q err=%v", ok, refusal, err)
 	}
 	return id
+}
+
+func findingTaskID(t *testing.T, d *DB, id int64) int64 {
+	t.Helper()
+	var taskID int64
+	if err := d.QueryRowContext(context.Background(), `SELECT COALESCE(task_id, 0) FROM findings WHERE id=$1`, id).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
+	return taskID
+}
+
+// allowFetch records what the guard would have recorded for an allowed tool call
+// whose command reaches host, at ts.
+func allowFetch(t *testing.T, d *DB, taskID int64, ts int64, command string) {
+	t.Helper()
+	if err := d.InsertGuardAudit(context.Background(), taskID, ts, "WebFetch", "allow", "", command); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func pocBlockedReason(t *testing.T, d *DB, id int64) string {
@@ -72,9 +91,11 @@ func TestPocVerifiedWithAnEnrolledCanary(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	allowFetch(t, d, findingTaskID(t, d, id), time.Now().Unix(), "curl -s https://poc.example.test/p")
+
 	w := validateAtPoc(t, d, id, c.ID)
 	if w.PocBlocked != "" {
-		t.Fatalf("a live canary was blocked: %q", w.PocBlocked)
+		t.Fatalf("a live canary with a recorded fetch was blocked: %q", w.PocBlocked)
 	}
 	if got := tierOf(t, d, id); got != TierPocVerified {
 		t.Fatalf("tier = %q, want poc_verified", got)
