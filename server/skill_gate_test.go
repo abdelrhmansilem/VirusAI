@@ -60,8 +60,23 @@ func TestGateRegistryFailsClosed(t *testing.T) {
 	if got := gateRegistry(all, skillsDir, ""); got != nil {
 		t.Fatalf("an agent with no role got %d skills, want none", len(got.List()))
 	}
-	// A directory with no manifest: unreadable means no skills, not all of them.
-	if got := gateRegistry(all, t.TempDir(), "worker"); got != nil {
-		t.Fatalf("a missing manifest produced %d skills, want none", len(got.List()))
+
+	// A directory with no manifest is a supported layout (hand-written skills,
+	// 005A plan §4): the skills stay offered, and the gate logs that their
+	// requirement status is unknown. Silence is what it must not do - the log
+	// line is the assertion a human can see, the behaviour here is the assertion
+	// the test can make.
+	if got := gateRegistry(all, t.TempDir(), "worker"); got == nil || len(got.List()) != 2 {
+		t.Fatalf("a missing manifest should keep the hand-written skills, got %v", got)
+	}
+
+	// A manifest that exists but cannot be parsed is a fault, not a layout: the
+	// requirement state is unknowable, so nothing is offered.
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, "library.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := gateRegistry(all, broken, "worker"); got != nil {
+		t.Fatalf("a corrupt manifest produced %d skills, want none", len(got.List()))
 	}
 }

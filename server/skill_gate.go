@@ -9,6 +9,7 @@ package server
 // an agent with no role, means no skills rather than all of them.
 
 import (
+	"log"
 	"path/filepath"
 
 	"github.com/Autumn-27/norma/skill"
@@ -22,9 +23,24 @@ func gateRegistry(reg *skill.Registry, skillDir, role string) *skill.Registry {
 	if reg == nil {
 		return nil
 	}
-	manifest, err := LoadSkillLibrary(filepath.Join(skillDir, "library.json"))
+	manifestPath := filepath.Join(skillDir, "library.json")
+	manifest, err := LoadSkillLibrary(manifestPath)
+	if err != nil {
+		// A manifest that exists but cannot be read is a fault: the requirement
+		// state is unknowable, so nothing is offered - and the fault is loud,
+		// because a silently blind agent is the failure this gate prevents.
+		log.Printf("[skills] cannot read %s, offering no skill to %q: %v", manifestPath, role, err)
+		return nil
+	}
+	if manifest == nil {
+		// No manifest at all is a supported layout (hand-written skills, 005A plan
+		// §4): the skills are offered as before, but the silence is not free - the
+		// requirement state of every skill is unknown, so say so once, loudly.
+		log.Printf("[skills] no skill manifest at %s: requirement status is unknown for every skill in %s", manifestPath, skillDir)
+		return reg
+	}
 	var entries []agent.SkillGateEntry
-	if err == nil && manifest != nil {
+	if manifest != nil {
 		for _, e := range manifest.Skills {
 			entries = append(entries, agent.SkillGateEntry{
 				Name:   e.Name,
