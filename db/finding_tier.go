@@ -88,6 +88,35 @@ var tierTransitions = map[string][]string{
 // "no tier yet" value.
 func ValidValidationTier(s string) bool { return validationTiers[s] }
 
+// tierLabels are the words a reader sees for a tier, in every export and every
+// screen. They exist so the wording is decided once: FR-006 fixes replay_stable's
+// phrase, and a label written at each call site is a label that drifts into
+// claiming impact.
+var tierLabels = map[string]string{
+	TierNone:                "",
+	TierSpecialistValidated: "a family specialist asserted it for a class it owns",
+	TierPocVerified:         "an owner-enrolled canary was reached through the gateway",
+	TierReplayStable:        "repeated signature, not semantic proof of impact",
+	TierNotReproduced:       "a retest did not reproduce it",
+	TierUnsupported:         "no check applies to this class",
+	TierInconclusive:        "no objective result was possible",
+	TierBlocked:             "the target refused, or the run stopped",
+	TierError:               "the check itself failed",
+	TierManualReview:        "waiting for a human decision",
+	TierApproved:            "approved by an operator",
+	TierRejected:            "rejected by an operator",
+}
+
+// TierLabel returns the reader-facing words for a tier. An unknown tier gets the
+// tier itself rather than an empty string, so a future tier shows up as its name
+// instead of vanishing from an export.
+func TierLabel(tier string) string {
+	if label, ok := tierLabels[tier]; ok {
+		return label
+	}
+	return tier
+}
+
 // TierView is the read model the ladder decides on.
 type TierView struct {
 	ID          int64
