@@ -17,10 +17,14 @@ interface Props {
   onUrlChange?: (url: string) => void;
 }
 
-// 0.1.0-beta owner call (2026-11-21): the browser pane ships disabled — the
-// page shows a "coming soon" panel while the engine-side proxy/capture stay
-// live for agent-driven browsing. Flip to false to restore the pane.
-const BROWSER_PANE_DISABLED = true;
+// 0.1.0-beta shipped this pane disabled (owner call, 2026-11-21) because it had
+// no working proxy: the session was pointed at a rule carrying userinfo, which
+// Chromium rejects outright, so every request died before the proxy and nothing
+// was recorded. 0.2.0-beta fixes the attribution (proxy challenges, the desktop
+// answers with the pace marker - see desktop/src/main/proxy-auth.ts) and ships
+// the pane as an advertised feature. Kept as a flag so a build can still turn
+// the pane off without reverting the work.
+const BROWSER_PANE_DISABLED = false;
 
 /**
  * Hosts an embedded browser pane.
@@ -54,6 +58,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   // which breaks whenever the engine fell back to another port.
   const [proxyAddr, setProxyAddr] = React.useState("");
   const [proxyTaskID, setProxyTaskID] = React.useState("");
+  // Once the operator presses the shield, their choice wins over the default.
+  const [proxyTouched, setProxyTouched] = React.useState(false);
   React.useEffect(() => {
     let on = true;
     trafficApi
@@ -89,6 +95,29 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     };
   }, []);
   const proxyPort = Number(proxyAddr.split(":").pop()) || 8791;
+
+  // Attribution is the consent boundary: once the operator has told the pane
+  // which task it works for, recording into that task is what they asked for,
+  // so the pane opens PROXIED instead of recording nothing (the 0.1.0 shape of
+  // the same complaint). Their own toggle wins from the first press, and
+  // clearing the attribution drops back to DIRECT rather than recording into a
+  // task that no longer exists.
+  React.useEffect(() => {
+    if (!desktopApi?.isDesktop || proxyTouched) return;
+    if (proxyTaskID) {
+      if (proxied) return;
+      setProxied(true);
+      void desktopApi.browser.setProxy(true, proxyPort, proxyTaskID).catch((err) => {
+        setProxied(false);
+        setError(String(err));
+      });
+      return;
+    }
+    if (proxied) {
+      setProxied(false);
+      void desktopApi.browser.setProxy(false, proxyPort).catch(() => undefined);
+    }
+  }, [desktopApi, proxyTouched, proxyTaskID, proxied, proxyPort]);
 
   // Web mode navigation history stack
   const [webHistory, setWebHistory] = React.useState<string[]>(startUrl ? [startUrl] : []);
@@ -258,21 +287,19 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     }
   };
 
-  // 0.1.0-beta ships this pane disabled (owner call, 2026-11-21): the desktop
-  // WebContentsView + certpin pairing is not beta-ready. Every hook above and
-  // the full pane below are kept intact — flip this flag to false to restore
-  // the pane in the next beta.
+  // Only a build that deliberately turns the pane off reaches this panel; the
+  // 0.2.0-beta default is the working pane below.
   if (BROWSER_PANE_DISABLED) {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center bg-[#0b0d10] px-6 text-center">
         <Globe className="mb-4 h-10 w-10 text-muted-foreground/50" />
         <p className="font-mono text-sm font-semibold tracking-widest text-foreground">SECURITY BROWSER</p>
         <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground">
-          The instrumented browser is being hardened for release and is planned for v0.3.0. The engine&apos;s recording
-          proxy, capture and scope gate remain available for the supported workflows.
+          The instrumented browser is turned off in this build. The engine&apos;s recording proxy, capture and scope
+          gate remain available for the supported workflows.
         </p>
         <p className="mt-4 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-          PLANNED FOR v0.3.0
+          DISABLED IN THIS BUILD
         </p>
       </div>
     );
@@ -347,6 +374,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           }`}
           onClick={() => {
             const next = !proxied;
+            setProxyTouched(true);
             setProxied(next);
             if (isDesktopMode && desktopApi) {
               if (!proxyTaskID) {
@@ -369,7 +397,9 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           ) : (
             <ShieldOff className="h-3 w-3 text-[#8A8D93]" />
           )}
-          <span className="hidden sm:inline">{proxied ? `PROXIED :${proxyPort}` : "DIRECT"}</span>
+          {/* Visible without hovering, with the task named: nobody is recorded
+              without seeing that they are, and into which task. */}
+          <span>{proxied ? `PROXIED :${proxyPort}${proxyTaskID ? ` - task ${proxyTaskID}` : ""}` : "DIRECT"}</span>
         </button>
 
         <button
