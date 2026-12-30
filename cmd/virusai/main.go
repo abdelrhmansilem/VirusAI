@@ -42,6 +42,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "scan" {
 		os.Exit(scanCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `virusai staged-probes` is the operator's path to the mutating requests a
+	// run staged instead of sending (024 T051b). Not an agent tool: a run that
+	// could release its own staged request would be staging nothing.
+	if len(os.Args) > 1 && os.Args[1] == "staged-probes" {
+		os.Exit(stagedProbesCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(run())
 }
 
