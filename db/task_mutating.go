@@ -9,7 +9,9 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -23,6 +25,13 @@ func (d *DB) MutatingProbes(ctx context.Context, taskID int64) (allow bool, meth
 	err = d.QueryRowContext(ctx, `SELECT allow_mutating_probes, mutating_probe_methods
 		FROM tasks WHERE id = $1`, taskID).Scan(&allow, &raw)
 	if err != nil {
+		// A row that is not there is not a row that cannot be read: the default is
+		// "no opt-in", which is what an engagement the database has no row for was
+		// doing before this column existed. Only a row that exists and cannot be
+		// read is an error.
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil, nil
+		}
 		return false, nil, fmt.Errorf("mutating policy of task %d: %w", taskID, err)
 	}
 	if len(raw) > 0 {
