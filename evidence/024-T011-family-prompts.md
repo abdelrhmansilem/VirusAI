@@ -21,7 +21,9 @@ the manifest: `Owns`, `FamilyFor` and the prompt all read one file.
   refused and the attempt recorded.
 - It finds and never validates, including its own candidates.
 - An unowned class can be recorded but cannot reach `specialist_validated`.
-- `poc_verified` and `replay_stable` are the reviewer's call.
+- `poc_verified` and `replay_stable` are the reviewer's call, and no tier is awarded on the
+  specialist's word: a finding does not become `poc_verified` because the model says it ran, and
+  evidence is what a reviewer can re-run rather than a description of what was done.
 - Never write outside the engagement scope, never plant anything in a target we do not own
   (the owner's canary decision, T003).
 
