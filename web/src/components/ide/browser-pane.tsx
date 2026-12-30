@@ -58,6 +58,8 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
   // which breaks whenever the engine fell back to another port.
   const [proxyAddr, setProxyAddr] = React.useState("");
   const [proxyTaskID, setProxyTaskID] = React.useState("");
+  // Once the operator presses the shield, their choice wins over the default.
+  const [proxyTouched, setProxyTouched] = React.useState(false);
   React.useEffect(() => {
     let on = true;
     trafficApi
@@ -93,6 +95,29 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
     };
   }, []);
   const proxyPort = Number(proxyAddr.split(":").pop()) || 8791;
+
+  // Attribution is the consent boundary: once the operator has told the pane
+  // which task it works for, recording into that task is what they asked for,
+  // so the pane opens PROXIED instead of recording nothing (the 0.1.0 shape of
+  // the same complaint). Their own toggle wins from the first press, and
+  // clearing the attribution drops back to DIRECT rather than recording into a
+  // task that no longer exists.
+  React.useEffect(() => {
+    if (!desktopApi?.isDesktop || proxyTouched) return;
+    if (proxyTaskID) {
+      if (proxied) return;
+      setProxied(true);
+      void desktopApi.browser.setProxy(true, proxyPort, proxyTaskID).catch((err) => {
+        setProxied(false);
+        setError(String(err));
+      });
+      return;
+    }
+    if (proxied) {
+      setProxied(false);
+      void desktopApi.browser.setProxy(false, proxyPort).catch(() => undefined);
+    }
+  }, [desktopApi, proxyTouched, proxyTaskID, proxied, proxyPort]);
 
   // Web mode navigation history stack
   const [webHistory, setWebHistory] = React.useState<string[]>(startUrl ? [startUrl] : []);
@@ -349,6 +374,7 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           }`}
           onClick={() => {
             const next = !proxied;
+            setProxyTouched(true);
             setProxied(next);
             if (isDesktopMode && desktopApi) {
               if (!proxyTaskID) {
@@ -371,7 +397,9 @@ export function BrowserPane({ tabId, active, initialUrl, visible = true, onUrlCh
           ) : (
             <ShieldOff className="h-3 w-3 text-[#8A8D93]" />
           )}
-          <span className="hidden sm:inline">{proxied ? `PROXIED :${proxyPort}` : "DIRECT"}</span>
+          {/* Visible without hovering, with the task named: nobody is recorded
+              without seeing that they are, and into which task. */}
+          <span>{proxied ? `PROXIED :${proxyPort}${proxyTaskID ? ` - task ${proxyTaskID}` : ""}` : "DIRECT"}</span>
         </button>
 
         <button
