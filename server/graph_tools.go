@@ -218,16 +218,59 @@ func (s *Server) spawnSquadChildTask(parent db.AgentNode, child *db.AgentNode) (
 		return 0, err
 	}
 	childID, _ := strconv.ParseInt(t.ID, 10, 64)
-	// Copy the parent task's scope rows (narrower of the two already proven by
-	// the coordinator) so the child's asset-scoping matches its graph scope.
+	// Bind the child TASK to the scope the spawn declared. agent_nodes.scope is
+	// only an annotation: the gate that actually refuses a request is task_scope
+	// (AssetStore.ScopeAllowsHost), so copying the parent's rows here — as this
+	// used to do — handed the child its parent's whole scope and made the
+	// declared subset decorative.
+	parentTaskID := parent.TaskID
 	if parent.ChildTaskID != nil {
-		_ = copyParentScope(s.m.Assets(), *parent.ChildTaskID, childID)
-	} else if parentTaskID := parent.TaskID; parentTaskID > 0 {
-		_ = copyParentScope(s.m.Assets(), parentTaskID, childID)
+		parentTaskID = *parent.ChildTaskID
+	}
+	if err := s.applySquadChildScope(parentTaskID, childID, child.Scope); err != nil {
+		return 0, fmt.Errorf("apply squad child scope: %w", err)
 	}
 	_ = s.m.PG().SetParentRef(childID, strconv.FormatInt(parent.TaskID, 10))
 	s.launchTask(t, child.Name+" "+child.Task, false)
 	return childID, nil
+}
+
+// applySquadChildScope writes a squad child's declared scope onto its task. An
+// omitted or empty scope inherits the parent's rows (the documented "omit to
+// inherit"); a declared scope is validated against the parent task's rows with
+// the same gate the delegate path uses (validateDelegateScope), then written as
+// the child's own rows. Nothing is copied from the parent when a scope is
+// declared, so a child cannot act outside what it asked for.
+func (s *Server) applySquadChildScope(parentTaskID, childTaskID int64, scope json.RawMessage) error {
+	// "No scope declared" arrives in several shapes: the node's scope is stored
+	// as {} when the spawn omitted one, and an empty array is the other spelling.
+	// All of them mean inherit, never "declare nothing and admit everything".
+	switch strings.TrimSpace(string(scope)) {
+	case "", "null", "{}", "[]":
+		return copyParentScope(s.m.Assets(), parentTaskID, childTaskID)
+	}
+	entries, err := parseDelegateScope(scope)
+	if err != nil {
+		return err
+	}
+	as := s.m.Assets()
+	if len(entries) == 0 {
+		return copyParentScope(as, parentTaskID, childTaskID)
+	}
+	parentRows, err := as.ListTaskScope(parentTaskID)
+	if err != nil {
+		return fmt.Errorf("read parent scope: %w", err)
+	}
+	if err := validateDelegateScope(as, parentTaskID, parentRows, entries); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if _, err := as.AddAgentScope(childTaskID, e.Kind, e.Value,
+			"squad spawn from task "+strconv.FormatInt(parentTaskID, 10), "agent"); err != nil {
+			return fmt.Errorf("write child scope %s/%s: %w", e.Kind, e.Value, err)
+		}
+	}
+	return nil
 }
 
 // stopSquadChildTask pauses the child's running task (graceful stop, FR-012):
@@ -427,7 +470,7 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 			// for its target. The refusal comes back as the tool result, so the
 			// recorded tool call is the record of it.
 			if err := agent.RequireThreatModelBeforeHunterSpawn(ctx, s.m.pg, c.TaskID, a.Role, a.Target); err != nil {
-				return actool.Errorf(err.Error()), nil
+				return squadRefusal(err), nil
 			}
 			child, err := c.Spawn(ctx, agent.SpawnInput{
 				ParentID: caller.ID, Name: a.Name, Task: a.Task, Role: a.Role,
@@ -528,7 +571,10 @@ func (s *Server) toolViewAgentGraph() actool.CoreTool {
 				if row.Self {
 					marker = " (you)"
 				}
-				fmt.Fprintf(&b, "%s- %s [%s/%s]%s — %s\n", indent, row.Name, row.Role, row.Status, marker, row.Task)
+				// The id is part of the contract, not decoration: the other squad
+				// tools take an 8-char agent id, and this description is where a
+				// model is told to get it from (018 FR-009).
+				fmt.Fprintf(&b, "%s- %s %s [%s/%s]%s — %s\n", indent, row.ID, row.Name, row.Role, row.Status, marker, row.Task)
 			}
 			fmt.Fprintf(&b, "\ntotal=%d active=%d", view.Total, view.Active)
 			for _, st := range []string{"running", "waiting", "budget_paused", "completed", "stopped", "crashed", "failed"} {

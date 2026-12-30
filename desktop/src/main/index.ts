@@ -259,7 +259,7 @@ async function boot(window: BrowserWindow): Promise<void> {
   // a one-time desktop session token. Consuming it sets the session cookie and
   // redirects to /ide, so the operator never sees a login form on their own
   // machine (web mode in a normal browser keeps the login page).
-  if (settings.autoLogin && state.desktopToken) {
+  if (shouldUseDesktopSession(settings.autoLogin, state.desktopToken)) {
     try {
       await window.loadURL(appUrl(`/api/auth/desktop-session?token=${encodeURIComponent(state.desktopToken)}`));
       return;

@@ -4,7 +4,8 @@
 `config/config.go`: `KeyDir()` now defaults to a per-user location:
 - Windows: `%APPDATA%\VirusAI\keys`
 - macOS: `~/Library/Application Support/VirusAI/keys`
-- Linux: `$XDG_CONFIG_HOME/virusai/keys` or `~/.config/virusai/keys`
+- Linux: `$XDG_DATA_HOME/virusai/keys` or `~/.local/share/virusai/keys` (keys moved here from
+  `$XDG_CONFIG_HOME/virusai/keys`, which is still read as a migration source)
 `VIRUSAI_JWT_KEY_DIR` override is preserved. Legacy `jwt.key`/`secret.key` from `BaseDir()` are copied (not moved) when missing in the new dir.
 
 ## Verification

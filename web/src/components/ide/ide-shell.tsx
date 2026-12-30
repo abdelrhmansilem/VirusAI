@@ -18,7 +18,7 @@ import { api as backendApi } from "@/lib/api";
 import type { Finding, Project, Task } from "@/lib/types";
 import { type AppInfo, bridge } from "@/lib/virusai";
 import { useOmniAgentStore } from "@/stores/omni-agent-store";
-import { useProjectSessionStore } from "@/stores/project-session-store";
+import { defaultTerminalTab, useProjectSessionStore } from "@/stores/project-session-store";
 
 type PlatformView = "ide" | "findings" | "tasks" | "dashboard";
 
@@ -82,7 +82,9 @@ export function IdeShell() {
   const setBrowserTabs = sessionStore.setBrowserTabs;
   const setActiveBrowserTab = sessionStore.setActiveBrowserTab;
 
-  const terminalTabs = currentSession.terminalTabs || [{ id: "term-1", profile: "powershell", label: "PowerShell" }];
+  // The first tab follows the engine's OS, not this file: a Linux engine gets a
+  // shell, a Windows engine PowerShell (T040).
+  const terminalTabs = currentSession.terminalTabs || [defaultTerminalTab()];
   const activeTerminalTab = currentSession.activeTerminalTab || "term-1";
   const setTerminalTabs = sessionStore.setTerminalTabs;
   const setActiveTerminalTab = sessionStore.setActiveTerminalTab;
@@ -272,7 +274,7 @@ export function IdeShell() {
       if (showTerminal && activeCount <= 1) return;
       setShowTerminal((v) => !v);
       if (!showTerminal && terminalTabs.length === 0) {
-        setTerminalTabs([{ id: "term-1", profile: "powershell", label: "PowerShell" }]);
+        setTerminalTabs([defaultTerminalTab()]);
         setActiveTerminalTab("term-1");
       }
     } else if (pane === "browser") {
@@ -387,7 +389,7 @@ export function IdeShell() {
   );
 
   // 2. Terminal Pane
-  const addTerminalTab = (profile = "powershell") => {
+  const addTerminalTab = (profile = defaultTerminalTab().profile) => {
     const id = `term-${Date.now()}`;
     setTerminalTabs((prev) => [...prev, { id, profile, label: profile === "powershell" ? "PowerShell" : profile }]);
     setActiveTerminalTab(id);

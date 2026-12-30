@@ -258,9 +258,64 @@ func (c *Cluster) ensureConfig() error {
 	return nil
 }
 
+// socketDir is the directory the server keeps its unix socket and lock file in.
+//
+// It is inside the cluster's own directory on purpose. The packaged default is
+// /var/run/postgresql, which a non-root user cannot write, and PostgreSQL then
+// starts, logs that it is listening, and dies with
+//
+//	FATAL: could not create lock file "/var/run/postgresql/.s.PGSQL.<port>.lock": Permission denied
+//
+// which pg_ctl reports only as "could not start server". Owning the path means
+// a start never depends on a system directory the process cannot write.
+func (c *Cluster) socketDir() string {
+	return filepath.Join(c.cfg.DataDir, "sock")
+}
+
+// socketConfigLine is the postgresql.conf setting that pins the socket
+// directory, with the marker used to recognise it on later starts.
+const socketConfigMarker = "# VirusAI: unix socket inside the cluster directory"
+
+// ensureSocketConfig makes postgresql.conf point unix_socket_directories at
+// socketDir. It runs on every start and appends only when the marker is absent,
+// so an existing cluster picks it up on its next start and a second call is a
+// no-op. A missing config (before initdb) is not an error: initdb writes one,
+// and the next start runs this again.
+func (c *Cluster) ensureSocketConfig() error {
+	conf := filepath.Join(c.cfg.DataDir, "postgresql.conf")
+	b, err := os.ReadFile(conf)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("pgkit: read postgresql.conf: %w", err)
+	}
+	if strings.Contains(string(b), socketConfigMarker) {
+		return nil
+	}
+	f, err := os.OpenFile(conf, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return fmt.Errorf("pgkit: open postgresql.conf: %w", err)
+	}
+	defer f.Close()
+	// Single quotes are doubled inside a postgresql.conf string literal.
+	dir := strings.ReplaceAll(c.socketDir(), "'", "''")
+	if _, err := fmt.Fprintf(f, "\n%s\nunix_socket_directories = '%s'\n", socketConfigMarker, dir); err != nil {
+		return fmt.Errorf("pgkit: write unix_socket_directories: %w", err)
+	}
+	return nil
+}
+
 // start launches the cluster and waits for it to accept connections.
 func (c *Cluster) start(ctx context.Context) error {
 	_ = c.ensureConfig()
+	if err := c.ensureSocketConfig(); err != nil {
+		return err
+	}
+	// postgres creates the socket file, not the directory.
+	if err := os.MkdirAll(c.socketDir(), 0o700); err != nil {
+		return fmt.Errorf("pgkit: create socket directory %s: %w", c.socketDir(), err)
+	}
 	ctlLog := filepath.Join(filepath.Dir(c.cfg.DataDir), "pg_ctl.log")
 	args := []string{"start", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "600"}
 	out, err := c.runDetached(ctx, "pg_ctl", args...)

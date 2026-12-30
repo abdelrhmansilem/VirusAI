@@ -46,7 +46,8 @@ func RequireThreatModelBeforeHunterSpawn(ctx context.Context, store ThreatModelL
 		return fmt.Errorf("cannot check the threat model before spawning %s: %w", roleKey, err)
 	}
 	if len(models) == 0 {
-		return fmt.Errorf("no threat model for this run yet; save one before spawning a %s hunter (FR-005)", roleKey)
+		return &ErrRefusal{Reason: "threat_model_required",
+			Details: fmt.Sprintf("no threat model for this run yet; save one before spawning a %s hunter (FR-005)", roleKey)}
 	}
 	targetKey = strings.TrimSpace(targetKey)
 	if targetKey == "" {
@@ -57,12 +58,14 @@ func RequireThreatModelBeforeHunterSpawn(ctx context.Context, store ThreatModelL
 		for _, m := range models {
 			keys = append(keys, m.TargetKey)
 		}
-		return fmt.Errorf("this run has %d threat models (%s); name the target this %s hunter works on", len(models), strings.Join(keys, ", "), roleKey)
+		return &ErrRefusal{Reason: "threat_model_required",
+			Details: fmt.Sprintf("this run has %d threat models (%s); name the target this %s hunter works on", len(models), strings.Join(keys, ", "), roleKey)}
 	}
 	for _, m := range models {
 		if m.TargetKey == targetKey {
 			return nil
 		}
 	}
-	return fmt.Errorf("no threat model for target %q; save one before spawning a %s hunter (FR-005)", targetKey, roleKey)
+	return &ErrRefusal{Reason: "threat_model_required",
+		Details: fmt.Sprintf("no threat model for target %q; save one before spawning a %s hunter (FR-005)", targetKey, roleKey)}
 }

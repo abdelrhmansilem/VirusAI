@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { Settings } from "./settings";
-
-const sensitiveDesktopToken = /(Setup token for the \/setup page:\s*)[A-Za-z0-9]+|(Desktop session token for the local shell:\s*)[A-Za-z0-9]+/g;
+import { redactTokens } from "./session-tokens";
 
 export type BackendState = {
   running: boolean;
@@ -69,14 +68,21 @@ export class Backend extends EventEmitter {
     const env = process.env.VIRUSAI_BACKEND;
     if (env && fs.existsSync(env)) return env;
 
-    const candidates = [
-      path.join(process.resourcesPath ?? "", "backend", "virusai.exe"),
-      path.join(app.getAppPath(), "..", "..", "virusai.exe"),
-      path.join(app.getAppPath(), "..", "virusai.exe"),
-      path.join(app.getAppPath(), "virusai.exe"),
+    // The engine is named for the platform it was built for. Accept either
+    // name, preferring the host's own, so a Linux or macOS package does not
+    // have to ship a file renamed to look like Windows (and vice versa).
+    const names = process.platform === "win32" ? ["virusai.exe", "virusai"] : ["virusai", "virusai.exe"];
+    const roots = [
+      path.join(process.resourcesPath ?? "", "backend"),
+      path.join(app.getAppPath(), "..", ".."),
+      path.join(app.getAppPath(), ".."),
+      app.getAppPath(),
     ];
-    for (const candidate of candidates) {
-      if (candidate && fs.existsSync(candidate)) return candidate;
+    for (const root of roots) {
+      for (const name of names) {
+        const candidate = path.join(root, name);
+        if (candidate && fs.existsSync(candidate)) return candidate;
+      }
     }
     return "";
   }
@@ -251,7 +257,7 @@ export class Backend extends EventEmitter {
       }
 	  // Tokens are consumed from memory by the local shell. The persistent log
 	  // must remain useful for diagnostics without becoming credential storage.
-	  this.pushLog(line.replace(sensitiveDesktopToken, (_match, setupPrefix?: string, desktopPrefix?: string) => `${setupPrefix ?? desktopPrefix}<redacted>`));
+	  this.pushLog(redactTokens(line));
     }
   }
 

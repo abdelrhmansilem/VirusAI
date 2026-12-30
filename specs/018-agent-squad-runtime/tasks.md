@@ -22,12 +22,12 @@
 
 ## Phase 3: Tools (US1, US2, US3)
 
-- [ ] T013 Register `create_agent` in `agent/graph_tools.go` with role + scope params; return the structured child descriptor.
-- [ ] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007.
-- [ ] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results.
-- [ ] T016 Register `view_agent_graph` with indented tree + status counts.
+- [x] T013 Register `create_agent` in `agent/graph_tools.go` with role + scope params; return the structured child descriptor. Evidence: `TestCreateAgentReturnsChildDescriptor`, `TestRefusedSpawnIsAuditedWithReasonCode`.
+- [x] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007. Evidence: `TestSendMessageToAgentDeliveryStatus`.
+- [x] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results. Evidence: `TestWaitForAgentsResultCodes`, `TestSingleWait`.
+- [x] T016 Register `view_agent_graph` with indented tree + status counts. Evidence: `TestViewAgentGraphOutput` (tree, ids, caller marker, counts).
 - [x] T017 Register `agent_finish` with root refusal and the completion payload from FR-010. Evidence: `TestRootCannotAgentFinish`, `TestAgentFinishPostsCompletionToParent`.
-- [ ] T018 Register `stop_agent` with cascade and self-refusal.
+- [x] T018 Register `stop_agent` with cascade and self-refusal. Evidence: `TestStopAgentCascadeAndSelfRefusal`, `TestCascadeStop`.
 - [x] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
 - [x] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
 
@@ -37,7 +37,7 @@
 - [x] T022 Implement interrupt-on-message for a running turn using a per-agent channel; ensure the turn saves before yielding. Evidence: `BeginTurn`/`TurnInterrupt`, `TestMessageInterruptsRunningTurn`.
 - [x] T023 Implement terminal notices for crash and unexpected exit. Evidence: `onSquadTerminal` + `TestTerminalNoticeWhenTaskEndsWithoutCompletion`.
 - [x] T024 Extend `agent/budget.go` with `stop` / `pause` policy and `ResumeBudget`; park agents before the next LLM call. Evidence: `TestBudgetPolicyDefaultsToStop`, `TestResumeBudgetKeepsSpendAndClearsWrapup`, `TestBudgetPolicyFromEnv`, `TestPauseTaskForBudgetParksActiveNodes`.
-- [ ] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent.
+- [x] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent. Evidence: bounded recheck loop in `WaitForMessage`, `TestWaitTimesOutIntoWaitingWithOneStallNotice`, `TestStallLatchResetsAfterDelivery`.
 - [ ] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.
 
 ## Phase 5: API, UI and gates
