@@ -23,6 +23,11 @@ const (
 	// one. It grants exactly what a role-less task receives today, so making the
 	// role explicit moves nothing about what a normal run can do.
 	DefaultTaskRole = "general"
+	// RolelessFloorRole is the role a task with NO role row at all is held to.
+	// Since creation assigns DefaultTaskRole, this covers only rows that predate
+	// it: an old task must not keep the full pre-016 tool set just because it was
+	// created before roles existed.
+	RolelessFloorRole = "unassigned"
 
 	toolCritiqueFinding     = "critique_finding"
 	toolValidateFinding     = "validate_finding"
@@ -256,12 +261,33 @@ func roleResolverFromDB(pg *db.DB) agent.RoleResolver {
 	}
 }
 
-// filterToolsForRun applies the run's role header to a tool list. Missing role
-// → unchanged tools (pre-016 behavior); present role → manifest-filtered.
+// filterToolsForRun applies the run's role header to a tool list.
+//
+// A task with no role row fails CLOSED to a named minimal role rather than
+// keeping today's full set. Default-open meant such a task took every tool,
+// including the ones a role exists to withhold - the same class of hole as
+// widening scope by default.
+//
+// The floor is the `manager` role: it can manage (orchestration, so a legacy
+// task can still spawn and plan) and report, but it cannot find or validate.
+// Dropping every gated tool instead was tried and is wrong for a different
+// reason: a role-less run lost spawn_task and the report tools, so it could not
+// even create the role-bearing task that would have given it a role. The header
+// still reads role_missing, so the state stays visible.
 func filterToolsForRun(ctx context.Context, pg *db.DB, tools []actool.CoreTool) []actool.CoreTool {
 	ri := agent.RunInfoFrom(ctx)
+	// No run header at all is not a legacy task: it is a tool build outside a
+	// run (unit contexts, the chat path). Only a header that says "this run has
+	// no role" is held to the floor.
+	if !ri.RoleMissing && strings.TrimSpace(ri.Role) == "" && ri.TaskID <= 0 {
+		return tools
+	}
 	if ri.RoleMissing || strings.TrimSpace(ri.Role) == "" {
-		return tools // legacy: today's behavior, role_missing in the run header
+		caps, families, err := manifestForRole(ctx, pg, RolelessFloorRole)
+		if err != nil {
+			return filterToolsByManifest(tools, nil, nil)
+		}
+		return filterToolsByManifest(tools, caps, families)
 	}
 	caps, families, err := manifestForRole(ctx, pg, ri.Role)
 	if err != nil {
