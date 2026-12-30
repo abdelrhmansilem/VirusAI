@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -26,6 +27,18 @@ import (
 var (
 	squadCoordinators sync.Map // int64 task id -> *agent.Coordinator
 )
+
+// squadRefusal turns a coordinator refusal into an audited refusal result
+// (018 FR-004/FR-005): the tool audit row then carries outcome=refused and the
+// reason code, so a refused escalation is a query, not a sentence in a log.
+// Anything that is not a typed refusal stays an ordinary tool error.
+func squadRefusal(err error) actool.Result {
+	var ref *agent.ErrRefusal
+	if errors.As(err, &ref) {
+		return toolaudit.Refused(ref.Reason, ref.Details)
+	}
+	return actool.Errorf(err.Error())
+}
 
 // squadCoordinatorFor returns the per-task coordinator, creating it on first
 // use. One instance per task keeps wait guards and interrupt channels alive
@@ -399,7 +412,7 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 				Scope: a.Scope,
 			})
 			if err != nil {
-				return actool.Errorf(err.Error()), nil
+				return squadRefusal(err), nil
 			}
 			out, _ := json.Marshal(child)
 			return actool.Text(string(out)), nil
@@ -435,6 +448,10 @@ func (s *Server) toolSendMessageToAgent() actool.CoreTool {
 			}
 			msg, code, err := c.Send(caller.ID, a.Target, a.MessageType, a.Priority, a.Message, s.headlessRun())
 			if err != nil {
+				var ref *agent.ErrRefusal
+				if errors.As(err, &ref) {
+					return toolaudit.Refused(ref.Reason, "delivery_status="+code+"; "+ref.Details), nil
+				}
 				return actool.Errorf(fmt.Sprintf("delivery_status=%s: %v", code, err)), nil
 			}
 			out, _ := json.Marshal(map[string]any{"delivery_status": code, "message_id": msg.ID})
@@ -526,7 +543,7 @@ func (s *Server) toolAgentFinish() actool.CoreTool {
 				return actool.Errorf(err.Error()), nil
 			}
 			if caller.ParentID == nil {
-				return actool.Errorf("agent_finish is refused for the root agent; use finish_scan"), nil
+				return toolaudit.Refused("root_agent_finish", "the root agent finishes the run; use finish_scan"), nil
 			}
 			// Structured completion payload (FR-010) with the ids of findings this
 			// node actually filed (found_by = this node's actor label).
@@ -574,7 +591,7 @@ func (s *Server) toolStopAgent() actool.CoreTool {
 			}
 			stopped, err := c.Stop(caller.ID, a.Target, a.Cascade, a.Reason)
 			if err != nil {
-				return actool.Errorf(err.Error()), nil
+				return squadRefusal(err), nil
 			}
 			out, _ := json.Marshal(map[string]any{"stopped": stopped, "count": len(stopped)})
 			return actool.Text(string(out)), nil
