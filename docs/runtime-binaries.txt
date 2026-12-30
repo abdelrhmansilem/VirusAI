@@ -50,6 +50,7 @@ sqlmap
 trivy
 interactsh-client
 hurl
+hurlfmt
 # Secret scanning, added with the image change that closed the 005B tool gap.
 trufflehog
 gitleaks
