@@ -42,6 +42,14 @@ ffuf
 dalfox
 # pinned source checkouts
 sqlmap
+# Landing with image PR #126 (Dockerfile): listed here ahead of the merge so the
+# Dockerfile test stays green the moment it lands, and so the skills that name
+# them stop degrading the next time the pack is imported. Until #126 merges the
+# image does not have these three yet; this list describes the image at that
+# point, not the image today.
+trivy
+interactsh-client
+hurl
 # node toolchain (playwright browser automation)
 node
 npx
