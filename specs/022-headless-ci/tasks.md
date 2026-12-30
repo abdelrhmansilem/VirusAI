@@ -20,8 +20,8 @@
 
 ## Phase 3: CI (US2)
 
-- [ ] T011 Add `.github/workflows/virusai-scan.yml` with full checkout, budget and artifact upload.
-- [ ] T012 Add diff mode invocation using 019.
+- [x] T011 Add `.github/workflows/virusai-scan.yml` with full checkout, budget and artifact upload.
+- [x] T012 Add diff mode invocation using 019.
 - [x] T013 Add shallow-clone refusal path and fixture test.
 - [x] T014 Add `docs/headless-ci.md` with exit codes and the meaning of exit 0.
-- [ ] T015 Write `verify/G-*.md` and run the critic gate on the no-bypass-flag claim.
+- [x] T015 Write `verify/G-*.md` and run the critic gate on the no-bypass-flag claim.
