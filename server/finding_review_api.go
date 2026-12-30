@@ -130,7 +130,19 @@ func (s *Server) findingEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"finding_id": id, "events": events})
+	// The triage trail and the revision trail are part of the same answer: "what
+	// happened to this finding" is not a lifecycle-only question (020b T016/T017).
+	triage, err := s.m.PG().TriageEvents(r.Context(), id, 100)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	history, err := s.m.PG().UpdateHistoryFor(r.Context(), id, 100)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"finding_id": id, "events": events, "triage": triage, "history": history})
 }
 
 func (s *Server) findingReviews(w http.ResponseWriter, r *http.Request) {
@@ -145,4 +157,35 @@ func (s *Server) findingReviews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"finding_id": id, "reviews": reviews})
+}
+
+// findingSetStatus moves a finding's triage status and records who moved it and
+// why (020b T016 / FR-012). The lifecycle gate is untouched: this is the human
+// triage column, and the transition path that decides validated/reported is a
+// different machine that keeps its own append-only events.
+func (s *Server) findingSetStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := findingIDFromPath(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "invalid finding id")
+		return
+	}
+	var a struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	if !decodeReviewBody(w, r, &a) {
+		return
+	}
+	if strings.TrimSpace(a.Status) == "" {
+		writeErr(w, http.StatusBadRequest, "status is required")
+		return
+	}
+	actor := s.approver(r)
+	n, err := s.m.PG().SetFindingStatusBy(r.Context(), id, a.Status, actor, a.Reason)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	events, _ := s.m.PG().TriageEvents(r.Context(), id, 20)
+	writeJSON(w, http.StatusOK, map[string]any{"finding_id": id, "changed": n > 0, "status": strings.TrimSpace(a.Status), "history": events})
 }
