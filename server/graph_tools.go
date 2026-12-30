@@ -404,7 +404,7 @@ func (s *Server) toolCreateAgent() actool.CoreTool {
 			// for its target. The refusal comes back as the tool result, so the
 			// recorded tool call is the record of it.
 			if err := agent.RequireThreatModelBeforeHunterSpawn(ctx, s.m.pg, c.TaskID, a.Role, a.Target); err != nil {
-				return actool.Errorf(err.Error()), nil
+				return squadRefusal(err), nil
 			}
 			child, err := c.Spawn(ctx, agent.SpawnInput{
 				ParentID: caller.ID, Name: a.Name, Task: a.Task, Role: a.Role,
