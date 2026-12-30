@@ -13,28 +13,44 @@
 | `go test ./...` | 1 | 21 packages `ok`, 1 package `FAIL` (`./db`, 7 tests) |
 | `tsc --noEmit` | not run | `web/node_modules` is not installed in this environment; CI runs `npm ci && npm run check && npm run build` |
 
-### The `./db` failures are an environment gap, not a code failure
+### DB-backed tests: an environment gap at first, then run for real
 
-All seven failures are the same error before any assertion runs:
+The first run on this commit reported seven `./db` failures, all the same error before any
+assertion ran:
 
 ```
 start isolated postgres on port 37697: pgkit: PostgreSQL binaries not found
 ```
 
-The failing tests are `TestFindingIntegrityMigrationShape`, `TestRecordHuntViolation`,
+The failing tests were `TestFindingIntegrityMigrationShape`, `TestRecordHuntViolation`,
 `TestProjectTaskLinkMigrationAndBackfill`, `TestOpenRunsProjectTaskBackfillAndReopenIsNoop`,
 `TestThreatModelStoreRoundTrip`, `TestAmendmentIsAppendOnly`, `TestNotesAndTodos`.
 
-This environment has the PostgreSQL client tools (`/usr/lib/postgresql/14/bin` has `psql`,
-`pg_dump`, `pg_isready`) but no server binary (`postgres`, `initdb`, `pg_ctl` are absent), and
-`VIRUSAI_PG_DSN` is unset. `pgkit` therefore cannot start a cluster and the tests fail rather
-than skip.
+That was an environment gap, and it has since been closed in this sandbox rather than left to CI.
+The zonky Linux binaries the release workflow already uses
+(`io.zonky.test:embedded-postgres-binaries-linux-amd64:16.16.0`, Maven Central) unpack to a local
+tree; `initdb` plus `pg_ctl` start a cluster on 127.0.0.1:55433 with trust auth; then both
+variables point at it.
 
-**Read this honestly**: these seven tests did not pass here. They did not run. The real runner
-for them is CI, whose `go` job provides a `postgres:16-alpine` service and sets
-`VIRUSAI_PG_DSN` (`.github/workflows/ci.yml`). Any task in this phase whose acceptance depends
-on a DB test is verified by CI, and a local run of it is reported as skipped or failed, never as
-a pass.
+Measured 2026-12-30 between 15:43 and 15:47 EET on `feat/024-t011-family-prompts` at `52a6576`
+(main `08377b3` plus T010 and T011). This branch is documentation only, so the commit does not
+change any test result.
+
+| Run | Variables set | Result |
+|---|---|---|
+| `go test ./db -count=1 -v` | `VIRUSAI_PG_HOME`, `VIRUSAI_PG_DSN` | 298 pass, 0 fail, 0 skip, 28.7 s |
+| `go test ./server -count=1` | `VIRUSAI_PG_HOME`, `VIRUSAI_PG_DSN` | ok, 61.9 s |
+| 20 other packages, `-p 1` | `VIRUSAI_PG_HOME`, `VIRUSAI_PG_DSN` | ok, no failures |
+
+Two facts worth keeping, because they change how a green result should be read:
+
+- Without `VIRUSAI_PG_HOME`, `./db` fails rather than skips: the seven pgkit tests call
+  `t.Fatalf` when no cluster starts. The DSN-based tests in the same package do skip, silently,
+  when `VIRUSAI_PG_DSN` is unset. A `./db` package that passes in under a second therefore means
+  the pgkit tests never ran, not that they passed.
+- `./server` takes about 60 s when its DB tests actually run. A fast pass there is a skip.
+
+Every claim in this phase names the variables that were set for the run it describes.
 
 ## Prerequisite phases
 

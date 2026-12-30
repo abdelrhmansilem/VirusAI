@@ -13,12 +13,15 @@ Recorded on `main` at `7466d3c`, 2026-12-30 14:44 EET. Full record:
 |---|---|---|
 | `go build ./...` | 0 | every package builds |
 | `go vet ./...` | 0 | no findings |
-| `go test ./...` | 1 | 21 packages `ok`, `./db` fails: no PostgreSQL server binary here, `VIRUSAI_PG_DSN` unset |
+| `go test ./...` | 1 | 21 packages `ok`, `./db` fails: no PostgreSQL server binary at that moment |
+| `go test ./db -count=1` | 0 | 298 pass, 0 fail, 0 skip, with `VIRUSAI_PG_HOME` and `VIRUSAI_PG_DSN` set to a local zonky cluster |
+| `go test ./server -count=1` | 0 | ok, 61.9 s, with the same two variables |
 | `tsc --noEmit` | not run | `web/node_modules` absent here; CI runs it |
 
-DB-backed tests are CI's to run: the `go` job starts `postgres:16-alpine` and sets
-`VIRUSAI_PG_DSN`. Locally those tests fail before any assertion, so they are reported as failed
-or skipped, never as green.
+The database is provisioned in this sandbox now: zonky Linux binaries 16.16.0 unpacked locally,
+`initdb` plus `pg_ctl` on 127.0.0.1:55433. Without `VIRUSAI_PG_HOME`, `./db` fails rather than
+skips; without `VIRUSAI_PG_DSN` the DSN-based tests in it skip silently. A claim about a test
+result names the variables that were set for it.
 
 ## Gates (M7)
 
