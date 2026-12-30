@@ -59,6 +59,14 @@ var negativeTiers = map[string]bool{
 	TierNotReproduced: true, TierUnsupported: true, TierInconclusive: true, TierBlocked: true, TierError: true,
 }
 
+// IsNegativeTier reports whether a tier records a check that did not prove the
+// finding. The five are deliberately separate: a target that refused (blocked), a
+// check that crashed (error), a retest that did not reproduce (not_reproduced), a
+// class no check applies to (unsupported) and a run that could not conclude
+// (inconclusive) are five different facts, and collapsing them closes findings
+// that are still alive.
+func IsNegativeTier(t string) bool { return negativeTiers[t] }
+
 // terminalTiers are the human decision. Nothing moves a finding out of them.
 var terminalTiers = map[string]bool{TierApproved: true, TierRejected: true}
 
@@ -70,7 +78,12 @@ var middleTiers = map[string]bool{
 
 // tierTransitions is the ladder. A nil slice is a terminal tier.
 var tierTransitions = map[string][]string{
-	TierNone:                {TierSpecialistValidated},
+	// A finding with no tier yet can still be checked and come back negative. The
+	// five negatives are reachable from here because a validator who tested an
+	// unasserted candidate has a real result to record, and refusing it would push
+	// them to invent a specialist_validated claim the finder never made. A positive
+	// tier still has to start at specialist_validated.
+	TierNone:                {TierSpecialistValidated, TierNotReproduced, TierUnsupported, TierInconclusive, TierBlocked, TierError},
 	TierSpecialistValidated: {TierPocVerified, TierReplayStable, TierNotReproduced, TierUnsupported, TierInconclusive, TierBlocked, TierError, TierManualReview},
 	TierPocVerified:         {TierNotReproduced, TierUnsupported, TierInconclusive, TierBlocked, TierError, TierManualReview},
 	TierReplayStable:        {TierPocVerified, TierNotReproduced, TierUnsupported, TierInconclusive, TierBlocked, TierError, TierManualReview},

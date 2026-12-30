@@ -368,6 +368,23 @@ type RecordFindingInput struct {
 	EvidenceQuotes []string
 	// Verification is the gate's verdict, written with the finding (T014).
 	Verification Verification
+	// Target is the asset or endpoint the finding names (020b), used for the
+	// duplicate key.
+	Target string
+	// Dedupe is what the duplicate check decided (020b T018). RootCauseKey is
+	// computed from the payload; the rest is the verdict.
+	Dedupe Dedupe
+}
+
+// Dedupe is the duplicate-check result stored with a finding.
+type Dedupe struct {
+	// RootCauseKey is target plus a root-cause signature, from report.RootCauseKey.
+	RootCauseKey string
+	// CanonicalID is the finding this one duplicates, 0 when it is nobody's.
+	CanonicalID int64
+	// Model is "deterministic" or the model that judged, and Reason says why.
+	Model  string
+	Reason string
 }
 
 // Verification is the gate's verdict on one finding.
@@ -454,8 +471,8 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 	if in.Scoring.Scored() {
 		score = in.Scoring.Score
 	}
-	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by,cvss_vector,cvss_score,confidence,cwe_id,poe_level,verification_status,verification_note)
-VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,COALESCE(NULLIF($18,''),'unverified'),$19) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker, in.Scoring.Vector, score, in.Confidence, in.CWE, in.PoELevel, in.Verification.Status, in.Verification.Note).Scan(&out.FindingID); err != nil {
+	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by,cvss_vector,cvss_score,confidence,cwe_id,poe_level,verification_status,verification_note,root_cause_key,canonical_finding_id,dedupe_model,dedupe_reason)
+VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,COALESCE(NULLIF($18,''),'unverified'),$19,$20,NULLIF($21,0),$22,$23) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker, in.Scoring.Vector, score, in.Confidence, in.CWE, in.PoELevel, in.Verification.Status, in.Verification.Note, in.Dedupe.RootCauseKey, in.Dedupe.CanonicalID, in.Dedupe.Model, in.Dedupe.Reason).Scan(&out.FindingID); err != nil {
 		return nil, err
 	}
 	if err := recordScoreOverridesTx(ctx, tx, out.FindingID, in.ScoreOverrides, in.Worker); err != nil {
