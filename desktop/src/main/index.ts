@@ -21,6 +21,7 @@ import { registerBrowserOps } from "./browser-bridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { isEnginePort, isPortAvailable, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
+import { shouldUseDesktopSession } from "./session-tokens";
 
 const isDev = process.argv.includes("--dev");
 const devUi = process.env.VIRUSAI_DEV_UI ?? "";
