@@ -40,8 +40,13 @@ Budget, measured in the same run: the nine family prompts land at 7,111 to 7,167
 tokens against the 16,000 ceiling, with the worker tool set and the hunter block appended. The
 largest built-in prompt in the repository is 10,357 (pentest).
 
-`VIRUSAI_PG_DSN` was not set. Neither package here has a database test, so these are real passes
-and not skips.
+`VIRUSAI_PG_HOME` and `VIRUSAI_PG_DSN` were both set for that run, pointed at a local zonky
+cluster on 127.0.0.1:55433. Neither package here has a database test, so these are real passes
+and not skips either way.
+
+On this branch, with both variables set: `go test ./db -count=1 -v` reports 298 pass, 0 fail and
+0 skip (28.7 s), `go test ./server -count=1` is ok (61.9 s), and the remaining 20 packages pass
+under `-p 1`.
 
 `go test ./agent/`, `go vet ./agent/...` and `go build ./...` all exit 0.
 
