@@ -266,7 +266,7 @@ func (s *Server) applySquadChildScope(parentTaskID, childTaskID int64, scope jso
 	}
 	for _, e := range entries {
 		if _, err := as.AddAgentScope(childTaskID, e.Kind, e.Value,
-			"squad spawn from task "+strconv.FormatInt(parentTaskID, 10), "agent"); err != nil {
+			"squad spawn from task "+strconv.FormatInt(parentTaskID, 10), db.ScopeSourceDelegated); err != nil {
 			return fmt.Errorf("write child scope %s/%s: %w", e.Kind, e.Value, err)
 		}
 	}

@@ -561,7 +561,10 @@ func TestActivePinsScopeSource(t *testing.T) {
 	// --- control: a task with direct scope for the host admits its pin ---
 	scoped := taskScope(t, d, ic, time.Minute)
 	scopedRef := scoped.dbRef(t)
-	if _, err := d.Assets().AddAgentScope(scopedRef.TaskID, "root_domain", "example.com", "FR-007 regression", "agent"); err != nil {
+	// source 'manual': the operator's row is the only kind that grants, so a
+	// fixture that means "this task is scoped" must be written the way an operator
+	// scopes it (018: an agent or auto row is an observation, never a grant).
+	if _, err := d.Assets().AddAgentScope(scopedRef.TaskID, "root_domain", "example.com", "FR-007 regression", "manual"); err != nil {
 		t.Fatal(err)
 	}
 	pinURL(t, d, ic, scoped, "https://app.example.com/")

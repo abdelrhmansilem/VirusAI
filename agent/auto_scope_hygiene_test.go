@@ -51,8 +51,10 @@ func TestAutoScopeOutsideDeclaredRootExcluded(t *testing.T) {
 		_, _ = d.Exec(`DELETE FROM assets WHERE domain IN ($1,$2,$3) OR root_domain IN ($4,$5)`,
 			declared, inside, outside, fmt.Sprintf("f8-%d.invalid", stamp), outsideRoot)
 	})
-	// The goal target, as the goal decomposer registers it through add_task_scope.
-	if _, err := assets.AddAgentScope(task.ID, "subdomain", declared, "goal target", "agent"); err != nil {
+	// The goal target as the server's seed records it: an operator row. An 'auto'
+	// row is only written inside a declared scope, so without this the fixture
+	// would be testing a task that declared nothing.
+	if _, err := assets.AddAgentScope(task.ID, "subdomain", declared, "goal target", "manual"); err != nil {
 		t.Fatal(err)
 	}
 	store := d.Exploration(task.ExplorationID)
@@ -82,8 +84,10 @@ func TestAutoScopeOutsideDeclaredRootExcluded(t *testing.T) {
 			autoRows[row.Domain] = true
 		}
 	}
-	if !autoRows[inside] || !autoRows[outside] {
-		t.Fatalf("both hosts should be auto-scoped: %+v", scope)
+	// The in-scope host gets its note; the outside host does not, because an
+	// auto row may never reach outside the operator's declaration.
+	if !autoRows[inside] || autoRows[outside] {
+		t.Fatalf("auto rows: inside=%v outside=%v want true/false: %+v", autoRows[inside], autoRows[outside], scope)
 	}
 
 	planner := NewToolSet(store, "planner")

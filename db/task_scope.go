@@ -104,6 +104,23 @@ ON CONFLICT DO NOTHING`
 	return rows > 0, err
 }
 
+// addAutoRow records an observed host only when the host is already inside the
+// operator's declared scope. An 'auto' row is a note about what a tool saw, not
+// an authorisation: if the host is outside the ceiling the row is not written at
+// all, so no amount of scanning can move the boundary the proxy enforces. The
+// refusal is silent on purpose - a scan that finds a third-party host must keep
+// going, it just does not get to claim it.
+func (s *AssetStore) addAutoRow(ts TaskScope) error {
+	kind, value := strings.ToLower(strings.TrimSpace(ts.Kind)), strings.TrimSpace(ts.Domain)
+	if kind == "ip" || kind == "cidr" {
+		value = strings.TrimSpace(ts.Net)
+	}
+	if err := s.CheckAgentScopeWithinCeiling(ts.TaskID, kind, value); err != nil {
+		return nil
+	}
+	return s.upsertTaskScope(ts)
+}
+
 func (s *AssetStore) upsertTaskScope(ts TaskScope) error {
 	_, err := s.upsertTaskScopeResult(ts)
 	return err
@@ -122,11 +139,11 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 	switch assetType {
 	case "root_domain":
 		if d := DomainKey(domain); d != "" {
-			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "root_domain", Domain: d})
+			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "root_domain", Domain: d})
 		}
 	case "subdomain":
 		if d := DomainKey(domain); d != "" {
-			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: d})
+			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: d})
 		}
 	case "service", "endpoint":
 		host := domain
@@ -135,15 +152,15 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 		}
 		host = DomainKey(host)
 		if host != "" && net.ParseIP(host) == nil {
-			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: host})
+			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: host})
 		}
 		// IP-literal host or no host → fall back to ip scope if we have one.
 		if c := ipToHostCIDR(ip); c != "" {
-			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "ip", Net: c})
+			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "ip", Net: c})
 		}
 	case "ip":
 		if c := ipToHostCIDR(ip); c != "" {
-			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "ip", Net: c})
+			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "ip", Net: c})
 		}
 	}
 	return nil
@@ -343,7 +360,11 @@ func (s *AssetStore) ScopeAllowsHost(taskID int64, host string) (bool, error) {
 		return false, err
 	}
 	if len(directRows) > 0 {
-		return ScopeRowsAllowHost(directRows, host), nil
+		// Only the operator's rows are a grant. A row derived from content an agent
+		// inserted (source 'auto') or one an agent asked for ('agent') is an
+		// observation: recording that a host was seen must never make it allowed,
+		// or the gate moves with whatever the agent touches.
+		return ScopeRowsAllowHost(s.operatorGrants(directRows), host), nil
 	}
 	rows, err := s.ListTaskScopeWithSources(taskID)
 	if err != nil {
@@ -352,7 +373,7 @@ func (s *AssetStore) ScopeAllowsHost(taskID int64, host string) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
-	return ScopeRowsAllowHost(rows, host), nil
+	return ScopeRowsAllowHost(s.operatorGrants(rows), host), nil
 }
 
 // TaskHasNoScope reports that a task declares nothing at all: it has no scope
@@ -849,12 +870,7 @@ func (s *AssetStore) CheckAgentScopeWithinCeiling(taskID int64, kind, value stri
 	if err != nil {
 		return err
 	}
-	ceiling := make([]TaskScope, 0, len(rows))
-	for _, r := range rows {
-		if !strings.EqualFold(strings.TrimSpace(r.Source), "agent") {
-			ceiling = append(ceiling, r)
-		}
-	}
+	ceiling := s.operatorGrants(rows)
 	if len(ceiling) == 0 {
 		return fmt.Errorf("%w: task %d declares no operator scope yet, so %s %q cannot be added by an agent — set the task's target first",
 			ErrAgentScopeWidening, taskID, kind, value)
@@ -899,6 +915,40 @@ func (s *AssetStore) CheckAgentScopeWithinCeiling(taskID int64, kind, value stri
 		return fmt.Errorf("%w: unsupported scope kind %q", ErrAgentScopeWidening, kind)
 	}
 	return fmt.Errorf("%w: %s %q is outside the task's authorised scope", ErrAgentScopeWidening, kind, value)
+}
+
+// Scope sources. Only the first two can grant: 'manual' is the operator's own
+// declaration, 'delegated' is a parent relaying rows to its child inside the
+// parent's own ceiling. 'auto' is a host a tool observed and 'agent' is an agent
+// asking for one — neither is authorisation, and treating either as one lets an
+// agent widen the table its ceiling is read from.
+const (
+	ScopeSourceManual    = "manual"
+	ScopeSourceDelegated = "delegated"
+	ScopeSourceAuto      = "auto"
+	ScopeSourceAgent     = "agent"
+)
+
+// operatorGrants returns the rows derived from the operator's authority, which
+// are the only rows that can grant anything: the operator's own 'manual' rows
+// and the 'delegated' rows a parent relayed inside its ceiling. 'agent' rows are
+// requests an agent made, 'auto' rows are hosts some tool observed — neither is
+// authorisation.
+//
+// A delegated row lives on the CHILD's task, so it counts toward the child's
+// ceiling and never toward the parent's: the parent's ceiling is what the
+// operator declared for it, and relaying a row does not widen it.
+// The company expansion (a company row authorising that company's declared scope)
+// happens after this filter, on operator rows only.
+func (s *AssetStore) operatorGrants(rows []TaskScope) []TaskScope {
+	out := make([]TaskScope, 0, len(rows))
+	for _, r := range rows {
+		switch strings.ToLower(strings.TrimSpace(r.Source)) {
+		case ScopeSourceManual, ScopeSourceDelegated:
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // expandCompanyCeiling turns the ceiling's company rows into the host rules those
