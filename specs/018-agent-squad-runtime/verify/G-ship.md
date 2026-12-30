@@ -33,9 +33,10 @@ back?
   live run): the endpoint and the page are tested, the live-run comparison is not.
   T-026 proves the runtime's effects on real rows, not that the page's numbers
   equal the database's during that same run.
-- **T-031** (the critic gate): the independent pass overturned both claims, the
-  repair is in review, and the sign-off is the critic's to give. Until it does,
-  the phase's two headline claims are "fixed and under review", not "signed".
+- **T-031** (the critic gate): signed off by the critic on merged `main` - a
+  re-pass on the merged tree, not on a patch. Four defects the same passes
+  raised afterwards are fixed in their own PRs (#164, #167, #168, #170) and are
+  recorded in order in a separate note; they are not part of that sign-off.
 
 ## Known limitations that ship
 
@@ -46,8 +47,8 @@ back?
 ## Verdict
 
 **BLOCKED.** The code, the migration and the tools are shippable and reversible,
-but SC-005 and the T-031 sign-off are still open, and neither may be implied as
-done by shipping the rest. T-026 is no longer one of them (see below).
+but SC-005 is still open and may not be implied as done by shipping the rest.
+T-026 and the T-031 sign-off are no longer blockers (see below).
 
 ## Update 2026-12-30: T-026 closed
 
