@@ -13,6 +13,7 @@ import { conversationsApi } from "./api/conversations";
 import { explorationApi } from "./api/exploration";
 import { goalsApi } from "./api/goals";
 import { interceptApi } from "./api/intercept";
+import { ledgerApi } from "./api/ledger";
 import { llmApi } from "./api/llm";
 import { llmRecordsApi } from "./api/llm-records";
 import { mcpApi } from "./api/mcp";
@@ -48,6 +49,7 @@ export const api = {
   ...trafficApi,
   ...settingsApi,
   ...notifyApi,
+  ...ledgerApi,
   ...llmApi,
   ...agentsApi,
   ...conversationsApi,
