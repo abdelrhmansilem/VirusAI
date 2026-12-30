@@ -47,6 +47,11 @@ func TestFamilyPromptSeeds(t *testing.T) {
 		if !strings.Contains(body, "specialist_validated") {
 			t.Errorf("%s prompt does not name the tier it may assert", f.Role)
 		}
+		// The proof side of the same rule: no tier is awarded on a claim. A
+		// prompt that leaves this out reads as permission to self-certify.
+		if !strings.Contains(body, "No tier is awarded on your word") {
+			t.Errorf("%s prompt does not say that no tier is awarded on a claim", f.Role)
+		}
 	}
 }
 
