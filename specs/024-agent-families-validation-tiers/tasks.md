@@ -11,8 +11,8 @@
 
 ## M1 - Family specialists (P1)
 
-- [ ] T010 [P] Write the family manifest (machine-readable, versioned) with 9 families + class sets. Files: agent/families/manifest.json (new). Acceptance: schema validates; class sets disjoint except documented shared.
-- [ ] T011 [P] Add family role prompts (one per family) declaring class ownership + preferred skills. Files: agent/promptcatalog.go (additive) + skills binding stubs. Acceptance: prompt renders with role name and class set.
+- [x] T010 [P] Write the family manifest (machine-readable, versioned) with 9 families + class sets. Files: agent/families/manifest.json (new). Acceptance: schema validates; class sets disjoint except documented shared. Done: evidence/024-T010-family-manifest.md.
+- [x] T011 [P] Add family role prompts (one per family) declaring class ownership + preferred skills. Files: agent/promptcatalog.go (additive) + skills binding stubs. Acceptance: prompt renders with role name and class set. Done: evidence/024-T011-family-prompts.md.
 - [ ] T012 Enforce class ownership at candidate creation: refuse + record on mismatch. Files: server/findings (new/extended), db migration. Acceptance: unit test for allowed + denied + recorded violation.
 - [ ] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
 - [ ] T014 [P] Family roster view in web UI. Files: web/src/app (new route). Acceptance: lists 9 families with class counts.

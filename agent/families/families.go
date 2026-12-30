@@ -35,6 +35,10 @@ type Family struct {
 	Role    string   `json:"role"`
 	Family  string   `json:"family"`
 	Classes []string `json:"classes"`
+	// PreferredSkills names skills the family should reach for. It is a
+	// declaration only: binding a skill to a run is the skill library's job
+	// (005A), so an empty list is honest rather than a gap to fill here.
+	PreferredSkills []string `json:"preferred_skills"`
 }
 
 // Shared declares a class two or more families both own. SC-001 allows shared
@@ -123,6 +127,16 @@ func (m *Manifest) validate() error {
 			seenClass[c] = true
 			classFamilies[c] = append(classFamilies[c], f.Role)
 			m.ownerByClass[c] = f.Role
+		}
+		seenSkill := make(map[string]bool, len(f.PreferredSkills))
+		for _, skill := range f.PreferredSkills {
+			if !classPattern.MatchString(skill) {
+				return fmt.Errorf("families: family %q declares skill %q, which is not lowercase kebab-case", f.Family, skill)
+			}
+			if seenSkill[skill] {
+				return fmt.Errorf("families: family %q lists skill %q twice", f.Family, skill)
+			}
+			seenSkill[skill] = true
 		}
 	}
 

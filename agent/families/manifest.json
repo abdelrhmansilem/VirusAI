@@ -20,7 +20,8 @@
         "http-header-injection",
         "sspp",
         "insecure-deserialization"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-client-side",
@@ -40,7 +41,8 @@
         "csp-bypass",
         "open-redirect",
         "clickjacking"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-access-auth",
@@ -65,7 +67,8 @@
         "jwt",
         "oauth",
         "saml"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-request-forgery",
@@ -74,7 +77,8 @@
         "csrf",
         "ssrf",
         "dns-rebinding"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-file-path",
@@ -85,7 +89,8 @@
         "lfi",
         "rfi",
         "zip-slip"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-business-logic",
@@ -96,7 +101,8 @@
         "logic-privilege",
         "plan-abuse",
         "pricing-manipulation"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-infra",
@@ -118,7 +124,8 @@
         "http-smuggling",
         "web-cache-poisoning",
         "cache-deception"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-api",
@@ -131,7 +138,8 @@
         "openapi",
         "rest-endpoint-discovery",
         "http-method-inventory"
-      ]
+      ],
+      "preferred_skills": []
     },
     {
       "role": "family-llm-security",
@@ -143,7 +151,8 @@
         "llm-output-handling",
         "excessive-agency",
         "agent-workflow-security"
-      ]
+      ],
+      "preferred_skills": []
     }
   ],
   "shared": []
