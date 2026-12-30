@@ -34,9 +34,9 @@
 - [x] T031 Review rows: critic + validator verdicts with evidence paths + kill-condition. Acceptance: row written on each review. Done: evidence/024-T031-review-rows.md. The row carries the tier the review asserts, written in the same transaction as the tier event.
 - [x] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded. Done: evidence/024-T032-canary.md, split a/b. No enrolled canary means no poc_verified, and the finding records why in `poc_blocked_reason` instead of being capped.
 - [x] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export. Done: evidence/024-T033-replay-stable.md (a: the label and the exports, b: the path, c: the screen). The label is decided once in `db.TierLabel`; the path refuses the tier without both the exact replay and a control baseline, naming whichever is missing.
-- [ ] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled.
+- [x] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled. Done: evidence/024-T034-negative-paths.md. Each tier keeps its own label and its own evidence requirement, a negative review leaves the lifecycle where it is, and the five are reachable from no tier as well as from specialist_validated.
 - [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.
-- [ ] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved.
+- [x] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved. Done: evidence/024-T036-reporting-role.md. The guard is on the caller's role (report without validate) and sits immediately before the report write, so a validated finding is refused by the state it is actually in; the reporter seed role reaches no network tool, which is the stored-facts half.
 
 ## M4 - Dispatch pump + leases (P2)
 

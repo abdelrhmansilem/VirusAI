@@ -79,6 +79,13 @@ func TestReportGuardRequiresValidatedAndCitation(t *testing.T) {
 		t.Fatalf("bare-digit report must be refused: err=%v out=%s", err, res.Flatten())
 	}
 
+	// 024 T036: a reporting-only role may only write after the operator approves,
+	// and this finding is validated rather than approved. This test is about the
+	// citation rule, so the cited report is written by a validating role, which
+	// keeps the same tool for its own notes.
+	if _, err := pg.Exec(`UPDATE tasks SET role='qa' WHERE id=$1`, taskID); err != nil {
+		t.Fatal(err)
+	}
 	res, err = s.toolUpdateFindingReport().Call(ctx, json.RawMessage(fmt.Sprintf(
 		`{"finding_id":%d,"report":"# Report\nValidated by %s"}`, nodeID, db.ReviewRef(validationID))), nil)
 	if err != nil || res.IsError {
