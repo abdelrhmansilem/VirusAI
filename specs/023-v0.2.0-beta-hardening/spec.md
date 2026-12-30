@@ -1,4 +1,4 @@
-﻿# Feature Specification: v0.2.0-beta.1 Release Hardening
+# Feature Specification: v0.2.0-beta.1 Release Hardening
 
 **Feature Branch**: `023-v0.2.0-beta-hardening`
 **Created**: 2026-11-25
@@ -83,8 +83,12 @@ all traffic and a Repeater that cannot reach a target.
 1. **Given** capture is on and a task is selected in the proxy workbench, **When** the operator opens
    the browser, **Then** the browser session carries that task's attribution marker and an in-scope
    request is forwarded and recorded.
-2. **Given** no task is selected, **When** a request is sent through the proxy, **Then** it is still
-   refused, and the 403 response names the reason and links to the Proxy page where attribution is set.
+2. **Given** no task is selected, **When** a request is sent through the proxy, **Then** it is refused
+   with `407 Proxy Authentication Required`; a client that answers with a marker naming no task is
+   refused with the 403 that names the reason and points at the Proxy page where attribution is set.
+   The 407 is the standard way to say "identify yourself", it is the only thing that makes Chromium
+   send the marker at all (a proxy rule carrying credentials is rejected outright), and it is
+   fail-closed: a client that ignores the challenge records nothing.
 3. **Given** a task whose scope does not contain the host, **When** the request is made, **Then** it is
    refused with `host not in task scope` (no regression of G-scope).
 4. **Given** the Repeater tab, **When** the operator sends a request to an external HTTPS target,
