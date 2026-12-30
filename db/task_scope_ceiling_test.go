@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,75 @@ func TestAgentScopeCannotWidenPastOperatorScope(t *testing.T) {
 		mustAllow(id, "icp", "12345", "the authorised selector")
 		mustRefuse(id, "icp", "99999", "a selector the operator never declared")
 		mustRefuse(id, "keyword", "anything", "a kind the operator never declared")
+	})
+}
+
+// The ceiling must not cost the normal path: a task created for a company seeds
+// only a company row, and the agent still has to be able to declare hosts that
+// belong to that company. Three scenarios, in the order they matter.
+func TestAgentScopeCeilingCompanyScenarios(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable: %v", err)
+	}
+	defer d.Close()
+	as, cs := d.Assets(), d.Companies()
+
+	xID, _, _, _, _, err := cs.CreateCompanyWithScope("Company X", "", []ScopeInput{{Kind: "root_domain", Value: "example.com"}}, "ceiling fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	yID, _, _, _, _, err := cs.CreateCompanyWithScope("Company Y", "", []ScopeInput{{Kind: "root_domain", Value: "other.net"}}, "ceiling fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = yID
+	companyTask := func(name string, companyID int64) int64 {
+		task, err := d.CreateTaskWithOptions(name, "goal", TaskCreateOptions{CompanyIDs: []int64{companyID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+		return task.ID
+	}
+
+	// Scenario 1: the operator authorised company X; a host inside X's own scope
+	// is inside that authorisation and must be accepted.
+	t.Run("host inside the authorised company is accepted", func(t *testing.T) {
+		id := companyTask("ceiling company in", xID)
+		rows, err := as.ListTaskScope(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].Kind != "company" {
+			t.Fatalf("fixture: task scope=%+v, want the single company row task creation seeds", rows)
+		}
+		if err := as.CheckAgentScopeWithinCeiling(id, "subdomain", "app.example.com"); err != nil {
+			t.Fatalf("a host inside the authorised company was refused: %v", err)
+		}
+	})
+
+	// Scenario 2: a host belonging to a different company is a widening.
+	t.Run("host of another company is refused", func(t *testing.T) {
+		id := companyTask("ceiling company out", xID)
+		if err := as.CheckAgentScopeWithinCeiling(id, "root_domain", "other.net"); err == nil {
+			t.Fatal("a host belonging to an unauthorised company was accepted")
+		}
+	})
+
+	// Scenario 3: nothing authorised at all.
+	t.Run("no operator row refuses and says why", func(t *testing.T) {
+		task, err := d.CreateTask("ceiling none", "goal", nil, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+		err = as.CheckAgentScopeWithinCeiling(task.ID, "root_domain", "example.com")
+		if err == nil {
+			t.Fatal("a task with no operator row accepted an agent scope row")
+		}
+		if !strings.Contains(err.Error(), "no operator scope") {
+			t.Fatalf("refusal does not say what is missing: %v", err)
+		}
 	})
 }
