@@ -108,7 +108,7 @@ type reviewGateArg struct {
 // same transaction as the review row, so the row and the tier event agree.
 func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
 	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes, tier string,
-	canaryID int64, gatewayEvidence string) (map[string]any, error) {
+	canaryID int64, gatewayEvidence, controlArtifact string) (map[string]any, error) {
 	if strings.TrimSpace(pocArtifact) == "" {
 		return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
 	}
@@ -145,6 +145,26 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 			return nil, fmt.Errorf("validation refused: poc_verified needs gateway_evidence, the independent gateway fetch that reached the canary (FR-007)")
 		}
 	}
+	// T033: replay_stable needs the exact replay and the control baseline, and the
+	// refusal names whichever is missing, because "replay_stable is refused" does
+	// not tell a validator what to go and capture.
+	if tier == db.TierReplayStable {
+		if strings.TrimSpace(replayArtifact) == "" {
+			return nil, fmt.Errorf("validation refused: replay_stable needs replay_artifact, the exact replay that reproduced the signature")
+		}
+		if strings.TrimSpace(controlArtifact) == "" {
+			return nil, fmt.Errorf("validation refused: replay_stable needs control_artifact, the control baseline that shows what the same request does without the payload")
+		}
+		var hasControl bool
+		for _, g := range gates {
+			if strings.EqualFold(strings.TrimSpace(g.Name), "control") {
+				hasControl = true
+			}
+		}
+		if !hasControl {
+			return nil, fmt.Errorf("validation refused: replay_stable needs a gate named %q recording what the control baseline showed", "control")
+		}
+	}
 	gatesJSON, _ := json.Marshal(gates)
 	// FR-011 wants both artifacts, and the state machine reads the kinds: one
 	// entry per kind, so a replay alone can no longer stand in for a proof.
@@ -154,6 +174,9 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	}
 	if strings.TrimSpace(gatewayEvidence) != "" {
 		refs = append(refs, map[string]string{"kind": "gateway_fetch", "ref": gatewayEvidence})
+	}
+	if strings.TrimSpace(controlArtifact) != "" {
+		refs = append(refs, map[string]string{"kind": "control", "ref": controlArtifact})
 	}
 	evidence, _ := json.Marshal(refs)
 	reason := "validation verdict " + verdict
@@ -277,6 +300,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 			"tier":             strParam("optional: the validation tier this review asserts, e.g. poc_verified or replay_stable. Empty means the review only moves the lifecycle"),
 			"canary_id":        map[string]any{"type": "integer", "description": "required for poc_verified: the id of the owner-enrolled canary this proof reached"},
 			"gateway_evidence": strParam("required for poc_verified: the independent gateway fetch that reached the canary"),
+			"control_artifact": strParam("required for replay_stable: the control baseline, the same request without the payload"),
 			"notes":            strParam("optional validation notes"),
 		}, "finding_id", "gates", "poc_artifact", "replay_artifact"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
@@ -289,6 +313,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				Tier            string          `json:"tier"`
 				CanaryID        int64           `json:"canary_id"`
 				GatewayEvidence string          `json:"gateway_evidence"`
+				ControlArtifact string          `json:"control_artifact"`
 				Notes           string          `json:"notes"`
 			}
 			_ = json.Unmarshal(in, &a)
@@ -297,7 +322,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				return actool.Errorf("validate refused: finding_id is required"), nil
 			}
 			_, actor, role := reviewActor(ctx, s.m.PG())
-			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier, a.CanaryID, a.GatewayEvidence)
+			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier, a.CanaryID, a.GatewayEvidence, a.ControlArtifact)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
