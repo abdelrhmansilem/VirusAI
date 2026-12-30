@@ -73,10 +73,11 @@ func TestOperatorTaskGetsDefaultRoleWithIdenticalTools(t *testing.T) {
 	}
 	withRole := toolNames(filterToolsForRun(agent.WithRunInfo(context.Background(), ri), s.m.PG(), workerToolList()))
 
-	// The baseline: the same list as a role-less run sees it today.
-	legacy := toolNames(filterToolsForRun(
-		agent.WithRunInfo(context.Background(), agent.RunInfo{TaskID: taskID, RoleMissing: true}),
-		s.m.PG(), workerToolList()))
+	// The baseline is what a role-less run got before roles existed at all: the
+	// unfiltered list. It is deliberately NOT "what a role-less run gets now",
+	// because a role-less row now falls to the floor role - comparing against
+	// that would let the floor silently redefine the baseline.
+	legacy := toolNames(workerToolList())
 
 	if len(withRole) != len(legacy) {
 		t.Fatalf("default role changed the tool set: %d tools with the role, %d without", len(withRole), len(legacy))
