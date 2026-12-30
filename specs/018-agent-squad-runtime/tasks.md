@@ -37,7 +37,7 @@
 - [x] T022 Implement interrupt-on-message for a running turn using a per-agent channel; ensure the turn saves before yielding. Evidence: `BeginTurn`/`TurnInterrupt`, `TestMessageInterruptsRunningTurn`.
 - [ ] T023 Implement terminal notices for crash and unexpected exit.
 - [x] T024 Extend `agent/budget.go` with `stop` / `pause` policy and `ResumeBudget`; park agents before the next LLM call. Evidence: `TestBudgetPolicyDefaultsToStop`, `TestResumeBudgetKeepsSpendAndClearsWrapup`, `TestBudgetPolicyFromEnv`, `TestPauseTaskForBudgetParksActiveNodes`.
-- [ ] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent.
+- [x] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent. Evidence: bounded recheck loop in `WaitForMessage`, `TestWaitTimesOutIntoWaitingWithOneStallNotice`, `TestStallLatchResetsAfterDelivery`.
 - [ ] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.
 
 ## Phase 5: API, UI and gates
