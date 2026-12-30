@@ -24,6 +24,6 @@ Order is execution order. T-01 starts after 014 T-06 and 015 T-01 land.
 
 - [x] T-05 builder | in: T-01 seeds, planner output | out: `coverage` table use, `record_coverage`, planner seeding, manager view query, `server/coverage_test.go` | done: every in-scope asset has a row per planned class; blocked rows carry a reason; sums equal assets times classes | OOB: no automatic pass for untested rows |
 
-- [ ] T-06 builder | in: T-02..T-05 | out: `specs/016-agent-squad/verify/*.md` | done: one note per gate with command and output; includes the self-validation refusal and the manifest absence proof | OOB: no claim without captured output |
+- [x] T-06 builder | in: T-02..T-05 | out: `specs/016-agent-squad/verify/*.md` | done: one note per gate with command and output; includes the self-validation refusal and the manifest absence proof | OOB: no claim without captured output |
 
 - [ ] T-07 chief + qa | in: verify notes, spec, plan | out: `specs/016-agent-squad/QA.md` | done: every FR and SC evidenced or gap-listed; the end-to-end local run passes on a clean data dir | OOB: no ship claim while a gate is red |
