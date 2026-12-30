@@ -345,6 +345,8 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolTodoUpdate(),
 		// Phase 019e: private reasoning that writes nothing (FR-018).
 		s.toolThink(),
+		// Phase 019e: the finish gate (coverage follow-ups, amendments, model).
+		s.toolFinishScan(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
 		// Phase 016 agent squad: delegation + review-chain + coverage tools.

@@ -40,6 +40,8 @@ var noTargetTools = toolSet(
 	// 019e run notes, todos and the private scratchpad: platform records, and
 	// think writes nothing at all.
 	"note_add", "note_list", "todo_add", "todo_list", "todo_update", "think",
+	// 019e finish gate: it reads the run's own coverage and model records.
+	"finish_scan",
 	// Disposable identities (007): no parameter of these tools is ever dialled.
 	// Provider hosts come from a compiled-in allowlist over a Proxy:nil transport,
 	// and the verification link is followed only by the scope-gated browser.

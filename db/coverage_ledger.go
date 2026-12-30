@@ -354,3 +354,56 @@ func (s *AssetStore) CoverageCellExists(taskID int64, surface, riskArea string) 
 		taskID, surface, riskArea).Scan(&exists)
 	return exists, err
 }
+
+// AcceptCoverageFollowUp records an explicit acceptance of a needs_follow_up
+// cell (019 FR-016): who decided to ship without the follow-up, and why. Only a
+// needs_follow_up cell can be accepted - accepting a reported cell would suggest
+// something was waived when nothing was.
+func (s *AssetStore) AcceptCoverageFollowUp(taskID int64, surface, riskArea, reason string) error {
+	if taskID <= 0 {
+		return fmt.Errorf("task, surface and risk_area are required")
+	}
+	if strings.TrimSpace(reason) == "" {
+		return fmt.Errorf("accepting a follow-up needs a reason")
+	}
+	surface = NormalizeCoverageField(surface)
+	riskArea = normRiskArea(riskArea)
+	res, err := s.db.Exec(`UPDATE coverage_ledger SET accepted_at=now(), accepted_reason=$4, updated_at=now()
+WHERE task_id=$1 AND surface=$2 AND risk_area=$3 AND outcome=$5`,
+		taskID, surface, riskArea, reason, OutcomeNeedsFollowUp)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return fmt.Errorf("no needs_follow_up coverage cell for surface %q and risk_area %q in this run", surface, riskArea)
+	}
+	return nil
+}
+
+// UnacceptedFollowUps returns the needs_follow_up cells of a run that nobody has
+// accepted, in the order they were recorded. These are what a finish must refuse
+// on (FR-016).
+func (s *AssetStore) UnacceptedFollowUps(taskID int64) ([]CoverageEntry, error) {
+	rows, err := s.db.Query(`
+SELECT surface, risk_area, outcome, evidence, reason, COALESCE(worker,''), COALESCE(intent_id,0), updated_at
+FROM coverage_ledger
+WHERE task_id=$1 AND outcome=$2 AND accepted_at IS NULL
+ORDER BY updated_at, surface, risk_area`, taskID, OutcomeNeedsFollowUp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CoverageEntry
+	for rows.Next() {
+		var e CoverageEntry
+		if err := rows.Scan(&e.Surface, &e.RiskArea, &e.Outcome, &e.Evidence, &e.Reason, &e.Worker, &e.IntentID, &e.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
