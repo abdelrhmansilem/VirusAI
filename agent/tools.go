@@ -2444,6 +2444,12 @@ func (t *ToolSet) addCandidate() actool.CoreTool {
 			if err := json.Unmarshal(in, &a); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
+			// 024 T012: a family specialist records candidates only for its own
+			// classes. The refusal is recorded, not just returned, so an attempt
+			// to relabel a finding into another family stays visible.
+			if err := RequireCandidateClassOwnership(ctx, t.ts, t.taskID, findingWorker(ctx, t.worker), a.VulnClass); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
 			input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs)}
 			recorded, err := t.ts.RecordFinding(ctx, input)
 			if err != nil {
