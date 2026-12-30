@@ -252,7 +252,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
   const initialRepMethod = "GET";
   const initialRepUrl = "http://127.0.0.1:8790/api/health";
   const initialRepRaw =
-    "GET /api/health HTTP/1.1\nHost: 127.0.0.1:8790\nUser-Agent: VirusAI/0.1.0-beta.1\nAccept: application/json\n\n";
+    "GET /api/health HTTP/1.1\nHost: 127.0.0.1:8790\nUser-Agent: VirusAI/0.2.0-beta.1\nAccept: application/json\n\n";
 
   const [repMethod, setRepMethod] = React.useState(initialRepMethod);
   const [repUrl, setRepUrl] = React.useState(initialRepUrl);
@@ -466,7 +466,7 @@ export function ProxyWorkbench({ activeTaskId, onSendToAgent, onNavigateBrowser 
       ? Object.entries(detail.request_headers)
           .map(([k, v]) => `${k}: ${v}`)
           .join("\n")
-      : `Host: ${ex.host}\nUser-Agent: VirusAI/0.1.0-beta.1\nAccept: */*`;
+      : `Host: ${ex.host}\nUser-Agent: VirusAI/0.2.0-beta.1\nAccept: */*`;
     const body = detail?.request_body || "";
 
     const raw = buildRawHttp(method, url, headerStr, body);
