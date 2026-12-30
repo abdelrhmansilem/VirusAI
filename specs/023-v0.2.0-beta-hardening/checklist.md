@@ -21,7 +21,7 @@ evidence path is filled in. `Open` / `Fixed` / `Carried` are the only allowed st
 | 11 | Security Browser not ready | T043 | Hidden or badged "Coming soon" | Resolved by the pane shipping, not by a badge: the 0.1.0 placeholder is gone and `/function/browser` renders the real `BrowserPane` (sidebar entry "Browser", `web/src/navigation/sidebar/sidebar-items.ts:75`). `rg -i "coming soon|not ready|planned for|v0.3"` over that page returns nothing. Badging a working feature as unfinished would be the same lie in the other direction. | Open |
 | 12 | Supported systems unclear | T062 | Page states Windows x64, Linux x64/ARM64, macOS request-only | | Open |
 | 13 | No OG/Twitter card | T060 | `curl` shows og/twitter tags | | Open |
-| 14 | Downloads in landing-page repo; unlinked files | T053, T062, T072 | Every artifact linked; checksum file linked | | Open |
+| 14 | Downloads in landing-page repo; unlinked files | T053, T062, T072 | Publish target documented as pending rename: `docs/release/PUBLISH-TARGET.md`. Every artifact publishes to `abdelrhmansilem/Web-Landing-page-VirusAi` and every landing link points at that same repository - `grep -rn Web-Landing-page-VirusAi desktop/package.json` returns one line, so one repo name per artifact. The release ships `SHA256SUMS-0.1.0-beta.1.txt`, but the page links per-card hashes rather than the checksum file itself (T062/T072). | Open |
 | 15 | Portable wording inaccurate | T050, T062 | Wording matches behaviour; temp extraction gone | | Open |
 | 16 | Two cold-start numbers | T062 | One figure on docs and download page | | Open |
 | 17 | favicon.ico 404 | T060 | `curl -I /favicon.ico` = 200 | | Open |
