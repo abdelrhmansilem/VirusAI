@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -54,9 +55,9 @@ func TestRenderNoiseProfileTable(t *testing.T) {
 // the four prompts that can launch Bash gains any text.
 func TestPromptBuildersNoiseBlock(t *testing.T) {
 	builders := map[string]func() string{
-		"planner":   func() string { return plannerSystem("goal", "/data", "/work") },
-		"worker":    func() string { return workerSystem("", "", "/data", "/run") },
-		"mainagent": func() string { return mainAgentSystem("goal", "/data", "/work") },
+		"planner":   func() string { return plannerSystem(context.Background(), "goal", "/data", "/work") },
+		"worker":    func() string { return workerSystem(context.Background(), "", "", "/data", "/run") },
+		"mainagent": func() string { return mainAgentSystem(context.Background(), "goal", "/data", "/work") },
 		"chat":      func() string { return chatSystem("auto", "/data", "/work") },
 	}
 	prev := egress.CurrentProfile()
