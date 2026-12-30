@@ -573,7 +573,8 @@ func (s *Server) runHTTPTool(ctx context.Context, key string, execRaw json.RawMe
 	if tr := s.httpToolTransport(ctx, key, spec); tr != nil {
 		base = tr
 	}
-	client.Transport = egress.Current().Transport(key, base)
+	// 024 T042: per-host and global in-flight caps on top of the egress governor.
+	client.Transport = intercept.LimitedTransport(egress.Current().Transport(key, base))
 	resp, err := client.Do(req)
 	if err != nil {
 		return actool.Errorf("request failed: " + err.Error()), nil

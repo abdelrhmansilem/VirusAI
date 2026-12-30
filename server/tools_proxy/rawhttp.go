@@ -255,7 +255,8 @@ func sendWithLimits(ctx context.Context, toolName string, req *Request, response
 	tr.Proxy = nil
 	tr.DialContext = intercept.PinnedDialer(toolName, true)
 	tr.DisableKeepAlives = true
-	client := &http.Client{Transport: tr, Timeout: requestTimeout, CheckRedirect: checkRedirect}
+	// 024 T042: the same shared per-host / global limiter every other path uses.
+	client := &http.Client{Transport: intercept.LimitedTransport(tr), Timeout: requestTimeout, CheckRedirect: checkRedirect}
 	resp, err := client.Do(r)
 	if err != nil {
 		return nil, err
