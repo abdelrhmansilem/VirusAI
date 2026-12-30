@@ -140,8 +140,8 @@ func (s *Server) toolUpdateSkillFile() actool.CoreTool {
 			if !validSkillName(a.Name) {
 				return actool.Errorf("invalid skill name"), nil
 			}
-			skillPath := filepath.Join(s.skillDir, a.Name)
-			if _, err := os.Stat(skillPath); os.IsNotExist(err) {
+			skillPath, ok := s.skillDirForName(a.Name)
+			if !ok {
 				return actool.Errorf("skill does not exist: " + a.Name), nil
 			}
 			rel := strings.TrimSpace(a.File)
