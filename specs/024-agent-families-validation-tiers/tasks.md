@@ -35,7 +35,7 @@
 - [x] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded. Done: evidence/024-T032-canary.md, split a/b. No enrolled canary means no poc_verified, and the finding records why in `poc_blocked_reason` instead of being capped.
 - [ ] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export.
 - [ ] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled.
-- [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.
+- [x] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004. Done: evidence/024-T035-report-gate.md. The decision walk is exhaustive over tiers, roles and actor shapes; reporting now requires the latest validation review to be the one carrying a positive tier.
 - [ ] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved.
 
 ## M4 - Dispatch pump + leases (P2)
