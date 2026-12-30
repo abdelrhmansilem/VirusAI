@@ -768,7 +768,13 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 
 	// Drain anything already queued first.
 	if msgs, err := c.ConsumePending(callerID); err == nil && len(msgs) > 0 {
+		// A message that was already waiting when the call started is a delivery
+		// like any other, so the node must leave waiting here too. Leaving it
+		// behind parked a node that had just received its instruction: it stayed
+		// 'waiting' with an empty mailbox until the next turn happened to touch
+		// it, which reads to the operator as a stuck agent.
 		c.clearWait(callerID)
+		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	}
 
