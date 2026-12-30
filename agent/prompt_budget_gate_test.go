@@ -49,6 +49,20 @@ func TestPromptBudgetHoldsForEveryRole(t *testing.T) {
 		{"auto", autoDefaultTmpl, nil},
 		{"assistant", DefaultAssistantPrompt, nil},
 	}
+	// 024 T011: the nine family prompts carry the same worker tool set as the
+	// other finders, so they are held to the same budget.
+	familySeeds, err := FamilyPromptSeeds()
+	if err != nil {
+		t.Fatalf("render the family prompts: %v", err)
+	}
+	for role, body := range familySeeds {
+		cases = append(cases, struct {
+			role  string
+			body  string
+			tools []actool.CoreTool
+		}{role, body, ts.WorkerTools()})
+	}
+
 	for _, c := range cases {
 		total := EstimateTokens(c.body) + roleTools(t, c.tools) + appended
 		t.Logf("%-10s ~%6d tokens of %d (%d%% of budget)", c.role, total, budget, total*100/budget)
