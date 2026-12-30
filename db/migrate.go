@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -58,6 +59,15 @@ type migration struct {
 // loadMigrations reads every *.sql file at the root of fsys, sorted by version.
 // A .sql file that does not follow NNNN_slug.sql, or a duplicated version, is
 // an error so a typo cannot silently skip a migration.
+// ErrMigrationStateMismatch means the database's recorded migrations and this
+// binary's migration files disagree: a version the database has is missing
+// here, the file at that version was renamed, its checksum changed, or a
+// migration was inserted rather than appended. It is never a missing database —
+// the database answered — so a caller that would otherwise treat "cannot open
+// the database" as "no database configured" must not do that here. A test that
+// skips on this reports a false green: nothing ran.
+var ErrMigrationStateMismatch = errors.New("database migration state does not match this binary")
+
 func loadMigrations(fsys fs.FS) ([]migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -143,13 +153,13 @@ func applyMigrations(ctx context.Context, conn *sql.Conn, fsys fs.FS) error {
 		r := applied[v]
 		m, ok := byVersion[v]
 		if !ok {
-			return fmt.Errorf("migration %04d (%s) is applied in the database but missing from this binary", v, r.name)
+			return fmt.Errorf("%w: migration %04d (%s) is applied in the database but missing from this binary", ErrMigrationStateMismatch, v, r.name)
 		}
 		if r.name != m.name {
-			return fmt.Errorf("migration %04d: database records file %s but this binary has %s", v, r.name, m.name)
+			return fmt.Errorf("%w: migration %04d: database records file %s but this binary has %s", ErrMigrationStateMismatch, v, r.name, m.name)
 		}
 		if r.checksum != m.checksum {
-			return fmt.Errorf("migration %04d (%s): checksum changed since it was applied (database %s, file %s); published migrations must not be edited", v, m.name, r.checksum, m.checksum)
+			return fmt.Errorf("%w: migration %04d (%s): checksum changed since it was applied (database %s, file %s); published migrations must not be edited", ErrMigrationStateMismatch, v, m.name, r.checksum, m.checksum)
 		}
 	}
 
@@ -159,8 +169,8 @@ func applyMigrations(ctx context.Context, conn *sql.Conn, fsys fs.FS) error {
 		maxVersion := appliedVersions[len(appliedVersions)-1]
 		for _, m := range migrations {
 			if _, done := applied[m.version]; !done && m.version < maxVersion {
-				return fmt.Errorf("migration %s (%04d) is older than the applied migration %s (%04d); migrations must be appended, never inserted",
-					m.name, m.version, applied[maxVersion].name, maxVersion)
+				return fmt.Errorf("%w: migration %s (%04d) is older than the applied migration %s (%04d); migrations must be appended, never inserted",
+					ErrMigrationStateMismatch, m.name, m.version, applied[maxVersion].name, maxVersion)
 			}
 		}
 	}

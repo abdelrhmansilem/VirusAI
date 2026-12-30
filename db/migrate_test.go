@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"io/fs"
 	"net/url"
 	"strings"
@@ -320,6 +321,11 @@ func TestMigrationsFailClosed(t *testing.T) {
 			if !strings.Contains(err.Error(), w) {
 				t.Errorf("%s: error %q does not mention %q", c.name, err, w)
 			}
+		}
+		// The mismatch has to be identifiable, or a test helper cannot tell it
+		// apart from "no database configured" and will skip into a false green.
+		if !errors.Is(err, ErrMigrationStateMismatch) {
+			t.Errorf("%s: error %q does not wrap ErrMigrationStateMismatch", c.name, err)
 		}
 	}
 }
