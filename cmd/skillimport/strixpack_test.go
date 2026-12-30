@@ -130,6 +130,23 @@ func TestImportIdempotent(t *testing.T) {
 	if string(before) != string(after) {
 		t.Errorf("manifest changed on the second run")
 	}
+	// T010 says "zero writes", which is a property of the file, not of its bytes:
+	// an unconditional rewrite leaves identical content and a touched mtime.
+	manifestPath := filepath.Join(dest, "library.json")
+	m1, err := os.Stat(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runImportStrixPack(opts); err != nil {
+		t.Fatal(err)
+	}
+	m2, err := os.Stat(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m2.ModTime().Equal(m1.ModTime()) {
+		t.Errorf("library.json was rewritten on an identical run (%v -> %v)", m1.ModTime(), m2.ModTime())
+	}
 }
 
 // TestSecretScan asserts the count is reported and the value is not stored in

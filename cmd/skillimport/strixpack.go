@@ -351,6 +351,7 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 			Roles:      nil,
 			Requires:   LibraryRequires{MCPs: nil, Binaries: sk.binaries},
 			License:    "Apache-2.0",
+			Unmet:      sk.unmet,
 			Notes:      strixNotes(sk, hits),
 			Status:     status,
 			Pack:       defaultStrixPack,
