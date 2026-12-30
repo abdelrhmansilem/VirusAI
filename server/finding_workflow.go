@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -183,4 +184,30 @@ func (s *Server) toolBindFindingTraffic() actool.CoreTool {
 			}
 			return jsonResult(trafficSummary(list))
 		})
+}
+
+// reportValidationFor builds the host-side checks the strict report contract
+// needs (020b T008/T009): where this task's workspace is, so a code location can
+// be resolved inside it, and whether an http_exchange_id is real recorded
+// traffic.
+//
+// The traffic store is indexed by exchange id across the whole engine, not per
+// task, so "exists" is the check this layer can make; a caller can only cite ids
+// it obtained from traffic_search on this task, and a fabricated id has nothing
+// behind it.
+func (s *Server) reportValidationFor(taskID string) agent.ReportValidation {
+	return agent.ReportValidation{
+		WorkspaceRoot: func() string { return s.workspaceRootFor(taskID).Path },
+		ExchangeExists: func(id string) (bool, error) {
+			err := s.m.traffic.ReadEvidence(context.Background(), []string{id}, func(traffic.EvidenceExchange) error { return nil })
+			switch {
+			case err == nil:
+				return true, nil
+			case errors.Is(err, sql.ErrNoRows):
+				return false, nil
+			default:
+				return false, err
+			}
+		},
+	}
 }

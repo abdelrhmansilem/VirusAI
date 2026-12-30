@@ -11,12 +11,12 @@
 
 ## Phase 2: Strict report tool (US1, US2)
 
-- [ ] T005 Define the 15 required fields and 9 optional fields in `agent/report_tool.go`.
-- [ ] T006 Port exact validation error messages for PoC, counterevidence, severity condition, confidence rationale and fix effort.
-- [ ] T007 Validate and compute cvss_breakdown server-side; store vector, score, severity.
-- [ ] T008 Bind http_exchange_ids to task traffic rows; max 10, 128 chars, distinct, named errors.
-- [ ] T009 Validate code_locations paths against workspaceRootFor; require fix_verification when fix_after is present.
-- [ ] T010 Tests `TestBlankPocRefused`, `TestBlankCounterevidenceRefused`, `TestFakeExchangeRefused`, `TestAbsolutePathRefused`, `TestFixVerificationRequired`.
+- [x] T005 Define the 15 required fields and 9 optional fields. The tool is `report_finding` in `agent/tools.go` (there is no `agent/report_tool.go`; 019d put the tool in `finding_workflow.go` and the tool body lives in `tools.go`), and the contract itself is `report/payload.go` - the tool schema is generated from the same list the validator enforces, so a field cannot be advertised and unvalidated.
+- [x] T006 Validation messages for PoC, counterevidence, severity-change conditions, confidence rationale and fix effort - **written for VirusAI, not ported**. Strix's `tool.py` is not in this repository, so the messages are ours: each names the field, says what it needs and what the value must be, and every refusal is returned in one error listing all of them. Recorded as a deliberate equivalent in `report/payload.go` rather than a port.
+- [x] T007 `report.ParsePayload` maps the eight metrics onto the existing scorer (unknown metric names are refused rather than ignored), and `db.RecordFindingInput.Scoring` writes `cvss_vector`, `cvss_score` and the severity **label derived from the score** - so a finding cannot store "critical" at 7.5, and a caller-supplied severity is ignored. `TestReportStoresComputedCVSS`.
+- [x] T008 `http_exchange_ids` bounds and existence: at most 10, 128 characters each, distinct after trimming, each named in the error. Existence is checked through `agent.ReportValidation.ExchangeExists`, wired by the server to `traffic.ReadEvidence` (`server/reportValidationFor`); an id the store cannot answer for is a refusal, not a pass (`TestFakeExchangeRefused`). The traffic store is indexed by exchange id across the engine rather than per task, so "exists" is the check this layer can make - a fabricated id has nothing behind it.
+- [x] T009 `code_locations` are refused when absolute, when they contain `..`, when they resolve outside `agent.ReportValidation.WorkspaceRoot` (wired to `s.workspaceRootFor`), and when the line range is inverted; `fix_after` requires `fix_verification`, which has to be long enough to be one and to address closure, bypass review, preserved behaviour and how each was checked. `TestAbsolutePathRefused`, `TestFixVerificationRequired`.
+- [x] T010 `TestBlankPocRefused`, `TestBlankCounterevidenceRefused`, `TestFakeExchangeRefused`, `TestAbsolutePathRefused`, `TestFixVerificationRequired` in `agent/report_contract_test.go`, plus `report/payload_test.go` for the contract itself and the report_finding prompt guidance updated in `agent/promptcatalog.go` and `agent/worker.go` (it told agents counterevidence was optional, which is no longer true).
 
 ## Phase 3: FP gate (US3)
 

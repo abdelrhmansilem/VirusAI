@@ -356,7 +356,23 @@ type RecordFindingInput struct {
 	// are recorded and never applied: the score comes from the vector the engine
 	// builds. Empty is the normal case, because the schema does not offer them.
 	ScoreOverrides []ScoreOverride
+	// Scoring is what the engine computed from the validated metrics (020b
+	// T007). Severity is the label derived from the score, so the severity column
+	// and the score cannot disagree.
+	Scoring Scoring
+	// Confidence is high/medium/low (020b FR-003); CWE is optional.
+	Confidence, CWE string
 }
+
+// Scoring is the engine-computed CVSS result stored with a finding.
+type Scoring struct {
+	Vector   string
+	Score    float64
+	Severity string
+}
+
+// Scored reports whether the finding carries an engine-computed score.
+func (s Scoring) Scored() bool { return s.Vector != "" }
 
 // ScoreOverride is one CVSS value a caller tried to set itself.
 type ScoreOverride struct {
@@ -416,8 +432,18 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 		assets = []int64{}
 	}
 	raw, _ := json.Marshal(assets)
-	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by)
-VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker).Scan(&out.FindingID); err != nil {
+	// The severity column carries the label the engine derived from the score
+	// when there is one, so a finding cannot claim "critical" at 3.1 (020b T007).
+	severity := in.Severity
+	if in.Scoring.Scored() && in.Scoring.Severity != "" {
+		severity = in.Scoring.Severity
+	}
+	var score any
+	if in.Scoring.Scored() {
+		score = in.Scoring.Score
+	}
+	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by,cvss_vector,cvss_score,confidence,cwe_id)
+VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker, in.Scoring.Vector, score, in.Confidence, in.CWE).Scan(&out.FindingID); err != nil {
 		return nil, err
 	}
 	if err := recordScoreOverridesTx(ctx, tx, out.FindingID, in.ScoreOverrides, in.Worker); err != nil {

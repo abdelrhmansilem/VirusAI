@@ -23,9 +23,15 @@ func TestReportFindingIgnoresModelSuppliedScore(t *testing.T) {
 	ts.worker = "fixture"
 	ts.notifyFinding = func(int64, string) {}
 
-	payload := `{"vulnclass":"SQLI","severity":"low","summary":"score override fixture","evidence":"output",
-		"cvss_score":9.8,"cvss":{"score":9.8,"vector":"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}`
-	res, err := ts.addFinding().Call(t.Context(), json.RawMessage(payload), nil)
+	payload := completeReport(map[string]any{
+		"cvss_score": 9.8,
+		"cvss":       map[string]any{"score": 9.8, "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"},
+	})
+	raw, merr := json.Marshal(payload)
+	if merr != nil {
+		t.Fatal(merr)
+	}
+	res, err := ts.addFinding().Call(t.Context(), raw, nil)
 	if err != nil {
 		t.Fatalf("report_finding rejected a payload it should have cleaned: %v %s", err, res.Flatten())
 	}
@@ -66,8 +72,16 @@ func TestReportFindingIgnoresModelSuppliedScore(t *testing.T) {
 	if err := d.QueryRow(`SELECT cvss_score, cvss_vector FROM findings WHERE id=$1`, out.FindingID).Scan(&score, &vector); err != nil {
 		t.Fatal(err)
 	}
-	if score != nil || vector != "" {
-		t.Fatalf("a model-supplied score landed on the finding: score=%v vector=%q", score, vector)
+	if score == nil || *score == 9.8 {
+		t.Fatalf("the model's 9.8 was applied: score=%v", score)
+	}
+	// CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N is 7.5; the supplied 9.8
+	// describes a different vector (integrity high) that was never in the payload.
+	if vector != "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N" {
+		t.Fatalf("stored vector = %q, want the one built from the validated metrics", vector)
+	}
+	if *score != 7.5 {
+		t.Fatalf("stored score = %v, want 7.5 computed from the metrics", *score)
 	}
 
 	var rows int
@@ -94,7 +108,7 @@ func TestReportFindingWithoutScoreRecordsNothing(t *testing.T) {
 	ts.worker = "fixture"
 	ts.notifyFinding = func(int64, string) {}
 
-	res, err := ts.addFinding().Call(t.Context(), json.RawMessage(`{"vulnclass":"SQLI","severity":"low","summary":"clean fixture","evidence":"output"}`), nil)
+	res, err := ts.addFinding().Call(t.Context(), reportJSON(t, map[string]any{"description": "clean fixture"}), nil)
 	if err != nil {
 		t.Fatalf("clean report rejected: %v %s", err, res.Flatten())
 	}
