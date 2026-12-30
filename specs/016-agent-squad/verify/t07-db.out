@@ -1,0 +1,219 @@
+=== RUN   TestBuildCoverageGraphLargeInvariants
+2026/12/30 19:14:15 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:15 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+--- PASS: TestBuildCoverageGraphLargeInvariants (1.90s)
+=== RUN   TestBuildCoverageLedgerGaps
+=== RUN   TestBuildCoverageLedgerGaps/mandatory_class_with_no_entry_is_unexamined,_never_clean
+=== RUN   TestBuildCoverageLedgerGaps/needs_follow_up_is_a_gap
+=== RUN   TestBuildCoverageLedgerGaps/no_issue_found_without_evidence_is_a_gap
+=== RUN   TestBuildCoverageLedgerGaps/no_issue_found_with_evidence_closes_the_class
+=== RUN   TestBuildCoverageLedgerGaps/ruled_out_without_reason_is_a_gap
+=== RUN   TestBuildCoverageLedgerGaps/not_applicable_without_reason_is_a_gap
+=== RUN   TestBuildCoverageLedgerGaps/all_three_sources,_unrecorded_first
+=== RUN   TestBuildCoverageLedgerGaps/no_goals_and_no_entries:_no_obligation,_no_gap
+=== RUN   TestBuildCoverageLedgerGaps/reported_closes_the_class
+--- PASS: TestBuildCoverageLedgerGaps (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/mandatory_class_with_no_entry_is_unexamined,_never_clean (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/needs_follow_up_is_a_gap (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/no_issue_found_without_evidence_is_a_gap (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/no_issue_found_with_evidence_closes_the_class (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/ruled_out_without_reason_is_a_gap (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/not_applicable_without_reason_is_a_gap (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/all_three_sources,_unrecorded_first (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/no_goals_and_no_entries:_no_obligation,_no_gap (0.00s)
+    --- PASS: TestBuildCoverageLedgerGaps/reported_closes_the_class (0.00s)
+=== RUN   TestCoverageCompletenessFor
+--- PASS: TestCoverageCompletenessFor (0.00s)
+=== RUN   TestCoverageJSONCarriesLedger
+--- PASS: TestCoverageJSONCarriesLedger (0.00s)
+=== RUN   TestRecordCoverageUpsertHistory
+2026/12/30 19:14:16 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestRecordCoverageUpsertHistory (0.06s)
+=== RUN   TestCoverageCompletenessBudgetThenReviveDone
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestCoverageCompletenessBudgetThenReviveDone (0.06s)
+=== RUN   TestRecordCoverageRowCap
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestRecordCoverageRowCap (0.07s)
+=== RUN   TestNormalizeCoverageEntry
+--- PASS: TestNormalizeCoverageEntry (0.00s)
+=== RUN   TestCoverageSummaryExactTotals
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestCoverageSummaryExactTotals (0.06s)
+=== RUN   TestFamilyRolesAreSeededFinders
+--- PASS: TestFamilyRolesAreSeededFinders (0.00s)
+=== RUN   TestBuildFindingAssetTree
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestBuildFindingAssetTree (0.06s)
+=== RUN   TestFindingAssetScopeFilter
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+=== RUN   TestFindingAssetScopeFilter/whole_subtree
+=== RUN   TestFindingAssetScopeFilter/leaf_node
+=== RUN   TestFindingAssetScopeFilter/another_tree
+=== RUN   TestFindingAssetScopeFilter/unlinked
+=== RUN   TestFindingAssetScopeFilter/nonexistent_node
+--- PASS: TestFindingAssetScopeFilter (0.06s)
+    --- PASS: TestFindingAssetScopeFilter/whole_subtree (0.00s)
+    --- PASS: TestFindingAssetScopeFilter/leaf_node (0.00s)
+    --- PASS: TestFindingAssetScopeFilter/another_tree (0.00s)
+    --- PASS: TestFindingAssetScopeFilter/unlinked (0.00s)
+    --- PASS: TestFindingAssetScopeFilter/nonexistent_node (0.00s)
+=== RUN   TestTriageHistoryGoesWithTheFinding
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestTriageHistoryGoesWithTheFinding (0.05s)
+=== RUN   TestReviseFindingAppendsHistory
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviseFindingAppendsHistory (0.05s)
+=== RUN   TestReviseFindingRefusesAndIgnores
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviseFindingRefusesAndIgnores (0.05s)
+=== RUN   TestFindingIntegrityMigrationShape
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:17 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+--- PASS: TestFindingIntegrityMigrationShape (0.33s)
+=== RUN   TestFindingReasoningFieldsRoundTrip
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestFindingReasoningFieldsRoundTrip (0.06s)
+=== RUN   TestRetestReproducedVerifiesUnverifiedFinding
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestRetestReproducedVerifiesUnverifiedFinding (0.05s)
+=== RUN   TestReviewCritiqueAtomic
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviewCritiqueAtomic (0.06s)
+=== RUN   TestReviewValidationAtomic
+2026/12/30 19:14:17 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviewValidationAtomic (0.06s)
+=== RUN   TestReviewSelfValidationWritesViolationNoRow
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviewSelfValidationWritesViolationNoRow (0.06s)
+=== RUN   TestReviewRefusedLeavesNoOrphanRow
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviewRefusedLeavesNoOrphanRow (0.06s)
+=== RUN   TestReviewWritesValidatedBy
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestReviewWritesValidatedBy (0.06s)
+=== RUN   TestCanTransitionMatrix
+--- PASS: TestCanTransitionMatrix (0.00s)
+=== RUN   TestTransitionSelfValidationWritesViolationEvent
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestTransitionSelfValidationWritesViolationEvent (0.06s)
+=== RUN   TestTransitionNoTaskFindingRefused
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestTransitionNoTaskFindingRefused (0.05s)
+=== RUN   TestTransitionRoleWithoutValidateRefused
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestTransitionRoleWithoutValidateRefused (0.06s)
+=== RUN   TestTransitionEventAndColumnAtomic
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestTransitionEventAndColumnAtomic (0.06s)
+=== RUN   TestPrerequisiteCandidateRequiresEvidence
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestPrerequisiteCandidateRequiresEvidence (0.06s)
+=== RUN   TestPrerequisiteCritiqueRequiresKillCondition
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestPrerequisiteCritiqueRequiresKillCondition (0.06s)
+=== RUN   TestPrerequisiteValidationRequiresProof
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestPrerequisiteValidationRequiresProof (0.06s)
+=== RUN   TestPrerequisiteReportRequiresReviewRef
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestPrerequisiteReportRequiresReviewRef (0.06s)
+=== RUN   TestReviewRefCitationBoundary
+--- PASS: TestReviewRefCitationBoundary (0.00s)
+=== RUN   TestTierFinderCannotValidateItsOwnFinding
+2026/12/30 19:14:18 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:18 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+--- PASS: TestTierFinderCannotValidateItsOwnFinding (0.30s)
+=== RUN   TestTierDecidedFindingIsTerminal
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:19 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+--- PASS: TestTierDecidedFindingIsTerminal (0.30s)
+=== RUN   TestAddToolFindingEntersCandidate
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestAddToolFindingEntersCandidate (0.05s)
+=== RUN   TestFindingEvidenceLockNamespace
+--- PASS: TestFindingEvidenceLockNamespace (0.00s)
+=== RUN   TestFindingTrafficLegacyArchiveDefaults
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+=== RUN   TestFindingTrafficLegacyArchiveDefaults/1
+=== RUN   TestFindingTrafficLegacyArchiveDefaults/2
+--- PASS: TestFindingTrafficLegacyArchiveDefaults (0.10s)
+    --- PASS: TestFindingTrafficLegacyArchiveDefaults/1 (0.03s)
+    --- PASS: TestFindingTrafficLegacyArchiveDefaults/2 (0.02s)
+=== RUN   TestFindingsProjectFilter
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestFindingsProjectFilter (0.06s)
+=== RUN   TestDeleteFinding
+2026/12/30 19:14:19 [projects] backfill adopted 2 orphan task(s) into project 3
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 2 orphan task(s)
+--- PASS: TestDeleteFinding (0.06s)
+=== RUN   TestFindingsPageAndStats
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+=== RUN   TestFindingsPageAndStats/query_name
+=== RUN   TestFindingsPageAndStats/query_summary
+=== RUN   TestFindingsPageAndStats/query_evidence
+=== RUN   TestFindingsPageAndStats/query_report
+=== RUN   TestFindingsPageAndStats/query_case_insensitive_vulnclass
+--- PASS: TestFindingsPageAndStats (0.06s)
+    --- PASS: TestFindingsPageAndStats/query_name (0.00s)
+    --- PASS: TestFindingsPageAndStats/query_summary (0.00s)
+    --- PASS: TestFindingsPageAndStats/query_evidence (0.00s)
+    --- PASS: TestFindingsPageAndStats/query_report (0.00s)
+    --- PASS: TestFindingsPageAndStats/query_case_insensitive_vulnclass (0.00s)
+=== RUN   TestListFindingsPageUsesStableIDTieBreaker
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+=== RUN   TestListFindingsPageUsesStableIDTieBreaker/time
+=== RUN   TestListFindingsPageUsesStableIDTieBreaker/severity
+--- PASS: TestListFindingsPageUsesStableIDTieBreaker (0.05s)
+    --- PASS: TestListFindingsPageUsesStableIDTieBreaker/time (0.00s)
+    --- PASS: TestListFindingsPageUsesStableIDTieBreaker/severity (0.00s)
+=== RUN   TestFindingGroupsAndUnassignedPaging
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestFindingGroupsAndUnassignedPaging (0.06s)
+=== RUN   TestAddFindingFollowUpIntent
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestAddFindingFollowUpIntent (0.06s)
+=== RUN   TestMemoryPromoteLessonRequiresConfirmedFinding
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestMemoryPromoteLessonRequiresConfirmedFinding (0.05s)
+=== RUN   TestLoadMigrationsValidation
+--- PASS: TestLoadMigrationsValidation (0.00s)
+=== RUN   TestOpenRecordsEmbeddedMigrations
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:19 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestOpenRecordsEmbeddedMigrations (0.09s)
+=== RUN   TestOpenAdoptsExistingTablesWithoutSchemaMigrations
+2026/12/30 19:14:20 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:20 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+2026/12/30 19:14:20 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestOpenAdoptsExistingTablesWithoutSchemaMigrations (0.49s)
+=== RUN   TestMigrationsApplyNewVersionOnceInOrder
+--- PASS: TestMigrationsApplyNewVersionOnceInOrder (0.26s)
+=== RUN   TestMigrationsFailClosed
+--- PASS: TestMigrationsFailClosed (0.31s)
+=== RUN   TestMigrationsRefuseOutOfOrderVersion
+--- PASS: TestMigrationsRefuseOutOfOrderVersion (0.35s)
+=== RUN   TestDeliveryStateTransitions
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+    notification_test.go:438: claim failed: <nil> (5)
+--- FAIL: TestDeliveryStateTransitions (0.05s)
+=== RUN   TestSetFindingStatusWithNotifyOnlyEmitsOnRealChange
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestSetFindingStatusWithNotifyOnlyEmitsOnRealChange (0.06s)
+=== RUN   TestFinishFindingRetestEmitsStatusChange
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestFinishFindingRetestEmitsStatusChange (0.06s)
+=== RUN   TestRolesSeededExactly
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestRolesSeededExactly (0.05s)
+=== RUN   TestSeedRolesIdempotentAndEditable
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestSeedRolesIdempotentAndEditable (0.05s)
+=== RUN   TestToolFindingKey
+--- PASS: TestToolFindingKey (0.00s)
+=== RUN   TestAddToolFindingDedupes
+2026/12/30 19:14:21 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestAddToolFindingDedupes (0.05s)
+FAIL
+FAIL	github.com/abdelrhmansilem/virusai/db	6.590s
+FAIL
