@@ -39,4 +39,11 @@ no database, so the result is a real pass rather than a skip.
 `go build ./...` and `go vet ./db` also exit 0.
 
 The one existing assertion that changes is the row count in `TestRolesSeededExactly` (10 to 19).
-That test needs a database; it was not run here and is CI's to run.
+It needs a database, and the database was provisioned in this sandbox afterwards: `go test ./db
+-count=1 -v` on `feat/024-t011-family-prompts` at `52a6576` (this branch plus T010/T011), with
+`VIRUSAI_PG_HOME` and `VIRUSAI_PG_DSN` set to a local zonky cluster, reports 298 pass, 0 fail and
+0 skip, `TestRolesSeededExactly` among them. `SeedRoles` inserts the nine rows into a fresh
+database, which is what the 19-row assertion now checks.
+
+Without `VIRUSAI_PG_HOME` this package fails rather than skips; without `VIRUSAI_PG_DSN` its
+DSN-based tests skip silently. The run above had both set.
