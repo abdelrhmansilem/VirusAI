@@ -204,3 +204,33 @@ func TestBinaryAliasResolvesRipgrep(t *testing.T) {
 		t.Fatal("opengrep is not installed, so it must not resolve")
 	}
 }
+
+// The reason a skill is degraded has to be readable in one line. One entry per
+// agent-browser subcommand turned a single gap into 25 rows, which reads as noise
+// and hides how big the gap actually is.
+func TestUnmappedToolReasonsAreOneEntryPerTool(t *testing.T) {
+	body := "# Browser\n\n" +
+		"Run agent-browser open https://x, then agent-browser auth, agent-browser check, " +
+		"agent-browser cli, agent-browser core and agent-browser vitals.\n"
+	src := writeStrixSource(t, map[string]string{
+		"tooling/agent_browser.md": skillFile("agent-browser", "Browser automation", body),
+	})
+	dest := t.TempDir()
+	res, err := runImportStrixPack(strixOptions{
+		source:       src,
+		dest:         dest,
+		manifestPath: filepath.Join(dest, "library.json"),
+		sourceRef:    "a1ccf77",
+		lookPath:     stubLookPath(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Reasons) != 1 {
+		t.Fatalf("reasons = %v, want exactly one line", res.Reasons)
+	}
+	want := "skipped tooling-agent_browser: degraded: tool agent-browser: 5 subcommands not mapped (auth, check, cli, core, vitals)"
+	if res.Reasons[0] != want {
+		t.Fatalf("reason = %q, want %q", res.Reasons[0], want)
+	}
+}
