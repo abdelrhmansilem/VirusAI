@@ -42,10 +42,24 @@ type TaskScope struct {
 // "api.example.com:8080" is simply discarded rather than baked into the key.
 func stripHostPort(v string) string {
 	v = strings.TrimSpace(v)
-	if host, _, err := net.SplitHostPort(v); err == nil {
+	// Only a numeric port counts as one: net.SplitHostPort splits on the last
+	// colon whatever follows it, so "https://example.com/x" came back as host
+	// "https" with a port of "//example.com/x" and the URL was stored as the
+	// host name "https".
+	if host, port, err := net.SplitHostPort(v); err == nil && port != "" && isDigits(port) {
 		return host
 	}
 	return v
+}
+
+// isDigits reports whether s is a non-empty run of ASCII digits.
+func isDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // ipToHostCIDR turns a bare IP into its single-host CIDR (/32 or /128). "" if invalid.
@@ -138,11 +152,11 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 	}
 	switch assetType {
 	case "root_domain":
-		if d := DomainKey(domain); d != "" {
+		if d, err := NormalizeHost(domain); err == nil && d != "" {
 			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "root_domain", Domain: d})
 		}
 	case "subdomain":
-		if d := DomainKey(domain); d != "" {
+		if d, err := NormalizeHost(domain); err == nil && d != "" {
 			return s.addAutoRow(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: d})
 		}
 	case "service", "endpoint":
@@ -202,19 +216,19 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 		}
 		ts.CompanyID = &comp.ID
 	case "root_domain":
-		d := DomainKey(stripHostPort(value))
+		d, err := NormalizeHost(stripHostPort(value))
+		if err != nil {
+			return ts, err
+		}
 		root, _ := RootDomain(d)
 		if root == "" {
 			root = d
 		}
-		if root == "" {
-			return ts, fmt.Errorf("invalid root domain: %s", value)
-		}
 		ts.Domain = root
 	case "subdomain":
-		d := DomainKey(stripHostPort(value))
-		if d == "" {
-			return ts, fmt.Errorf("invalid subdomain: %s", value)
+		d, err := NormalizeHost(stripHostPort(value))
+		if err != nil {
+			return ts, err
 		}
 		ts.Domain = d
 	case "ip", "cidr":
