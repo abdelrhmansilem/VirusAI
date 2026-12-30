@@ -31,12 +31,12 @@ func TestBudgetSettingsDefaultsAndRoundTrip(t *testing.T) {
 		got.BatchWindow != want.BatchWindow {
 		t.Fatalf("defaults = %+v, want %+v", got, want)
 	}
-	if got.PerHostParallel != 1 || got.GlobalParallel != 2 || got.ReconBatchTargets != 25 ||
+	if got.PerHostParallel != 1 || got.GlobalParallel != 2 || got.ReconBatchTargets != 25 || got.PerHostRate != 1 ||
 		got.StrictPerTarget != 15*time.Second || got.BatchWindow != 240*time.Second {
 		t.Fatalf("defaults are not FR-009's numbers: %+v", got)
 	}
 
-	set := BudgetSettings{PerHostParallel: 3, GlobalParallel: 6, ReconBatchTargets: 40,
+	set := BudgetSettings{PerHostParallel: 3, GlobalParallel: 6, ReconBatchTargets: 40, PerHostRate: 4,
 		StrictPerTarget: 20 * time.Second, BatchWindow: 300 * time.Second}
 	if err := d.SetBudgets(ctx, set); err != nil {
 		t.Fatalf("set: %v", err)
@@ -45,7 +45,7 @@ func TestBudgetSettingsDefaultsAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read back: %v", err)
 	}
-	if got.PerHostParallel != 3 || got.GlobalParallel != 6 || got.ReconBatchTargets != 40 ||
+	if got.PerHostParallel != 3 || got.GlobalParallel != 6 || got.ReconBatchTargets != 40 || got.PerHostRate != 4 ||
 		got.StrictPerTarget != 20*time.Second || got.BatchWindow != 300*time.Second {
 		t.Fatalf("round trip = %+v", got)
 	}

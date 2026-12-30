@@ -44,6 +44,7 @@
 - [x] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue). Done: evidence/024-T041-fence-death.md and evidence/024-T041b-intent-fence-gate.md. The fence is the intent claim token the worker renews every 15s; a dead one refuses the tool call before it runs and puts the intent back in the pool, unless another worker already holds it.
 - [x] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test. Done: evidence/024-T042-parallelism.md. Enforced on the request, not the connection (keep-alive makes a dial hook useless): a round-tripper takes a per-host slot (1) and a global slot (2) from one shared limiter, and the browser pane uses the same counter.
 - [x] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009. Done: evidence/024-T043-batch-budgets.md. A batch is one run's work, counted from the targets it actually reached at the transport; 25 targets, 15s deadline per target, 240s window that stops new work and cancels the run. The two stops are different, named reasons.
+- [x] T044 [P] Per-host rate pacer (<= 1 req/s). Acceptance: measured start-to-start spacing. Done: evidence/024-T044-host-rate-pacer.md. The pacer reserves the next start per host under a lock, so a fast target does not set the rate; the wait is ctx-aware and different hosts do not wait for each other.
 
 ## M5 - Scope profiles + mutating (P2)
 

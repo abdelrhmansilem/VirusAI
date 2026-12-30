@@ -18,7 +18,7 @@ func TestApplyBudgetsReachesTheLimiterAndTheBatch(t *testing.T) {
 	defer applyBudgets(db.DefaultBudgetSettings())
 
 	applyBudgets(db.BudgetSettings{
-		PerHostParallel: 3, GlobalParallel: 6, ReconBatchTargets: 40,
+		PerHostParallel: 3, GlobalParallel: 6, ReconBatchTargets: 40, PerHostRate: 5,
 		StrictPerTarget: 20 * time.Second, BatchWindow: 300 * time.Second,
 	})
 
@@ -30,8 +30,13 @@ func TestApplyBudgetsReachesTheLimiterAndTheBatch(t *testing.T) {
 		t.Fatalf("batch built from settings = %d targets, %s window, %s per target", batch.limit, batch.window, batch.perTarget)
 	}
 
-	// The shared limiter now allows three at one host, and refuses a fourth.
+	// The pacer followed too: 5 req/s is a 200ms spacing.
 	limits := intercept.DefaultParallelLimits()
+	if got := limits.HostInterval(); got != 200*time.Millisecond {
+		t.Fatalf("host interval = %s, want 200ms from 5 req/s", got)
+	}
+
+	// The shared limiter now allows three at one host, and refuses a fourth.
 	var releases []func()
 	for i := 0; i < 3; i++ {
 		release, err := limits.Acquire(context.Background(), "one.example")
