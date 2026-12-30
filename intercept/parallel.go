@@ -144,6 +144,14 @@ var defaultParallelLimits = NewParallelLimits(DefaultPerHostParallel, DefaultGlo
 // DefaultParallelLimits exposes the shared limiter (tests and settings readers).
 func DefaultParallelLimits() *ParallelLimits { return defaultParallelLimits }
 
+// SetDefaultParallelLimits replaces the shared limiter with one built from the
+// given caps (024 T060: the persisted budgets). Call it at startup, before any
+// request runs: a limiter swapped while requests are in flight would release
+// slots on the wrong counter set.
+func SetDefaultParallelLimits(perHost, global int) {
+	defaultParallelLimits = NewParallelLimits(perHost, global)
+}
+
 // LimitedTransport wraps base so every round trip takes a slot from limits.
 func (l *ParallelLimits) LimitedTransport(base http.RoundTripper) http.RoundTripper {
 	if base == nil {

@@ -1218,7 +1218,8 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	// which to keep starting new work. The budget is asked at the transport, where
 	// a target is really touched, so it counts what happened rather than what was
 	// planned.
-	batch := newBatchBudget(intercept.DefaultReconBatchTargets, intercept.DefaultBatchWindow, intercept.DefaultStrictPerTarget, workCancel)
+	budgets := currentBudgets()
+	batch := newBatchBudget(budgets.ReconBatchTargets, budgets.BatchWindow, budgets.StrictPerTarget, workCancel)
 	workCtx = intercept.WithTargetBudget(workCtx, batch)
 	// 024 T041b: the intent claim is the fence this run's tool calls are held to.
 	// It is the narrowest live question available - the token the worker renews
