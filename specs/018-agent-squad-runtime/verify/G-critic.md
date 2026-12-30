@@ -70,3 +70,20 @@ under review is not an independent reviewer.
 | Scope is a strict subset of the parent's | PASS (provisional) | `scope_subset_holds` | `TestScopeSubsetRefusesWideningAttempts` (14 cases) |
 | One blocking wait per turn | PASS (provisional) | `single_wait_holds` | `TestSingleWaitHoldsUnderConcurrency` (5 racers) |
 | Independence of this pass | REJECT | `not_independent` | same lane wrote the tests; needs a separate critic run |
+
+## Sign-off (2026-12-30, on merged `main`)
+
+The independent critic pass ran a re-pass on the merged tree, not on a patch, and signed both claims:
+the scope-subset claim and the single-wait claim hold. That supersedes the provisional verdicts above;
+the record above is kept as it was written.
+
+The same passes raised four defects after that sign-off. They were not part of it, and they are listed
+in the order they were raised. Each one is closed by a commit on `main`, with the test that proves the
+fix named beside it.
+
+| Defect | Closed by | Proving test |
+|---|---|---|
+| The blocking-wait claim was keyed on the node id alone, so a coordinator for one task could claim or release another task's node; a claim left by a dead turn refused the next turn for the full TTL; `duplicate_wait` carried no reason | #164, `c9eba14` | db `TestClaimWaitBoundToTask`; agent `TestWaitRefusedForAnotherTasksNode`, `TestStaleWaitClaimDoesNotBlockTheNextTurn`, `TestDuplicateWaitSaysWhy` |
+| A NUL byte in an `insert_assets` item aborted the whole transaction (25P02) instead of naming the item's real fault, and hosts were stored with no shape check - a URL became the root domain `https` | #167, `44064f9` | db `TestAssetBatchSurvivesABadItem`, `TestNormalizeHost`, `TestAddAgentScopeRefusesBadHost` |
+| `addAutoRow` returned nil when a host sat outside the operator ceiling, so a refused scope row was indistinguishable from a recorded one and coverage came up short with nothing saying why | #168, `619efc2` | db `TestAddAutoScopeRefusalIsNamed` |
+| A run scoped only by an ICP registration or a keyword could not spawn at all (`no_parent_scope`) | #170, `3306cdc` | agent `TestSpawnFromICPScopeOnly`, `TestSpawnFromKeywordScopeOnly`, `TestSpawnFromUnknownICPStillRefuses` |
