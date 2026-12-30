@@ -60,7 +60,7 @@ Acceptance scenarios:
 
 1. Given a pull request with full history, when the action runs, then diff mode restricts white-box work to changed files.
 2. Given shallow history, when diff mode starts, then it refuses rather than scanning everything.
-3. Given exit 0 but budget exhausted, when the action evaluates, then it fails with an `incomplete_coverage` reason.
+3. Given a run that exhausted its budget, when it completes, then the CLI exits 3 and the action fails with an `incomplete_coverage` reason.
 4. Given exit 2, when the action completes, then artifacts are uploaded and the finding count is in the job summary.
 
 ### User Story 3 - No new authority (Priority: P1)
@@ -89,14 +89,14 @@ Acceptance scenarios:
 - FR-001: The CLI MUST require a scope file and a target list; missing scope returns a distinct refusal code.
 - FR-002: The CLI MUST require a provider profile, a maximum budget and a timeout. No unlimited default.
 - FR-003: Non-TTY output MUST be JSON lines with fields type, timestamp, run_id and data.
-- FR-004: Exit codes MUST be 0 no findings, 1 fatal error or incomplete run, 2 at least one validated finding, and a distinct code for missing scope.
+- FR-004: Exit codes MUST be 0 only for a run that finished, closed its coverage and found nothing; 1 for a run that did not finish (timeout or fatal error); 2 for a finished run with at least one validated finding; 3 for a finished run with no findings that did not close its coverage (gaps left open, or a budget that ran out); and a distinct code above these, 4, for a missing or unusable scope. No other condition may produce 0. Codes 1 and 2 keep the meaning they have in Strix's contract, so a wrapper written against it reads the same thing; 3 is the state that contract had no number for, and it exists because a run that analyzed half its scope is not a pass and a gate that reads only 0 must never be handed one.
 - FR-005: Exit 0 MUST be reported as "no findings in what was analyzed" in the human summary and MUST include a budget check in run.json.
 - FR-006: The CLI MUST call the same engine entry point as the desktop app; a separate hunt loop is a defect.
 - FR-007: All 016/019/020 gates apply unchanged. No flag may disable scope, review or proof checks.
 - FR-008: Artifacts MUST be exactly 020's export set, written to a caller-supplied run directory.
 - FR-009: Diff mode MUST require full git history and MUST refuse on shallow clones.
 - FR-010: A GitHub Action MUST be shipped with the repository, using full checkout, explicit budget and artifact upload.
-- FR-011: The action MUST fail on exit 2 and on exit 0 with exhausted budget or incomplete coverage.
+- FR-011: The action MUST fail on any non-zero exit, and MUST upload artifacts whether or not the run passed.
 - FR-012: Provider keys MUST come from the environment or the existing encrypted profile store and MUST NOT appear in logs.
 
 ### Key Entities
