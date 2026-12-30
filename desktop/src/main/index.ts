@@ -19,6 +19,7 @@ import { BrowserTabs, type Bounds } from "./browser";
 import { FsBridge } from "./fsbridge";
 import { registerBrowserOps } from "./browser-bridge";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import { proxyCredentials } from "./proxy-auth";
 import { isEnginePort, isPortAvailable, resolveBackendPort, resolvePort } from "./portfinder";
 import { initAutoUpdater, registerUpdaterIpc } from "./updater";
 
@@ -580,6 +581,17 @@ function registerFileProtocol(): void {
     }
   });
 }
+
+// Proxy authentication for the browser pane. Chromium only sends the pace
+// marker in answer to the recording proxy's 407 challenge, and it asks the app
+// for the credentials here; with no task attributed this returns without
+// answering, so the challenge stays unanswered and the request stays refused.
+app.on("login", (event, _webContents, _details, authInfo, callback) => {
+  const credentials = proxyCredentials(authInfo);
+  if (!credentials) return;
+  event.preventDefault();
+  callback(credentials.username, credentials.password);
+});
 
 app.on("second-instance", () => {
   // A second launch before the first window exists must not be lost: remember
