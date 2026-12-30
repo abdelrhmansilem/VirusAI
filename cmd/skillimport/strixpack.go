@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -174,7 +173,7 @@ func convertStrixSkill(category, srcPath string, lookPath func(string) (string, 
 		return strixSkill{}, fmt.Errorf("%s: %w", srcPath, err)
 	}
 	sourceName := strings.TrimSuffix(filepath.Base(srcPath), ".md")
-	converted, binaries := string(body), strixBinariesIn(string(body))
+	converted, binaries, unmapped := convertStrixBody(body)
 	sk := strixSkill{
 		category:    category,
 		name:        category + "-" + sourceName,
@@ -184,6 +183,9 @@ func convertStrixSkill(category, srcPath string, lookPath func(string) (string, 
 		binaries:    binaries,
 		droppedKeys: dropped,
 		reference:   strixReferenceOnly[category],
+	}
+	for _, u := range unmapped {
+		sk.unmet = append(sk.unmet, "tool agent-browser "+u)
 	}
 	for _, b := range binaries {
 		if _, err := lookPath(b); err != nil {
@@ -228,28 +230,6 @@ func splitStrixFrontmatter(raw []byte) (name, description string, dropped []stri
 		dropped = append(dropped, "template")
 	}
 	return fm.Name, strings.TrimSpace(fm.Description), dropped, body, nil
-}
-
-// strixBinaries are the sandbox binaries a Strix skill may name. The loader
-// records which ones a body mentions so a skill whose tool is absent can be
-// marked degraded (005A FR-005) instead of shipping a command that answers
-// "command not found".
-var strixBinaries = []string{
-	"nmap", "sqlmap", "nuclei", "ffuf", "katana", "subfinder", "naabu",
-	"opengrep", "trivy", "hurl", "interactsh-client", "ripgrep",
-}
-
-// strixBinariesIn returns the binaries a body names, sorted and deduplicated.
-func strixBinariesIn(body string) []string {
-	var out []string
-	for _, b := range strixBinaries {
-		re := regexp.MustCompile("(^|[\\s;&|(/`])" + regexp.QuoteMeta(b) + "($|[\\s;&|)`])")
-		if re.MatchString(body) {
-			out = append(out, b)
-		}
-	}
-	sort.Strings(out)
-	return out
 }
 
 // renderStrixSkillMD writes the converted file: 005A frontmatter fields plus the
