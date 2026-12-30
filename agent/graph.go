@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 	"sync"
 	"time"
@@ -328,6 +329,13 @@ func (c *Coordinator) Spawn(ctx context.Context, in SpawnInput) (*ChildDescripto
 	if err != nil {
 		return nil, &ErrRefusal{Reason: "parent_not_found", Details: err.Error()}
 	}
+	// A coordinator owns exactly one task's graph: a node from another task as
+	// parent would be checked against that task's scope, so the spawning task's
+	// own scope would never be the thing enforced.
+	if parent.TaskID != c.TaskID {
+		return nil, &ErrRefusal{Reason: "cross_task_parent",
+			Details: fmt.Sprintf("parent belongs to task %d, this graph is task %d", parent.TaskID, c.TaskID)}
+	}
 
 	role, err := c.DB.GetRole(ctx, in.Role)
 	if err != nil || role == nil {
@@ -355,13 +363,30 @@ func (c *Coordinator) Spawn(ctx context.Context, in SpawnInput) (*ChildDescripto
 		}
 	}
 
-	// Scope subset (FR-004): omit = inherit the parent's scope verbatim;
-	// provided = every row must be a strict subset of the parent's rows.
+	// Scope subset (FR-004). The parent's effective scope is its own declared
+	// rows, or — when it declares none — the run's task_scope rows: "no scope on
+	// the node" means "inherit the run's", never "admits anything". A child that
+	// inherits is stored with the RESOLVED rows, so a {} node can never become an
+	// unconstrained parent one hop down.
+	parentRows, err := c.effectiveScope(parent)
+	if err != nil {
+		return nil, err
+	}
+	childRows, err := scopeRows(in.Scope)
+	if err != nil {
+		return nil, &ErrRefusal{Reason: "invalid_scope", Details: err.Error()}
+	}
 	scope := in.Scope
-	if len(scope) == 0 {
-		scope = parent.Scope
-	} else if err := scopeIsSubset(scope, parent.Scope); err != nil {
-		return nil, &ErrRefusal{Reason: "scope_widening", Details: err.Error()}
+	if len(childRows) == 0 {
+		scope = mustJSON(parentRows)
+	} else {
+		if len(parentRows) == 0 {
+			return nil, &ErrRefusal{Reason: "no_parent_scope",
+				Details: "this run declares no scope, so a child cannot be granted one"}
+		}
+		if err := scopeIsSubset(in.Scope, mustJSON(parentRows)); err != nil {
+			return nil, &ErrRefusal{Reason: "scope_widening", Details: err.Error()}
+		}
 	}
 
 	snapshot, err := roleSnapshotFor(role.Name)
@@ -440,8 +465,8 @@ func scopeRows(raw json.RawMessage) ([]scopeRow, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	// {} is the "no explicit scope" shape: the node inherits the run's scope,
-	// which the subset check treats as admitting anything narrower.
+	// {} and [] are the "no explicit scope" shapes: the node inherits the run's
+	// task_scope rows (see effectiveScope), never an open-ended anything.
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "{}" || trimmed == "null" {
 		return nil, nil
@@ -460,6 +485,46 @@ func scopeRows(raw json.RawMessage) ([]scopeRow, error) {
 		return out, nil
 	}
 	return nil, fmt.Errorf("scope must be an array of {kind,value} rows or hosts")
+}
+
+// effectiveScope is the scope a node's children are checked against: the node's
+// own declared rows, or the run's task_scope rows when it declares none. An
+// empty result means the run declares no scope at all, which admits nothing.
+func (c *Coordinator) effectiveScope(n *db.AgentNode) ([]scopeRow, error) {
+	rows, err := scopeRows(n.Scope)
+	if err != nil {
+		return nil, &ErrRefusal{Reason: "invalid_scope", Details: err.Error()}
+	}
+	if len(rows) > 0 {
+		return rows, nil
+	}
+	return c.taskScopeRows()
+}
+
+// taskScopeRows reads the run's host-bearing task_scope rows as graph scope
+// rows: the operator's declaration is the root of every subset check.
+func (c *Coordinator) taskScopeRows() ([]scopeRow, error) {
+	if c.DB == nil || c.TaskID <= 0 {
+		return nil, nil
+	}
+	ts, err := c.DB.Assets().ListTaskScope(c.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]scopeRow, 0, len(ts))
+	for _, r := range ts {
+		switch strings.ToLower(strings.TrimSpace(r.Kind)) {
+		case "root_domain", "subdomain":
+			if v := strings.TrimSpace(r.Domain); v != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(r.Kind), Value: v})
+			}
+		case "ip", "cidr":
+			if v := strings.TrimSpace(r.Net); v != "" {
+				out = append(out, scopeRow{Kind: strings.ToLower(r.Kind), Value: v})
+			}
+		}
+	}
+	return out, nil
 }
 
 // scopeIsSubset proves child ⊆ parent row-by-row (018 FR-004, 016 semantics:
@@ -481,6 +546,11 @@ func scopeIsSubset(child, parent json.RawMessage) error {
 		return nil
 	}
 	for _, cr := range cRows {
+		// A wildcard is not a host: admitting "*.example.com" as a subdomain row
+		// would hand the child every subdomain, which is a widening in disguise.
+		if strings.Contains(cr.Value, "*") {
+			return fmt.Errorf("%s %q is a wildcard, not a host or network", cr.Kind, cr.Value)
+		}
 		ok := false
 		for _, pr := range pRows {
 			switch {
@@ -496,7 +566,8 @@ func scopeIsSubset(child, parent json.RawMessage) error {
 				ok = true
 			// A host child value is narrower than a cidr/ip parent row.
 			case (pr.Kind == "cidr" || pr.Kind == "ip") &&
-				(cr.Kind == "host" || cr.Kind == "") && valueInNet(cr.Value, pr.Value):
+				(cr.Kind == "host" || cr.Kind == "" || cr.Kind == "ip" || cr.Kind == "cidr") &&
+				valueInNet(cr.Value, pr.Value):
 				ok = true
 			}
 			if ok {
@@ -521,20 +592,43 @@ func domainContained(value, parent string) bool {
 	return value == parent || strings.HasSuffix(value, "."+parent)
 }
 
-// valueInNet reports whether host is contained in the parent net value. The
-// engine keeps this dependency-free: same-string match plus a prefix check for
-// cidr literals is enough for the graph layer's refusal fast-path.
-func valueInNet(host, net string) bool {
+// valueInNet reports whether host is contained in the parent net value, using
+// real prefix arithmetic: an address inside the network, or a network whose
+// whole range sits inside it.
+func valueInNet(host, netValue string) bool {
 	host = strings.TrimSpace(host)
-	net = strings.TrimSpace(net)
-	if strings.EqualFold(host, net) {
+	netValue = strings.TrimSpace(netValue)
+	if strings.EqualFold(host, netValue) {
 		return true
 	}
-	if i := strings.IndexByte(net, '/'); i > 0 {
-		base := net[:i]
-		return strings.EqualFold(host, base)
+	// Real containment: a host inside the network, or a narrower network fully
+	// inside it. The old base-address prefix check admitted exactly one address
+	// per network and refused every other one.
+	_, parentNet, err := net.ParseCIDR(netValue)
+	if err != nil {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return parentNet.Contains(ip)
+	}
+	if _, childNet, err := net.ParseCIDR(host); err == nil {
+		first, last := childNet.IP, lastAddr(childNet)
+		return parentNet.Contains(first) && (last == nil || parentNet.Contains(last))
 	}
 	return false
+}
+
+// lastAddr returns the highest address in n, or nil when IP and mask lengths differ.
+func lastAddr(n *net.IPNet) net.IP {
+	if len(n.IP) != len(n.Mask) {
+		return nil
+	}
+	ip := make(net.IP, len(n.IP))
+	copy(ip, n.IP)
+	for i := range ip {
+		ip[i] |= ^n.Mask[i]
+	}
+	return ip
 }
 
 func mustJSON(v any) json.RawMessage {

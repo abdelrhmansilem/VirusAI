@@ -33,6 +33,11 @@ func graphCoordinator(t *testing.T) (*Coordinator, string) {
 	if err := d.InsertNode(root); err != nil {
 		t.Fatal(err)
 	}
+	// A real run declares its scope on the task; the root's effective scope is
+	// that declaration, so the fixture declares example.com (018 FR-004).
+	if _, err := d.Assets().AddAgentScope(task.ID, "root_domain", "example.com", "test fixture", "manual"); err != nil {
+		t.Fatal(err)
+	}
 	return c, root.ID
 }
 
