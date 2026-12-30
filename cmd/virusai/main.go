@@ -37,6 +37,11 @@ func printBanner(addr string) {
 // main maps run's result onto the process exit code. The body lives in a
 // function that can *return* rather than os.Exit, so its own defers still run.
 func main() {
+	// `virusai scan` is the headless entry point (specs/022-headless-ci): one run,
+	// no server, an exit code a pipeline can read. Everything else is the engine.
+	if len(os.Args) > 1 && os.Args[1] == "scan" {
+		os.Exit(scanCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(run())
 }
 

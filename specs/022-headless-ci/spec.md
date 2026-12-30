@@ -80,6 +80,7 @@ Acceptance scenarios:
 - Provider profile is text-only and cannot run tools: refuse before starting, with the profile name.
 - Timeout mid-run: write partial artifacts, mark run.json `status=timeout`, exit 1.
 - Stub provider in tests: deterministic output, no external network.
+- An empty coverage ledger is not a clean run: a run that recorded nothing has not shown it examined anything, so it exits 3 and the report says so rather than reading as a clean scan. This is the case a provider that never answered leaves behind.
 - Two concurrent CLI runs on the same data directory: refuse with a lock error.
 
 ## Requirements
