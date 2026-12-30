@@ -17,14 +17,16 @@ import (
 // fakeStore is the gate's store without a database. approve and revoke do what
 // the decide endpoint and the revoke route do to the pins.
 type fakeStore struct {
-	mu     sync.Mutex
-	rules  []db.AssetInterceptRule
-	pins   []*db.TargetPin
-	exempt []db.TargetExemption
-	exact  []string         // the engagement's exact-endpoint profile
-	fail   map[string]error // by method name
-	reads  int
-	logged []db.TargetDecision
+	mu      sync.Mutex
+	rules   []db.AssetInterceptRule
+	pins    []*db.TargetPin
+	exempt  []db.TargetExemption
+	exact   []string         // the engagement's exact-endpoint profile
+	mutate  bool             // the engagement's mutating opt-in
+	methods []string         // the methods that opt-in covers
+	fail    map[string]error // by method name
+	reads   int
+	logged  []db.TargetDecision
 }
 
 func (s *fakeStore) read(method string) error {
@@ -52,6 +54,15 @@ func (s *fakeStore) ActivePins(_ db.TargetScopeRef, host string, port int) ([]*d
 	}
 	slices.SortFunc(out, func(a, b *db.TargetPin) int { return b.Port - a.Port })
 	return out, nil
+}
+
+func (s *fakeStore) MutatingPolicy(db.TargetScopeRef) (bool, []string, error) {
+	if err := s.read("MutatingPolicy"); err != nil {
+		return false, nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mutate, s.methods, nil
 }
 
 func (s *fakeStore) ExactEndpoints(db.TargetScopeRef) ([]string, error) {

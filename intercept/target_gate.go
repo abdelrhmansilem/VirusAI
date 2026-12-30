@@ -24,6 +24,9 @@ const (
 	// TargetOutOfScope: the task declares no scope at all, so nothing is in
 	// scope and no approval could ever cover the target. No request is opened.
 	TargetOutOfScope = "TARGET_OUT_OF_SCOPE"
+	// TargetMutatingNotAllowed is a mutating verb on an engagement that did not
+	// opt into mutating probes, or opted into other methods (024 T051).
+	TargetMutatingNotAllowed = "TARGET_MUTATING_NOT_ALLOWED"
 )
 
 // maxUnpinnedTargets is how many distinct targets without a covering pin one
@@ -46,6 +49,10 @@ type targetStore interface {
 	// scope rows and no scope inherited from a source task. The proxy scope gate
 	// admits no host for it, so no approval on it could ever be honoured.
 	ScopeEmpty(scope db.TargetScopeRef) (bool, error)
+	// MutatingPolicy returns whether the engagement opted into mutating probes and
+	// which methods the opt-in covers (024 T051). Both are needed: the flag alone
+	// allows nothing.
+	MutatingPolicy(scope db.TargetScopeRef) (allow bool, methods []string, err error)
 	// ExactEndpoints returns the engagement's exact-endpoint rules as written.
 	// No rules means it did not opt in, and the profile layer is not asked.
 	ExactEndpoints(scope db.TargetScopeRef) ([]string, error)
@@ -67,6 +74,15 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 		return nil, err
 	}
 	return append(rules, block...), nil
+}
+
+// MutatingPolicy reads the engagement's opt-in. A conversation has no mutating
+// policy yet: it is per engagement (FR-011), and an engagement is a task.
+func (s dbTargetStore) MutatingPolicy(scope db.TargetScopeRef) (bool, []string, error) {
+	if scope.TaskID == 0 {
+		return false, nil, nil
+	}
+	return s.d.MutatingProbes(context.Background(), scope.TaskID)
 }
 
 // ExactEndpoints reads the engagement's exact-endpoint rules. A conversation has
@@ -200,6 +216,31 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		return nil, TargetResult{Code: TargetGateUnavailable, Host: targets[0].Host, Port: targets[0].Port, Reason: err.Error()}
 	}
 	first := &checkedTarget{Target: targets[0]}
+	// 024 T051 / FR-011: a mutating verb is refused here, before any lookup, DNS or
+	// TLS work - the request never gets far enough to reach a target. Both halves of
+	// the opt-in must be present: the flag and the method.
+	if method := declaredMethod(c.tool, c.input); IsMutatingMethod(method) {
+		allow, methods, perr := i.targets.MutatingPolicy(c.ref)
+		if perr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the mutating-probe policy could not be read: "+perr.Error())
+		}
+		covered := false
+		for _, m := range methods {
+			if strings.EqualFold(strings.TrimSpace(m), method) {
+				covered = true
+			}
+		}
+		if !allow || !covered {
+			reason := fmt.Sprintf("%s is a mutating method and %s did not opt into it: set allow_mutating_probes and name %s in mutating_probe_methods before sending it", method, c.scope.scopeName(), method)
+			if allow && !covered {
+				reason = fmt.Sprintf("%s is a mutating method and %s allowed only %s; add %s to mutating_probe_methods before sending it", method, c.scope.scopeName(), strings.Join(methods, ", "), method)
+				if len(methods) == 0 {
+					reason = fmt.Sprintf("%s is a mutating method and %s opted in without naming any method; add %s to mutating_probe_methods before sending it", method, c.scope.scopeName(), method)
+				}
+			}
+			return c.block(TargetMutatingNotAllowed, "mutating_not_allowed", first, reason)
+		}
+	}
 	rules, err := i.targets.BlockRules(c.ref)
 	if err != nil {
 		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the asset rules could not be read: "+err.Error())
