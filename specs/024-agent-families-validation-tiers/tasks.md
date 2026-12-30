@@ -32,7 +32,7 @@
       next PR would have to justify.
 - [x] T030 State machine extension: ladder tiers + actor check (finder != validator). Acceptance: SC-002 test. Done: evidence/024-T030-tier-machine.md, split a/b/c/d. The tier is its own column, and the guard that matters is that nothing but the operator endpoint calls DecideTier; a source scan of the single tier writer backs it up.
 - [x] T031 Review rows: critic + validator verdicts with evidence paths + kill-condition. Acceptance: row written on each review. Done: evidence/024-T031-review-rows.md. The row carries the tier the review asserts, written in the same transaction as the tier event.
-- [ ] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded.
+- [x] T032 [P] poc_verified path: owner-enrolled canary + independent gateway fetch. Acceptance: canary id + evidence path recorded. Done: evidence/024-T032-canary.md, split a/b. No enrolled canary means no poc_verified, and the finding records why in `poc_blocked_reason` instead of being capped.
 - [ ] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export.
 - [ ] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled.
 - [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.

@@ -47,6 +47,8 @@ type ReviewWrite struct {
 	Role           string
 	Verdict        string
 	Tier           string // the validation tier this review asserts; empty means no tier claim
+	CanaryID       int64  // required when Tier is poc_verified: the owner-enrolled canary behind it
+	PocBlocked     string // out: why a poc_verified claim could not stand, empty when it did
 	Gates          string
 	KillConditions string
 	Evidence       string
@@ -78,7 +80,7 @@ func stageForReviewTarget(target string) (string, error) {
 // is still called so an FR-011 self-validation attempt records its violation
 // even when a prerequisite is also missing (decide detects self-validation first).
 // On an ordinary refusal the tx is rolled back, writing neither row nor event.
-func (d *DB) WriteReviewAndTransition(ctx context.Context, w ReviewWrite) (bool, string, error) {
+func (d *DB) WriteReviewAndTransition(ctx context.Context, w *ReviewWrite) (bool, string, error) {
 	stage, err := stageForReviewTarget(w.Target)
 	if err != nil {
 		return false, "", err
@@ -103,6 +105,25 @@ func (d *DB) WriteReviewAndTransition(ctx context.Context, w ReviewWrite) (bool,
 	}
 	if evidence == "" {
 		evidence = "[]"
+	}
+	// T032: poc_verified has to rest on an owner-enrolled canary. Without one the
+	// review still stands - the verdict, the kill condition and the evidence are
+	// real - but it makes no tier claim, and the finding records why in its own
+	// field rather than being silently capped at a lower tier.
+	if w.Tier == TierPocVerified {
+		allowed, blocked, err := canaryAllowsPoc(ctx, tx, w.FindingID, w.CanaryID)
+		if err != nil {
+			return false, "", err
+		}
+		if !allowed {
+			w.Tier = ""
+			w.PocBlocked = blocked
+			if err := setPocBlocked(ctx, tx, w.FindingID, blocked); err != nil {
+				return false, "", err
+			}
+		} else if err := setPocBlocked(ctx, tx, w.FindingID, ""); err != nil {
+			return false, "", err
+		}
 	}
 	// T031: a review that asserts a tier goes through the one tier writer first,
 	// inside this same transaction. A refusal commits only the violation row it
