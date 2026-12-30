@@ -330,6 +330,10 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolSearchWorkerTraces(),
 		s.toolGetTaskNodeDetail(),
 		s.toolUpdateFindingReport(),
+		// Phase 019c: the run's shared threat model.
+		s.toolGetThreatModel(),
+		s.toolSaveThreatModel(),
+		s.toolAmendThreatModel(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
 		// Phase 016 agent squad: delegation + review-chain + coverage tools.

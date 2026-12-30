@@ -35,12 +35,12 @@ type Role struct {
 // (plan.md section 3), used by both SeedRoles and the state machine's
 // capability gate. prompt_key == role name: prompts stay in agent_prompts.
 var seededRoles = []Role{
-	{Name: "manager", PromptKey: "manager", Capabilities: []string{CapabilityManage, CapabilityReport}, ToolFamilies: []string{"orchestration", "fs-read", "proxy-read"}},
-	{Name: "recon", PromptKey: "recon", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser"}},
-	{Name: "webapp", PromptKey: "webapp", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser"}},
-	{Name: "api", PromptKey: "api", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy-read"}},
-	{Name: "mobile", PromptKey: "mobile", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy"}},
-	{Name: "cloud", PromptKey: "cloud", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy-read"}},
+	{Name: "manager", PromptKey: "manager", Capabilities: []string{CapabilityManage, CapabilityReport}, ToolFamilies: []string{"orchestration", "hunting", "fs-read", "proxy-read"}},
+	{Name: "recon", PromptKey: "recon", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "webapp", PromptKey: "webapp", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "api", PromptKey: "api", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy-read", "hunting"}},
+	{Name: "mobile", PromptKey: "mobile", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "hunting"}},
+	{Name: "cloud", PromptKey: "cloud", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy-read", "hunting"}},
 	{Name: "critic", PromptKey: "critic", Capabilities: []string{CapabilityValidate}, ToolFamilies: []string{"fs-read", "proxy-read", "browser-read"}},
 	{Name: "validator", PromptKey: "validator", Capabilities: []string{CapabilityValidate}, ToolFamilies: []string{"fs-read", "proxy", "browser-read"}},
 	{Name: "reporter", PromptKey: "reporter", Capabilities: []string{CapabilityReport}, ToolFamilies: []string{"fs-read", "ide"}},
@@ -65,6 +65,14 @@ func roleHasCapability(role, capability string) bool {
 		}
 	}
 	return false
+}
+
+// RoleCarriesCapability reports whether the seed definition of role carries
+// capability. Exported for the phase-019 spawn gate, which asks the same seed
+// catalog the state machine trusts rather than the editable roles table: an
+// operator edit must not be able to turn a non-hunter into a hunter mid-run.
+func RoleCarriesCapability(role, capability string) bool {
+	return roleHasCapability(role, capability)
 }
 
 // phase016SchemaPresent reports whether migration 0009 has been applied. The
