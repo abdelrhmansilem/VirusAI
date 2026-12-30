@@ -814,9 +814,18 @@ func TestCountsByType(t *testing.T) {
 	}
 }
 
+// TestCountsByTypeIncludingCompanies is T044: one company and no assets must
+// read "1 company - 0 assets", and adding an asset must not inflate the company
+// count. The old version only asserted the count was non-zero, which would pass
+// even if every asset were counted as a company.
 func TestCountsByTypeIncludingCompanies(t *testing.T) {
 	d, av2, cs := testSetup(t)
 	defer d.Close()
+
+	before, err := av2.CountsByTypeIncludingCompanies()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	companyID, _, err := cs.UpsertCompany(fmt.Sprintf("Count Company %d", time.Now().UnixNano()), "")
 	if err != nil {
@@ -824,12 +833,31 @@ func TestCountsByTypeIncludingCompanies(t *testing.T) {
 	}
 	defer cleanupCompany(d, companyID)
 
-	counts, err := av2.CountsByTypeIncludingCompanies()
+	withCompany, err := av2.CountsByTypeIncludingCompanies()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts["company"] == 0 {
-		t.Error("CountsByTypeIncludingCompanies: company count should be > 0")
+	if got, want := withCompany["company"], before["company"]+1; got != want {
+		t.Fatalf("company count = %d after adding one company, want %d", got, want)
+	}
+
+	// An asset of its own type leaves the company count alone and shows up in its
+	// own bucket: the counter counts what it says it counts.
+	host := fmt.Sprintf("count-%d.example", time.Now().UnixNano())
+	rootID, err := av2.UpsertRootDomain(UpsertRootDomainReq{Domain: host})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Exec(`DELETE FROM assets WHERE id = $1`, rootID) //nolint:errcheck
+	withAsset, err := av2.CountsByTypeIncludingCompanies()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := withAsset["company"]; got != withCompany["company"] {
+		t.Fatalf("company count changed from %d to %d when an asset was added", withCompany["company"], got)
+	}
+	if got, want := withAsset["root_domain"], withCompany["root_domain"]+1; got != want {
+		t.Fatalf("root_domain count = %d, want %d", got, want)
 	}
 }
 
