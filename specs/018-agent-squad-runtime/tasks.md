@@ -22,12 +22,12 @@
 
 ## Phase 3: Tools (US1, US2, US3)
 
-- [ ] T013 Register `create_agent` in `agent/graph_tools.go` with role + scope params; return the structured child descriptor.
-- [ ] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007.
-- [ ] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results.
-- [ ] T016 Register `view_agent_graph` with indented tree + status counts.
+- [x] T013 Register `create_agent` in `agent/graph_tools.go` with role + scope params; return the structured child descriptor. Evidence: `TestCreateAgentReturnsChildDescriptor`, `TestRefusedSpawnIsAuditedWithReasonCode`.
+- [x] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007. Evidence: `TestSendMessageToAgentDeliveryStatus`.
+- [x] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results. Evidence: `TestWaitForAgentsResultCodes`, `TestSingleWait`.
+- [x] T016 Register `view_agent_graph` with indented tree + status counts. Evidence: `TestViewAgentGraphOutput` (tree, ids, caller marker, counts).
 - [ ] T017 Register `agent_finish` with root refusal and the completion payload from FR-010.
-- [ ] T018 Register `stop_agent` with cascade and self-refusal.
+- [x] T018 Register `stop_agent` with cascade and self-refusal. Evidence: `TestStopAgentCascadeAndSelfRefusal`, `TestCascadeStop`.
 - [x] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
 - [x] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
 
