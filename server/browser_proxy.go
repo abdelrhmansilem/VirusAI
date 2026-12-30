@@ -187,7 +187,7 @@ func (s *Server) browserProxyView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := &http.Client{
-		Transport: transport,
+		Transport: browserTransport(transport),
 		Timeout:   30 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
@@ -471,4 +471,12 @@ func validateTargetHost(ctx context.Context, host string) error {
 
 func isBlockedHost(host string) bool {
 	return validateTargetHost(context.Background(), host) != nil
+}
+
+// browserTransport wraps the browser's base transport in the shared per-host /
+// global limiter (024 T042). Browser traffic is counted by the same counter set
+// as every tool path: exempting it would mean a run could hammer a host from the
+// browser pane while the counter said everything was fine.
+func browserTransport(base http.RoundTripper) http.RoundTripper {
+	return intercept.LimitedTransport(base)
 }
