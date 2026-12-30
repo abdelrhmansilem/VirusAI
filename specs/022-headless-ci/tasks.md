@@ -8,7 +8,7 @@
 - [x] T002 Add refusal path for missing or malformed scope with exit code 3.
 - [x] T003 Add `internal/headless/runner.go` calling the existing engine entry point only.
 - [x] T004 Add required budget, timeout and provider preflight; reject text-only profiles.
-- [ ] T005 Test `TestMissingScope`, `TestOutOfScopeRefused`, `TestNoBypassFlag`, `TestTextOnlyProfileRejected`.
+- [x] T005 Test `TestMissingScope`, `TestOutOfScopeRefused`, `TestNoBypassFlag`, `TestTextOnlyProfileRejected`.
 
 ## Phase 2: Output and artifacts (US1)
 
