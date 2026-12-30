@@ -36,7 +36,7 @@
 - [x] T033 [P] replay_stable path: exact replay + control baseline. Acceptance: tier labeled "repeated signature, not semantic proof" in UI/export. Done: evidence/024-T033-replay-stable.md (a: the label and the exports, b: the path, c: the screen). The label is decided once in `db.TierLabel`; the path refuses the tier without both the exact replay and a control baseline, naming whichever is missing.
 - [ ] T034 [P] not_reproduced / unsupported / inconclusive / blocked / error paths. Acceptance: each reachable + honestly labeled.
 - [ ] T035 manual_review gate: no automated path to approved (state-machine test). Acceptance: SC-004.
-- [ ] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved.
+- [x] T036 Reporting role: post-approval only, drafts from stored facts. Acceptance: cannot run before approved. Done: evidence/024-T036-reporting-role.md. The guard is on the caller's role (report without validate) and sits immediately before the report write, so a validated finding is refused by the state it is actually in; the reporter seed role reaches no network tool, which is the stored-facts half.
 
 ## M4 - Dispatch pump + leases (P2)
 

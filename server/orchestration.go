@@ -801,6 +801,25 @@ func (s *Server) toolUpdateFindingReport() actool.CoreTool {
 				}
 				return actool.Errorf(fmt.Sprintf("report refused: the report body must cite a validation review marker (%s) (FR-007)", strings.Join(markers, ", "))), nil
 			}
+			// 024 T036 / FR-013: a reporting-only role runs after the operator has
+			// approved the finding. A validated finding is proven, not accepted, and
+			// a report written before the human decision is a document nobody asked
+			// for. The check is on the caller's role rather than the tool, because the
+			// same tool is how finders and validators keep their own notes.
+			if _, _, callerRole := reviewActor(ctx, s.m.pg); reportingOnlyRole(ctx, s.m.pg, callerRole) {
+				var tier string
+				if err := s.m.pg.QueryRow(`SELECT COALESCE(validation_tier, '') FROM findings WHERE id=$1`, findingID).Scan(&tier); err != nil {
+					return actool.Errorf(fmt.Sprintf("report guard: read tier of finding %d: %v", findingID, err)), nil
+				}
+				if tier != db.TierApproved {
+					shown := tier
+					if shown == "" {
+						shown = "no tier"
+					}
+					return actool.Errorf(fmt.Sprintf("report refused: the reporting role runs after the operator approves the finding, and %d is %q (FR-013)", findingID, shown)), nil
+				}
+			}
+
 			n, err := s.m.pg.SetFindingReportVersionByNodeID(ctx, nodeID, a.Report, a.EvidenceVersion)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -1439,4 +1458,15 @@ func (s *Server) seedAutoDefaultBindings() {
 		_ = s.m.pg.AddAgentToToolBinding(agentKey, []string{"read_workspace_file", "list_workspace_files"})
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
+}
+
+// reportingOnlyRole reports whether a role may report but not validate: the
+// reporting role in the seed catalog, and any future role shaped like it. The
+// capabilities come from the same DB row the tool manifest uses, so a role that
+// gains the validate capability stops being reporting-only without a code change.
+func reportingOnlyRole(ctx context.Context, pg *db.DB, role string) bool {
+	if role == "" {
+		return false
+	}
+	return roleHas(ctx, pg, role, db.CapabilityReport) && !roleHas(ctx, pg, role, db.CapabilityValidate)
 }
