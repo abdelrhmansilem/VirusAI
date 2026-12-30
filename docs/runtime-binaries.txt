@@ -54,5 +54,9 @@ hurl
 node
 npx
 playwright
+# hurl's runtime libraries (image PR #126): no executable of their own, listed so
+# TestDockerfileBinariesAreListed can see that the image has them
+libxml2
+libcurl4
 # python recon orchestrator
 bbot
