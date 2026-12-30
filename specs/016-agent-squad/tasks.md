@@ -22,7 +22,7 @@ Order is execution order. T-01 starts after 014 T-06 and 015 T-01 land.
 
 - [ ] T-04 builder | in: T-03 output, role capabilities | out: `critique_finding`, `validate_finding`, `attach_evidence`, report guard, tests | done: critique needs a kill condition; validation needs a replay artifact and two gates; a role without `validate` is refused; `update_finding_report` refuses a non-validated finding | OOB: no bypass flag, no admin override tool |
 
-- [ ] T-05 builder | in: T-01 seeds, planner output | out: `coverage` table use, `record_coverage`, planner seeding, manager view query, `server/coverage_test.go` | done: every in-scope asset has a row per planned class; blocked rows carry a reason; sums equal assets times classes | OOB: no automatic pass for untested rows |
+- [x] T-05 builder | in: T-01 seeds, planner output | out: `coverage` table use, `record_coverage`, planner seeding, manager view query, `server/coverage_test.go` | done: every in-scope asset has a row per planned class; blocked rows carry a reason; sums equal assets times classes | OOB: no automatic pass for untested rows |
 
 - [ ] T-06 builder | in: T-02..T-05 | out: `specs/016-agent-squad/verify/*.md` | done: one note per gate with command and output; includes the self-validation refusal and the manifest absence proof | OOB: no claim without captured output |
 
