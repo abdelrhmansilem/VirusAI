@@ -30,7 +30,8 @@ func currentBudgets() db.BudgetSettings { return *runBudgets.Load() }
 // parallelism caps, and the recon batch reads the rest from currentBudgets.
 func applyBudgets(b db.BudgetSettings) {
 	intercept.SetDefaultParallelLimits(b.PerHostParallel, b.GlobalParallel)
+	intercept.DefaultParallelLimits().WithHostRate(b.PerHostRate)
 	runBudgets.Store(&b)
-	log.Printf("[budgets] per-host parallel %d, global parallel %d, batch %d targets, %s per target, %s window",
-		b.PerHostParallel, b.GlobalParallel, b.ReconBatchTargets, b.StrictPerTarget, b.BatchWindow)
+	log.Printf("[budgets] per-host parallel %d, global parallel %d, %d req/s per host, batch %d targets, %s per target, %s window",
+		b.PerHostParallel, b.GlobalParallel, b.PerHostRate, b.ReconBatchTargets, b.StrictPerTarget, b.BatchWindow)
 }

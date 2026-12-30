@@ -26,7 +26,7 @@ func budgetsCommand(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("budgets", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var sets stringList
-	fs.Var(&sets, "set", "key=value, repeatable: per_host_parallel, global_parallel, recon_batch_targets, strict_per_target_seconds, batch_window_seconds")
+	fs.Var(&sets, "set", "key=value, repeatable: per_host_parallel, global_parallel, per_host_rate_per_second, recon_batch_targets, strict_per_target_seconds, batch_window_seconds")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -73,8 +73,8 @@ func budgetsCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "virusai budgets: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "per_host_parallel=%d\nglobal_parallel=%d\nrecon_batch_targets=%d\nstrict_per_target_seconds=%d\nbatch_window_seconds=%d\n",
-		b.PerHostParallel, b.GlobalParallel, b.ReconBatchTargets, b.StrictPerTargetSeconds, b.BatchWindowSeconds)
+	fmt.Fprintf(stdout, "per_host_parallel=%d\nglobal_parallel=%d\nper_host_rate_per_second=%d\nrecon_batch_targets=%d\nstrict_per_target_seconds=%d\nbatch_window_seconds=%d\n",
+		b.PerHostParallel, b.GlobalParallel, b.PerHostRate, b.ReconBatchTargets, b.StrictPerTargetSeconds, b.BatchWindowSeconds)
 	return 0
 }
 

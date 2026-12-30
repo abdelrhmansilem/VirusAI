@@ -30,6 +30,7 @@ type BudgetSettings struct {
 	PerHostParallel        int           `json:"per_host_parallel"`
 	GlobalParallel         int           `json:"global_parallel"`
 	ReconBatchTargets      int           `json:"recon_batch_targets"`
+	PerHostRate            int           `json:"per_host_rate_per_second"`
 	StrictPerTarget        time.Duration `json:"-"`
 	StrictPerTargetSeconds int           `json:"strict_per_target_seconds"`
 	BatchWindow            time.Duration `json:"-"`
@@ -43,6 +44,7 @@ func DefaultBudgetSettings() BudgetSettings {
 		PerHostParallel:        1,
 		GlobalParallel:         2,
 		ReconBatchTargets:      25,
+		PerHostRate:            1,
 		StrictPerTarget:        15 * time.Second,
 		StrictPerTargetSeconds: 15,
 		BatchWindow:            240 * time.Second,
@@ -63,6 +65,7 @@ func (d *DB) Budgets(ctx context.Context) (BudgetSettings, error) {
 		PerHostParallel        *int `json:"per_host_parallel"`
 		GlobalParallel         *int `json:"global_parallel"`
 		ReconBatchTargets      *int `json:"recon_batch_targets"`
+		PerHostRate            *int `json:"per_host_rate_per_second"`
 		StrictPerTargetSeconds *int `json:"strict_per_target_seconds"`
 		BatchWindowSeconds     *int `json:"batch_window_seconds"`
 	}
@@ -77,6 +80,9 @@ func (d *DB) Budgets(ctx context.Context) (BudgetSettings, error) {
 	}
 	if stored.ReconBatchTargets != nil {
 		out.ReconBatchTargets = *stored.ReconBatchTargets
+	}
+	if stored.PerHostRate != nil {
+		out.PerHostRate = *stored.PerHostRate
 	}
 	if stored.StrictPerTargetSeconds != nil {
 		out.StrictPerTarget = time.Duration(*stored.StrictPerTargetSeconds) * time.Second
@@ -95,6 +101,9 @@ func (d *DB) SetBudgets(ctx context.Context, s BudgetSettings) error {
 	if s.PerHostParallel < 1 || s.GlobalParallel < 1 {
 		return fmt.Errorf("budgets: parallelism must be at least 1 (per host %d, global %d)", s.PerHostParallel, s.GlobalParallel)
 	}
+	if s.PerHostRate < 0 {
+		return fmt.Errorf("budgets: a per-host rate of %d per second is not a rate", s.PerHostRate)
+	}
 	if s.ReconBatchTargets < 1 {
 		return fmt.Errorf("budgets: a batch of %d targets is not a batch", s.ReconBatchTargets)
 	}
@@ -105,6 +114,7 @@ func (d *DB) SetBudgets(ctx context.Context, s BudgetSettings) error {
 		"per_host_parallel":         s.PerHostParallel,
 		"global_parallel":           s.GlobalParallel,
 		"recon_batch_targets":       s.ReconBatchTargets,
+		"per_host_rate_per_second":  s.PerHostRate,
 		"strict_per_target_seconds": int(s.StrictPerTarget.Seconds()),
 		"batch_window_seconds":      int(s.BatchWindow.Seconds()),
 	})
@@ -127,6 +137,8 @@ func ParseBudgetValue(key, value string, s *BudgetSettings) error {
 		s.GlobalParallel = n
 	case "recon_batch_targets":
 		s.ReconBatchTargets = n
+	case "per_host_rate_per_second":
+		s.PerHostRate = n
 	case "strict_per_target_seconds":
 		s.StrictPerTarget = time.Duration(n) * time.Second
 		s.StrictPerTargetSeconds = n
@@ -134,7 +146,7 @@ func ParseBudgetValue(key, value string, s *BudgetSettings) error {
 		s.BatchWindow = time.Duration(n) * time.Second
 		s.BatchWindowSeconds = n
 	default:
-		return fmt.Errorf("%s is not a budget; the keys are per_host_parallel, global_parallel, recon_batch_targets, strict_per_target_seconds, batch_window_seconds", key)
+		return fmt.Errorf("%s is not a budget; the keys are per_host_parallel, global_parallel, recon_batch_targets, per_host_rate_per_second, strict_per_target_seconds, batch_window_seconds", key)
 	}
 	return nil
 }
