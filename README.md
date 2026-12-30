@@ -7,9 +7,14 @@
 [![Electron: 45](https://img.shields.io/badge/Electron-45-47848F.svg?logo=electron)](https://electronjs.org)
 [![Next.js: 16](https://img.shields.io/badge/Next.js-16-black.svg?logo=next.js)](https://nextjs.org)
 [![PostgreSQL: 16 Embedded](https://img.shields.io/badge/PostgreSQL-16_Embedded-336791.svg?logo=postgresql)](https://postgresql.org)
-[![Scope: Fail--Closed](https://img.shields.io/badge/Scope_Gate-Fail--Closed-success.svg)](#fail-closed-target-scope-gate)
+[![Scope: Fail--Closed](https://img.shields.io/badge/Scope_Gate-Fail--Closed-success.svg)](#security--defensive-boundaries)
+[![VDP: Unpaid](https://img.shields.io/badge/VDP-Unpaid_Disclosure-blue.svg)](SECURITY.md)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 **VirusAI** is an advanced offensive-security workspace and autonomous penetration testing platform for Red Teams, Bug Bounty Hunters, and Security Engineers. It eliminates the friction of juggling disconnected tools (Burp Suite, VS Code, multiple terminals, browser devtools, and web LLMs) by unifying them into a single, cohesive, privacy-first desktop and web platform.
+
+> [!NOTE]
+> **Status (`0.2.0-beta`):** VirusAI is actively completing its `specs/` roadmap toward full open-source release. You can clone, build, run, test, and contribute today. Security researchers are welcome to review the codebase under our [unpaid Vulnerability Disclosure Program (VDP)](SECURITY.md).
 
 ---
 
@@ -33,6 +38,7 @@
 - [Security & Defensive Boundaries](#security--defensive-boundaries)
 - [Building from Source](#building-from-source)
 - [Repository Layout](#repository-layout)
+- [Contributing & Community](#contributing--community)
 - [Responsible Use](#responsible-use)
 - [Licence & Provenance](#licence--provenance)
 
@@ -113,7 +119,7 @@ VirusAI delivers 100% functional parity across both deployment targets:
 | **Browser** | Electron `WebContentsView` Chromium tabs | Proxy-Rewriter Web View with Header Stripping |
 | **Proxy Workbench** | Burp-style raw request editor & Repeater | Burp-style raw request editor & Repeater |
 | **Omni Agent HUD** | `Ctrl+Space` squeezable overlay drawer | `Ctrl+Space` squeezable overlay drawer |
-| **Offline Operation** | 100% Local (Embedded Go Engine + DB) | 100% Local — the engine binds to loopback only; remote/LAN access is not supported in 0.1.0 (use it on the machine it runs on) |
+| **Offline Operation** | 100% Local (Embedded Go Engine + DB) | 100% Local — the engine binds to loopback only; remote/LAN access is not supported in `0.2.0-beta` (use it on the machine it runs on) |
 
 ---
 
@@ -136,7 +142,7 @@ Grab `VirusAI Setup <version>.exe` (installer) or `VirusAI <version>.exe` (porta
 download against `SHA256SUMS` published with the release.
 
 > **Unsigned build (beta):** Windows SmartScreen will warn on first launch — choose
-> *More info → Run anyway*. Code signing is planned for the stable release. 0.1.0 is a
+> *More info → Run anyway*. Code signing is planned for the stable release. `0.2.0-beta` is a
 > **beta**: run it only against targets you are authorized to test, on a machine you own.
 
 After install, launch VirusAI from the Start menu — the engine, its PostgreSQL cluster and the
@@ -305,9 +311,28 @@ VirusAI/
 ├── specs/                  # Spec Kit phase specifications (Phases 001 - 024)
 ├── traffic/                # HTTP recording proxy engine and fail-closed scope gate
 ├── web/                    # Next.js 16 / React 19 / TailwindCSS 4 web frontend
+├── CHANGELOG.md            # Release history and notable changes
+├── CODE_OF_CONDUCT.md      # Community standards and expectations
+├── CONTRIBUTING.md         # Local dev setup, checks, and PR guidelines
+├── DOCS.md                 # Documentation index and architecture notes
+├── LICENSE                 # Full GNU AGPL-3.0 licence text
+├── NOTICE                  # Third-party attributions and trademark notice
 ├── PRD.md                  # Comprehensive Product Requirements Document (Master)
+├── SECURITY.md             # Security policy & unpaid VDP disclosure rules
+├── Testing.md              # Test suite and verification guide
 └── README.md               # This document
 ```
+
+---
+
+## Contributing & Community
+
+Contributions, bug reports, documentation improvements, and security reviews are all welcome:
+
+- **Contributing guide:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Code of conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- **Security policy & VDP (unpaid):** [SECURITY.md](SECURITY.md) — anyone may review and report vulnerabilities privately via GitHub Security Advisories.
+- **Docs & changelog:** [DOCS.md](DOCS.md), [CHANGELOG.md](CHANGELOG.md), [Testing.md](Testing.md)
 
 ---
 
