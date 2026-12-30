@@ -107,7 +107,8 @@ type reviewGateArg struct {
 // moves the lifecycle. A named tier goes through the one tier writer, in the
 // same transaction as the review row, so the row and the tier event agree.
 func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
-	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes, tier string) (map[string]any, error) {
+	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes, tier string,
+	canaryID int64, gatewayEvidence string) (map[string]any, error) {
 	if strings.TrimSpace(pocArtifact) == "" {
 		return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
 	}
@@ -133,30 +134,53 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if tier != "" && !db.ValidValidationTier(tier) {
 		return nil, fmt.Errorf("validation refused: unknown tier %q", tier)
 	}
+	// FR-007: poc_verified is a canary claim, so the caller has to name the
+	// canary and the gateway fetch that reached it. The store decides whether the
+	// canary may stand behind this finding; this only checks the claim is made.
+	if tier == db.TierPocVerified {
+		if canaryID <= 0 {
+			return nil, fmt.Errorf("validation refused: poc_verified needs canary_id, the owner-enrolled canary this proof reached (FR-007)")
+		}
+		if strings.TrimSpace(gatewayEvidence) == "" {
+			return nil, fmt.Errorf("validation refused: poc_verified needs gateway_evidence, the independent gateway fetch that reached the canary (FR-007)")
+		}
+	}
 	gatesJSON, _ := json.Marshal(gates)
 	// FR-011 wants both artifacts, and the state machine reads the kinds: one
 	// entry per kind, so a replay alone can no longer stand in for a proof.
-	evidence, _ := json.Marshal([]map[string]string{
+	refs := []map[string]string{
 		{"kind": "poc", "ref": pocArtifact},
 		{"kind": "replay", "ref": replayArtifact},
-	})
+	}
+	if strings.TrimSpace(gatewayEvidence) != "" {
+		refs = append(refs, map[string]string{"kind": "gateway_fetch", "ref": gatewayEvidence})
+	}
+	evidence, _ := json.Marshal(refs)
 	reason := "validation verdict " + verdict
 	if strings.TrimSpace(notes) != "" {
 		reason += ": " + notes
 	}
-	ok, refusal, err := pg.WriteReviewAndTransition(ctx, &db.ReviewWrite{
-		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict, Tier: tier,
+	w := &db.ReviewWrite{
+		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict, Tier: tier, CanaryID: canaryID,
 		Gates: string(gatesJSON), Evidence: string(evidence),
 		Target: db.LifecycleValidated, Reason: reason, ValidatedBy: actor,
-	})
+	}
+	ok, refusal, err := pg.WriteReviewAndTransition(ctx, w)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, fmt.Errorf("validation refused: %s", refusal)
 	}
-	return map[string]any{"finding_id": findingID, "stage": "validation", "verdict": verdict,
-		"state": db.LifecycleValidated, "tier": tier, "actor": actor, "role": role}, nil
+	out := map[string]any{"finding_id": findingID, "stage": "validation", "verdict": verdict,
+		"state": db.LifecycleValidated, "tier": tier, "actor": actor, "role": role}
+	if w.PocBlocked != "" {
+		// The review stands; the tier claim does not. Saying so is the difference
+		// between a capped finding and one that explains itself.
+		out["tier"] = ""
+		out["poc_blocked_reason"] = w.PocBlocked
+	}
+	return out, nil
 }
 
 // doAttachEvidence is the shared evidence-attach core. Any role that can see
@@ -245,23 +269,27 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 	return wrTool("validate_finding",
 		"Validate a critiqued finding as a second agent. Requires a role with validate capability, a replay artifact and two named gates (replay and impact); an optional control_diff gate is recorded when present, and an optional tier names the validation tier the review asserts. Actor and role come from the run context, never from arguments.",
 		objSchema(map[string]any{
-			"finding_id":      map[string]any{"type": "integer", "description": "id of the finding to validate"},
-			"gates":           map[string]any{"type": "array", "description": "gates with name and result; must include replay and impact", "items": map[string]any{"type": "object"}},
-			"poc_artifact":    strParam("required: artifact proving the finding is real - the request/response, command output or captured proof of the exploit itself"),
-			"replay_artifact": strParam("required: artifact proving the finding reproduces from a clean session"),
-			"verdict":         strParam("validation verdict, e.g. reproduced or remediated"),
-			"tier":            strParam("optional: the validation tier this review asserts, e.g. poc_verified or replay_stable. Empty means the review only moves the lifecycle"),
-			"notes":           strParam("optional validation notes"),
+			"finding_id":       map[string]any{"type": "integer", "description": "id of the finding to validate"},
+			"gates":            map[string]any{"type": "array", "description": "gates with name and result; must include replay and impact", "items": map[string]any{"type": "object"}},
+			"poc_artifact":     strParam("required: artifact proving the finding is real - the request/response, command output or captured proof of the exploit itself"),
+			"replay_artifact":  strParam("required: artifact proving the finding reproduces from a clean session"),
+			"verdict":          strParam("validation verdict, e.g. reproduced or remediated"),
+			"tier":             strParam("optional: the validation tier this review asserts, e.g. poc_verified or replay_stable. Empty means the review only moves the lifecycle"),
+			"canary_id":        map[string]any{"type": "integer", "description": "required for poc_verified: the id of the owner-enrolled canary this proof reached"},
+			"gateway_evidence": strParam("required for poc_verified: the independent gateway fetch that reached the canary"),
+			"notes":            strParam("optional validation notes"),
 		}, "finding_id", "gates", "poc_artifact", "replay_artifact"),
 		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
-				FindingID      json.RawMessage `json:"finding_id"`
-				Gates          json.RawMessage `json:"gates"`
-				PocArtifact    string          `json:"poc_artifact"`
-				ReplayArtifact string          `json:"replay_artifact"`
-				Verdict        string          `json:"verdict"`
-				Tier           string          `json:"tier"`
-				Notes          string          `json:"notes"`
+				FindingID       json.RawMessage `json:"finding_id"`
+				Gates           json.RawMessage `json:"gates"`
+				PocArtifact     string          `json:"poc_artifact"`
+				ReplayArtifact  string          `json:"replay_artifact"`
+				Verdict         string          `json:"verdict"`
+				Tier            string          `json:"tier"`
+				CanaryID        int64           `json:"canary_id"`
+				GatewayEvidence string          `json:"gateway_evidence"`
+				Notes           string          `json:"notes"`
 			}
 			_ = json.Unmarshal(in, &a)
 			findingID := parseProfileID(a.FindingID)
@@ -269,7 +297,7 @@ func (s *Server) toolValidateFinding() actool.CoreTool {
 				return actool.Errorf("validate refused: finding_id is required"), nil
 			}
 			_, actor, role := reviewActor(ctx, s.m.PG())
-			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier)
+			out, err := doValidate(ctx, s.m.PG(), findingID, actor, role, a.Gates, a.PocArtifact, a.ReplayArtifact, a.Verdict, a.Notes, a.Tier, a.CanaryID, a.GatewayEvidence)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
