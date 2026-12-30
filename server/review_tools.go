@@ -82,7 +82,7 @@ func doCritique(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if strings.TrimSpace(notes) != "" {
 		reason += ": " + notes
 	}
-	ok, refusal, err := pg.WriteReviewAndTransition(ctx, db.ReviewWrite{
+	ok, refusal, err := pg.WriteReviewAndTransition(ctx, &db.ReviewWrite{
 		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict,
 		KillConditions: string(killsJSON), Evidence: evidence,
 		Target: db.LifecycleCritiqued, Reason: reason,
@@ -144,7 +144,7 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if strings.TrimSpace(notes) != "" {
 		reason += ": " + notes
 	}
-	ok, refusal, err := pg.WriteReviewAndTransition(ctx, db.ReviewWrite{
+	ok, refusal, err := pg.WriteReviewAndTransition(ctx, &db.ReviewWrite{
 		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict, Tier: tier,
 		Gates: string(gatesJSON), Evidence: string(evidence),
 		Target: db.LifecycleValidated, Reason: reason, ValidatedBy: actor,
