@@ -39,5 +39,5 @@
 
 ## Phase 5: Gates
 
-- [ ] T024 Write `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md`, `G-ship.md`.
+- [x] T024 `verify/G-build.md`, `G-run.md`, `G-auth.md`, `G-scope.md`, `G-evidence.md` and `G-ship.md`, each with the command it runs, the output from this machine on 2026-12-30, and the environment variables named - a missing `VIRUSAI_PG_HOME` changes what runs, so the files say which variable each claim used. G-ship records its own limit: SARIF schema conformance is a test behind a flag whose CI step is pending, so the gate proves structure, not conformance, today.
 - [ ] T025 Run critic then validator on the enforce-mode and proof-binding claims; record verdicts before calling the phase done.
