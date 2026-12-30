@@ -24,6 +24,9 @@ type Store struct {
 	DB      *db.DB
 	Traffic *traffic.Traffic
 	Dir     string
+	// gate is the false-positive gate (020b). Nil means every finding is written
+	// with no verdict, which is the off mode.
+	gate Gate
 }
 
 func New(pg *db.DB, tr *traffic.Traffic, dir string) *Store {
@@ -188,11 +191,43 @@ func (s *Store) Record(ctx context.Context, in db.RecordFindingInput, refs []db.
 		if err != nil {
 			return err
 		}
+		// 020b T012 / FR-011: the false-positive gate decides BEFORE the finding
+		// row exists. Running it here - inside the same transaction, after the
+		// evidence is prepared and before the insert - means an enforce refusal
+		// leaves nothing behind and a shadow verdict is written with the row it
+		// judged, with no window between the two.
+		if s.gate != nil {
+			verdict, err := s.gate.Verdict(ctx, prepared, in)
+			if err != nil {
+				return err
+			}
+			in.Verification = db.Verification{Status: verdict.Status, Note: verdict.Note}
+			if verdict.Refuse != "" {
+				return fmt.Errorf("%s", verdict.Refuse)
+			}
+		}
 		out, err = db.RecordFindingTx(ctx, tx, in, prepared)
 		return err
 	})
 	return
 }
+
+// Gate is the false-positive gate: it judges a finding from the evidence about to
+// be bound and returns the verdict to store, or a refusal that stops the write.
+type Gate interface {
+	Verdict(ctx context.Context, prepared []db.PreparedTrafficEvidence, in db.RecordFindingInput) (Verdict, error)
+}
+
+// Verdict is one gate decision.
+type Verdict struct {
+	Status string // verified / unverified / not_assessed
+	Note   string
+	// Refuse, when set, is the message the caller sees instead of a finding.
+	Refuse string
+}
+
+// SetGate installs the gate. Nil (the default) writes every finding unassessed.
+func (s *Store) SetGate(g Gate) { s.gate = g }
 
 func (s *Store) Bind(ctx context.Context, findingID int64, refs []db.TrafficRef) (out *db.FindingTraffic, err error) {
 	err = s.DB.WithEvidenceTx(ctx, func(tx *sql.Tx) error {

@@ -1460,6 +1460,8 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		"confidence_rationale": str("required when confidence is not high: what is missing that keeps it from being high"),
 		"fix_verification":     str("required when a code location carries fix_after: that the fix closes it, that it was reviewed for bypasses, what behaviour it preserves, and how each was checked"),
 		"fix_pr_body":          str("optional: a ready-to-use pull request body for the fix"),
+		"poe_level":            map[string]any{"type": "integer", "description": "proof-of-exploitation level 0-4: 1 error/timing/response variation, 2 structural manipulation, 3 actual data extracted, 4 critical impact. The false-positive gate needs L3 or L4 to call a finding verified."},
+		"evidence_quotes":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "optional but checked: exact quotes copied from a bound proof/verification response body. The gate verifies each one against the stored evidence; a quote that is not there is not verified."},
 		// Task wiring.
 		"intent_id":        idp("the current task's intent id"),
 		"asset_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "affected asset ids"},
@@ -1475,6 +1477,8 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			AssetIDs        []json.RawMessage `json:"asset_ids"`
 			TrafficRefs     []db.TrafficRef   `json:"traffic_refs"`
 			EvidenceHintID  json.RawMessage   `json:"evidence_hint_id"`
+			PoELevel        int               `json:"poe_level"`
+			EvidenceQuotes  []string          `json:"evidence_quotes"`
 		}
 		if err := json.Unmarshal(in, &a); err != nil {
 			return actool.Errorf(err.Error()), nil
@@ -1540,6 +1544,8 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			ConfidenceRationale: payload.ConfidenceRationale, Confidence: payload.Confidence, CWE: payload.CWE,
 			Scoring:        db.Scoring{Vector: payload.Vector, Score: payload.Score, Severity: payload.Severity},
 			ScoreOverrides: overrides,
+			PoELevel:       a.PoELevel,
+			EvidenceQuotes: a.EvidenceQuotes,
 		}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
