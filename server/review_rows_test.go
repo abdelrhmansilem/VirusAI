@@ -102,8 +102,10 @@ func TestValidationWritesItsReviewRowWithTheTier(t *testing.T) {
 		t.Fatalf("critique: code=%d out=%v", code, out)
 	}
 	code, out = request(http.MethodPost, fmt.Sprintf("/api/findings/%d/validate", id),
-		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],`+
-			`"poc_artifact":"poc/2","replay_artifact":"clean/2","verdict":"reproduced","tier":"replay_stable"}`)
+		`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"},`+
+			`{"name":"control","result":"the control returns 200 with no error"}],`+
+			`"poc_artifact":"poc/2","replay_artifact":"clean/2","control_artifact":"control/2",`+
+			`"verdict":"reproduced","tier":"replay_stable"}`)
 	if code != http.StatusOK {
 		t.Fatalf("validate: code=%d out=%v", code, out)
 	}
