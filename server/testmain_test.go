@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"testing"
 
@@ -43,4 +44,18 @@ func skipWithoutDSN(t *testing.T) {
 	if _, _, err := db.DSN(); err != nil {
 		t.Skipf("no database config (%v) — skipping", err)
 	}
+}
+
+// skipUnavailable turns "the database could not be opened" into a skip, with one
+// exception: a migration-state mismatch means the database answered and
+// disagrees with this binary - a migration is missing here, renamed, edited, or
+// inserted out of order. Skipping that reports a green for a suite that ran
+// nothing, which is the false green this package kept producing. Only a
+// genuinely absent database is a skip.
+func skipUnavailable(t *testing.T, err error) {
+	t.Helper()
+	if errors.Is(err, db.ErrMigrationStateMismatch) {
+		t.Fatalf("test database disagrees with this binary's migrations (drop it and re-run): %v", err)
+	}
+	t.Skipf("postgres unavailable (%v) — skipping", err)
 }

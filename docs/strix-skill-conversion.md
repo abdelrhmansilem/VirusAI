@@ -13,10 +13,11 @@ Two facts decide most rules:
   `proxy_rules_remove`), the terminal tools (`term_open`, `term_run`, `term_read`, `term_resize`, `term_close`), the file
   tools (`fs_read`, `fs_write`, `fs_edit`, `fs_list`, `fs_glob`, `fs_grep`), and the lifecycle tools (`agent_finish`,
   `goal_met`, `create_agent`, `wait_for_agents`, `send_message_to_agent`).
-- The image carries the recon binaries. `Dockerfile` installs `nmap` from apt, `nuclei`, `httpx`, `subfinder`, `katana`
-  and `ffuf` from pinned, checksum-verified releases, and `sqlmap` from a pinned commit with a `/usr/local/bin/sqlmap`
-  symlink. It is built `FROM python:3.12-slim-bookworm`, so `python3` is present. It does **not** install `naabu` and does
-  **not** install `opengrep` or `semgrep`.
+- The image carries the recon binaries. `Dockerfile` installs `nmap` from apt, `nuclei`, `httpx`, `subfinder`, `katana`,
+  `ffuf`, `dalfox`, `trivy`, `interactsh-client` and `hurl` from pinned, checksum-verified releases, `sqlmap` from a
+  pinned commit with a `/usr/local/bin/sqlmap` symlink, and `bbot` in its own venv. It is built
+  `FROM python:3.12-slim-bookworm`, so `python3` is present. It does **not** install `naabu` and does **not** install
+  `opengrep` or `semgrep`.
 
 Rule format: the importer rewrites the body text; it never rewrites technical content beyond the token. Where no
 equivalent exists, the skill is marked `degraded` with `unmet_binary` and is not listed to an agent (FR-005).
@@ -141,43 +142,120 @@ Where: 3 files (`frameworks`, `tooling`, `vulnerabilities`).
 sentences as tokens that are, and a conversion that leaves it ships a tool name that does not exist: the agent calls it,
 gets no such tool, and retries. It is part of the rule set now, not a follow-up.
 
-### 14. `trivy` -> degraded, with the step named as unavailable
+### 14. `trivy` -> keep as a binary, and name the database dependency
 
 Where: 9 files across `frameworks`, `technologies`, `tooling`, `vulnerabilities` and `custom`.
 
-Not installed in the image. The rule is not "try it and see": the skill says plainly that the tool is absent and either
-names the alternative VirusAI does have (for dependency and container scanning there is none today, so the honest text is
-that the step is unavailable in this environment and the finding has to be established another way, for example by
-reading the manifest and lockfile with `fs_read` and `bash`), or the skill is marked `degraded` with
-`unmet_binary: trivy` and kept out of the agent-facing list. A skill may not tell an agent to run a binary that will
-answer "command not found" and leave it to retry.
+Installed (`trivy` 0.77.0, pinned and checksum-verified). Keep the binary; it runs through `bash` like `nuclei`.
 
-### 15. `interactsh-client` -> degraded, with the OAST step named as unavailable
+One thing the text has to carry, because it is a real runtime condition: `trivy` resolves its vulnerability database
+from `ghcr.io` on first use, and it is not baked into the image. When that is unreachable the wrapper exits **3** and
+says the database is unavailable - it never returns an empty report, because an empty report reads as "no
+vulnerabilities". A skill that uses `trivy` says what to do in that case (mount a cache, or establish the finding another
+way from the manifest and lockfile with `fs_read` and `bash`), rather than presenting a failed scan as a clean one.
+
+### 15. `interactsh-client` -> keep as a binary, and name the egress dependency
 
 Where: 6 files across `tooling`, `vulnerabilities`, `protocols` and `cloud`.
 
-Not installed, and there is no out-of-band interaction server in this image. The same rule as trivy: the skill states
-that the OAST step is unavailable here and names what can still establish the finding (timing, error signatures, a
-callback to a host the tester controls), or it is marked `degraded` with `unmet_binary: interactsh-client`. A blind
-injection playbook whose only confirmation is a callback must not ship as if the callback were available.
+Installed (`interactsh-client` 1.4.1, pinned and checksum-verified). Keep the binary; it runs through `bash`.
 
-### 16. `hurl` -> degraded
+The condition to state: by default it registers with the public interactsh servers (`oast.pro`, `oast.live`,
+`oast.site`, `oast.online`, `oast.fun`, `oast.me`), so out-of-band confirmation needs egress. In a closed environment
+the skill says to point it at a server the tester controls with `-s`, and if neither is possible it says the OAST step
+cannot be run here - a blind injection playbook whose only confirmation is a callback must not ship as if the callback
+were available.
+
+### 16. `hurl` -> keep as a binary; `proxy_send` and `proxy_replay` remain the in-product path
 
 Where: 2 files (`tooling`).
 
-Not installed. The step it covers, replaying a request from a text description, is available through `proxy_send` and
-`proxy_replay`. The skill says that, and if the playbook depends on hurl's own assertion syntax the skill is marked
-`degraded` with `unmet_binary: hurl`.
+Installed (`hurl` 8.1.0, pinned and checksum-verified). Keep the binary for playbooks that depend on hurl's own
+assertion syntax, which `proxy_send` cannot express. Where the step is only "replay this request", the proxy tools are
+still the better answer inside a task, because the request is recorded and attributed there.
 
 ### 17. `ripgrep` -> keep
 
 Where: 2 files. Installed in the image. Keep the binary; runs through `bash`.
 
+### 18. `trufflehog` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `technologies`).
+
+Installed (`trufflehog` 3.101.0, pinned and checksum-verified). Keep the binary; it runs through `bash`. Its scanning is
+local by default, so it needs no credentials and no egress for a filesystem or git-history scan.
+
+### 19. `gitleaks` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `cloud`).
+
+Installed (`gitleaks` 8.30.1, pinned and checksum-verified). Keep the binary; it runs through `bash`. Same as trufflehog:
+a local scan needs neither credentials nor network.
+
+### 20. `aws`, `terraform`, `kubectl`, `gcloud`, `az` -> degraded by name
+
+Where: `aws` in 5 files, `terraform` in 3, `kubectl` in 2, `gcloud` and `az` in 1 each; mostly `cloud` and `tooling`.
+
+Not installed, and the decision is deliberate: these are large, they are useless without credentials that a local
+workspace does not hold, and each one is another surface inside the image. Mark the skill `degraded` with
+`unmet_binary: <name>` and keep it out of the agent-facing list. The conversion does not replace them with `bash` calls
+that would fail at the same place.
+
+### 21. `docker` -> degraded by name
+
+Where: 3 files (`cloud`, `tooling`, `scan_modes`).
+
+Not installed, and installing it would not help: a container cannot build or run containers here without a host daemon
+and privileges the image does not have. Mark the skill `degraded` with `unmet_binary: docker`. A skill that says
+"docker build" in this environment is a skill that cannot finish.
+
+### 22. `jwt_tool`, `smbclient`, `impacket`, `hashcat`, `enum4linux`, `dirsearch`, `arjun` -> degraded by name
+
+Where: one file each, across `protocols`, `tooling` and `vulnerabilities`.
+
+Not installed. Each has a rule here so that none of them can reach a skill without a decision: mark the skill `degraded`
+with `unmet_binary: <name>`. Adding any of them later is the same shape as the tools above - pinned, checksum-verified,
+and its rule flips to "keep as a binary" in the same change.
+
+### 23. `ps`, `nslookup` -> keep as binaries
+
+Where: `ps` in 2 files (`vulnerabilities`, `cloud`), `nslookup` in 3 (`technologies`, `tooling`).
+
+Both are installed through apt (`procps` provides `ps`, `dnsutils` provides `nslookup`), so keep them and let the
+terminal tools run them. `ps -axo pid,ppid,user,command` is how the process-enumeration playbook reads a host, and
+`nslookup` is the quick DNS check several skills use before reaching for `dig`.
+
+### 24. `nxc`, `certipy`, `pipx` -> degraded by name
+
+Where: `nxc` in 1 file (`technologies`), `certipy` in 1 (`technologies`), `pipx` in 3 (`cloud`, `frameworks`).
+
+Not installed. `nxc` (netexec) and `certipy` are the Active Directory tooling the AD skill is built around, and `pipx`
+is only used to install another tool at run time - neither a playbook that needs the binary nor an install step that
+can be assumed to reach the network. Mark the skill `degraded` with `unmet_binary: <name>`.
+
+`ntlmrelayx.py` in the same AD skill belongs to `impacket`, which rule 22 already degrades; it does not need a rule of
+its own.
+
+### 25. `uv`, `xargs` -> one keep, one degraded
+
+Where: `uv` in 1 file (`tooling`), `xargs` in 1 (`tooling`).
+
+- `xargs` is in the base image (`findutils`), so keep it; the terminal tools run it like any other shell utility.
+- `uv` is not installed, and it is not a drop-in rewrite either: the only line that uses it is
+  `uv pip install --python /app/.venv/bin/python <package>`, and that venv path does not exist here. Mark the skill
+  `degraded` with `unmet_binary: uv` rather than rewriting it to a `pip install` that would install into a different
+  interpreter than the line promises.
+
+`view_image` in the agent-browser skill is that skill's own SDK call, covered by rule 2, not a binary.
+
 ## On rules 14-16 becoming fallbacks
 
-The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded
-decision is made from `PATH` at import time (FR-005), so a binary that appears turns these rules from "unavailable" into
-a plain keep. Until then the text says the tool is absent, because a skill that hedges is a skill an agent retries.
+The image now carries `trivy`, `interactsh-client` and `hurl` (2026-12-30), so rules 14-16 read "keep as a binary".
+Nothing in the pack changed by hand to make that happen: the degraded decision is made from `PATH` at import time
+(FR-005), so a binary that appears turns a rule from "unavailable" into a plain keep, and removing one again takes the
+skills back out by the same mechanism. That is why the rules still spell out the runtime condition - database, egress,
+assertion syntax - instead of stopping at "installed": a binary being present is not the same as its data being
+reachable, and a skill that hides that difference is a skill an agent retries until it gives up.
 
 ## Rules that apply to every token
 

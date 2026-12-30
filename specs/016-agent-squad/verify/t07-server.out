@@ -1,0 +1,478 @@
+=== RUN   TestCoverageTools
+2026/12/30 19:14:32 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:32 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:32 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+2026/12/30 19:14:32 [secrets] at-rest encryption ready; backfill encrypted 1 plaintext value(s)
+2026/12/30 19:14:32 [egress] noise profile: off
+2026/12/30 19:14:32 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:32 [auth] new JWT key written to /tmp/TestCoverageTools3472631940/004/jwt.key
+2026/12/30 19:14:32 [auth] no admin password is set. Setup token for the /setup page: 867541330c5acb40f742863199167b93
+2026/12/30 19:14:32 [btw] recover: context canceled
+2026/12/30 19:14:32 [tools] refreshed orchestration/platform tool schemas to code defaults (one-time)
+2026/12/30 19:14:32 [reporter] seeded the 'report writer' agent + finding trigger
+2026/12/30 19:14:32 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:32 [custom-tool] auto-detected python interpreter: /usr/bin/python3
+2026/12/30 19:14:32 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:32 [task-archive] worker: context canceled
+--- PASS: TestCoverageTools (0.36s)
+=== RUN   TestDelegateUnknownRoleRefusedWithKnownRoles
+2026/12/30 19:14:32 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:32 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:32 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:32 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:32 [egress] noise profile: off
+2026/12/30 19:14:32 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:32 [auth] new JWT key written to /tmp/TestDelegateUnknownRoleRefusedWithKnownRoles4025832083/004/jwt.key
+2026/12/30 19:14:32 [auth] no admin password is set. Setup token for the /setup page: 4b2abf2ee88a96b01f95f4a517f060b9
+2026/12/30 19:14:32 [btw] recover: context canceled
+2026/12/30 19:14:32 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:32 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:32 [manager] reloaded 2 task(s) from PG
+2026/12/30 19:14:32 [task-archive] worker: context canceled
+--- PASS: TestDelegateUnknownRoleRefusedWithKnownRoles (0.09s)
+=== RUN   TestDelegateScopeWideningRefusedNarrowerRuns
+2026/12/30 19:14:32 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:32 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:32 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:32 [egress] noise profile: off
+2026/12/30 19:14:32 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:32 [auth] new JWT key written to /tmp/TestDelegateScopeWideningRefusedNarrowerRuns123718500/004/jwt.key
+2026/12/30 19:14:32 [auth] no admin password is set. Setup token for the /setup page: 50ef89d2c0b3e83a19df4232e344bbf3
+2026/12/30 19:14:32 [btw] recover: context canceled
+2026/12/30 19:14:32 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:32 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:32 [manager] reloaded 2 task(s) from PG
+2026/12/30 19:14:32 [task-archive] worker: context canceled
+2026/12/30 19:14:32 [task-archive] worker: context canceled
+2026/12/30 19:14:32 [seed] task 5: could not parse a target host/IP from "map api"; no site created (configure scope manually)
+--- PASS: TestDelegateScopeWideningRefusedNarrowerRuns (0.09s)
+=== RUN   TestDelegateNonHostScopeWideningRefused
+2026/12/30 19:14:32 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:32 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:32 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:32 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:32 [egress] noise profile: off
+2026/12/30 19:14:32 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:32 [auth] new JWT key written to /tmp/TestDelegateNonHostScopeWideningRefused1030654187/004/jwt.key
+2026/12/30 19:14:32 [auth] no admin password is set. Setup token for the /setup page: db79c6d446964d6817b83c6dbd859b37
+2026/12/30 19:14:32 [btw] recover: context canceled
+2026/12/30 19:14:32 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:32 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:32 [manager] reloaded 4 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [seed] task 7: could not parse a target host/IP from "map keyword"; no site created (configure scope manually)
+--- PASS: TestDelegateNonHostScopeWideningRefused (0.09s)
+=== RUN   TestDelegateParentFromContextNotModel
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestDelegateParentFromContextNotModel141232576/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: 8198e354779617ee6ea2a555febeb532
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 6 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [seed] task 10: could not parse a target host/IP from "map it"; no site created (configure scope manually)
+--- PASS: TestDelegateParentFromContextNotModel (0.09s)
+=== RUN   TestDelegateRoleFromDBNotModel
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestDelegateRoleFromDBNotModel2404386937/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: 16266b86bd509f3f9829e89aa82851d7
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 8 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+--- PASS: TestDelegateRoleFromDBNotModel (0.09s)
+=== RUN   TestDelegateDepthAndWidthCaps
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestDelegateDepthAndWidthCaps3917255427/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: 22fa789d146e4dc66f0447e22fb73e79
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 8 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [seed] task 15: could not parse a target host/IP from "child one"; no site created (configure scope manually)
+--- PASS: TestDelegateDepthAndWidthCaps (0.09s)
+=== RUN   TestDelegateStructuredResultComesFromRows
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 4 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 4 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestDelegateStructuredResultComesFromRows236321398/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: e907824a5e795b6a77e2f27bae37c94e
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 12 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [seed] task 17: could not parse a target host/IP from "map it"; no site created (configure scope manually)
+--- PASS: TestDelegateStructuredResultComesFromRows (0.09s)
+=== RUN   TestDelegateResultIncludesAttachedEvidence
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestDelegateResultIncludesAttachedEvidence4076537980/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: f737f8b22fe9814fde931b2558e798c2
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 14 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [seed] task 19: could not parse a target host/IP from "map it"; no site created (configure scope manually)
+--- PASS: TestDelegateResultIncludesAttachedEvidence (0.09s)
+=== RUN   TestFindingReviewHTTPSelfValidationViolation
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 2 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestFindingReviewHTTPSelfValidationViolation3874884231/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: d73aa96854a083f74459e983c73b7210
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 16 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+--- PASS: TestFindingReviewHTTPSelfValidationViolation (0.09s)
+=== RUN   TestFindingReviewHTTPReviewFlow
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestFindingReviewHTTPReviewFlow3150202865/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: 0e4236e0302d2039bf01bfe77fe46627
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 17 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+--- PASS: TestFindingReviewHTTPReviewFlow (0.10s)
+=== RUN   TestFindingReviewHTTPCoverageGaps
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestFindingReviewHTTPCoverageGaps833129687/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: f6f9d44d209feb0ded63b1c373326575
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 18 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+--- PASS: TestFindingReviewHTTPCoverageGaps (0.09s)
+=== RUN   TestFindingReviewHTTPSelfValidateViolation
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestFindingReviewHTTPSelfValidateViolation3476132026/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: c082f1fef36e1b0171ec6a892ad00d60
+2026/12/30 19:14:33 [btw] recover: context canceled
+2026/12/30 19:14:33 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 19 task(s) from PG
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+2026/12/30 19:14:33 [task-archive] worker: context canceled
+--- PASS: TestFindingReviewHTTPSelfValidateViolation (0.09s)
+=== RUN   TestTierDecisionRequiresManualReview
+2026/12/30 19:14:33 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 1 orphan task(s)
+--- PASS: TestTierDecisionRequiresManualReview (0.05s)
+=== RUN   TestAttackNewCeilingIsAgentMutable
+2026/12/30 19:14:33 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:33 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:33 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:33 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:33 [egress] noise profile: off
+2026/12/30 19:14:33 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:33 [auth] new JWT key written to /tmp/TestAttackNewCeilingIsAgentMutable3298235528/004/jwt.key
+2026/12/30 19:14:33 [auth] no admin password is set. Setup token for the /setup page: 60511369fe0a4fd3fd1bdc5a766c2370
+2026/12/30 19:14:33 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:33 [manager] reloaded 21 task(s) from PG
+--- PASS: TestAttackNewCeilingIsAgentMutable (0.90s)
+=== RUN   TestSquadChildScopeReachesItsTask
+2026/12/30 19:14:34 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:34 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:34 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:34 [egress] noise profile: off
+2026/12/30 19:14:34 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:34 [auth] new JWT key written to /tmp/TestSquadChildScopeReachesItsTask1049306616/004/jwt.key
+2026/12/30 19:14:34 [auth] no admin password is set. Setup token for the /setup page: 03862c621015ecb50f285d4facf58cb6
+2026/12/30 19:14:34 [btw] recover: context canceled
+2026/12/30 19:14:34 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:34 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:34 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:34 [task-archive] worker: context canceled
+2026/12/30 19:14:34 [seed] task 27: could not parse a target host/IP from "scoped-child stay in its lane"; no site created (configure scope manually)
+--- PASS: TestSquadChildScopeReachesItsTask (0.09s)
+=== RUN   TestSquadChildScopeInheritAndRefuse
+2026/12/30 19:14:34 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:34 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:34 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:34 [egress] noise profile: off
+2026/12/30 19:14:34 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:34 [auth] new JWT key written to /tmp/TestSquadChildScopeInheritAndRefuse2050478214/004/jwt.key
+2026/12/30 19:14:34 [auth] no admin password is set. Setup token for the /setup page: d34bdd740736a1b30ce9c4801ad4ea63
+2026/12/30 19:14:34 [btw] recover: context canceled
+2026/12/30 19:14:34 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:34 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:34 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:34 [task-archive] worker: context canceled
+2026/12/30 19:14:34 [task-archive] worker: context canceled
+2026/12/30 19:14:34 [seed] task 29: could not parse a target host/IP from "inherit-child inherit the scope"; no site created (configure scope manually)
+--- PASS: TestSquadChildScopeInheritAndRefuse (0.10s)
+=== RUN   TestSquadSpawnChildTask
+2026/12/30 19:14:34 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestSquadSpawnChildTask3984842419/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: f8b38eb8381149932a23aab427e3ddf1
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [seed] task 31: could not parse a target host/IP from "spawned-child do the scoped job"; no site created (configure scope manually)
+--- PASS: TestSquadSpawnChildTask (0.09s)
+=== RUN   TestLiveContextReview
+    intercept_live_test.go:22: set VIRUSAI_REVIEW_LIVE_CONFIG to an external private model config
+--- SKIP: TestLiveContextReview (0.00s)
+=== RUN   TestReviewCompletionSendsCurrentCallWithoutHistory
+--- PASS: TestReviewCompletionSendsCurrentCallWithoutHistory (0.00s)
+=== RUN   TestReportGuardRequiresValidatedAndCitation
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReportGuardRequiresValidatedAndCitation1448347079/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: e3f6b87af8565f87e03e963aa41edd29
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReportGuardRequiresValidatedAndCitation (0.31s)
+=== RUN   TestReportGuardRefusesNonValidatedFinding
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReportGuardRefusesNonValidatedFinding1804803282/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: ad60427602f5e72608b0ea5dc4469dbd
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReportGuardRefusesNonValidatedFinding (0.23s)
+=== RUN   TestReviewToolCritiqueValidateFlow
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReviewToolCritiqueValidateFlow1751281765/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: 2c911b75f022e65269c4e567f863d2a0
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 21 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReviewToolCritiqueValidateFlow (0.09s)
+=== RUN   TestReviewToolRejectsBadInput
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReviewToolRejectsBadInput4179584450/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: 7ccb1f5f13d75d6f19631e088445778f
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 22 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReviewToolRejectsBadInput (0.09s)
+=== RUN   TestReviewToolSelfValidationWritesViolation
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReviewToolSelfValidationWritesViolation1931713379/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: b51fc1c452dc032f356fe69519133f6f
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 23 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReviewToolSelfValidationWritesViolation (0.08s)
+=== RUN   TestReviewToolRecordCoverageGates
+2026/12/30 19:14:35 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:35 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:35 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:35 [egress] noise profile: off
+2026/12/30 19:14:35 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:35 [auth] new JWT key written to /tmp/TestReviewToolRecordCoverageGates3591322385/004/jwt.key
+2026/12/30 19:14:35 [auth] no admin password is set. Setup token for the /setup page: dd5c97317ec8a3a059fcf649c7321c29
+2026/12/30 19:14:35 [btw] recover: context canceled
+2026/12/30 19:14:35 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:35 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:35 [manager] reloaded 24 task(s) from PG
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+2026/12/30 19:14:35 [task-archive] worker: context canceled
+--- PASS: TestReviewToolRecordCoverageGates (0.09s)
+=== RUN   TestRecordCoverageManifestGate
+2026/12/30 19:14:35 [projects] backfill adopted 2 orphan task(s) into project 1
+2026/12/30 19:14:35 [db] project task-link backfill: adopted 2 orphan task(s)
+--- PASS: TestRecordCoverageManifestGate (0.05s)
+=== RUN   TestManifestForRoleCapabilityGates
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestManifestForRoleCapabilityGates (0.05s)
+=== RUN   TestManifestForRoleUnknownAndInactive
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestManifestForRoleUnknownAndInactive (0.05s)
+=== RUN   TestRoleMissingFailsClosedAndIsFlagged
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestRoleMissingFailsClosedAndIsFlagged (0.05s)
+=== RUN   TestRuntimeSelfValidationFromRunIdentity
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:36 [auth] new JWT key written to /tmp/TestRuntimeSelfValidationFromRunIdentity3435637922/004/jwt.key
+2026/12/30 19:14:36 [auth] no admin password is set. Setup token for the /setup page: d7ddea8240cabb0944336a75b2dbb76a
+2026/12/30 19:14:36 [btw] recover: context canceled
+2026/12/30 19:14:36 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:36 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:36 [manager] reloaded 26 task(s) from PG
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+--- PASS: TestRuntimeSelfValidationFromRunIdentity (0.09s)
+=== RUN   TestSquadThreeRolesManifestMatch
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [projects] backfill adopted 1 orphan task(s) into project 1
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 1 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:36 [auth] new JWT key written to /tmp/TestSquadThreeRolesManifestMatch3472725708/004/jwt.key
+2026/12/30 19:14:36 [auth] no admin password is set. Setup token for the /setup page: e8decdc7ddc2e54d148331e8d750c1d5
+2026/12/30 19:14:36 [btw] recover: context canceled
+2026/12/30 19:14:36 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:36 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:36 [manager] reloaded 27 task(s) from PG
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+2026/12/30 19:14:36 [seed] task 42: could not parse a target host/IP from "squad role recon"; no site created (configure scope manually)
+2026/12/30 19:14:36 [seed] task 43: could not parse a target host/IP from "squad role webapp"; no site created (configure scope manually)
+2026/12/30 19:14:36 [seed] task 44: could not parse a target host/IP from "squad role critic"; no site created (configure scope manually)
+--- PASS: TestSquadThreeRolesManifestMatch (0.09s)
+=== RUN   TestTaskRuntimeAvailableUnboundRoleFollowsChainThenGlobal
+=== PAUSE TestTaskRuntimeAvailableUnboundRoleFollowsChainThenGlobal
+=== RUN   TestOperatorTaskGetsDefaultRoleWithIdenticalTools
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [projects] backfill adopted 4 orphan task(s) into project 1
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 4 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:36 [auth] new JWT key written to /tmp/TestOperatorTaskGetsDefaultRoleWithIdenticalTools1793316976/004/jwt.key
+2026/12/30 19:14:36 [auth] no admin password is set. Setup token for the /setup page: 5bda7d09304243666d9501aa5fc74b46
+2026/12/30 19:14:36 [btw] recover: context canceled
+2026/12/30 19:14:36 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:36 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:36 [manager] reloaded 31 task(s) from PG
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+2026/12/30 19:14:36 [task] created task #46 «default role test» goal: Against http://127.0.0.1:9/v1, confirm that a normally created task keeps exactly the tools it has today: the tool list a worker run assembles must match the role-less list name for name.
+2026/12/30 19:14:36 [seed] task 46: target site http://127.0.0.1:9
+    task_role_default_test.go:90: identical tool sets: 30 tools
+--- PASS: TestOperatorTaskGetsDefaultRoleWithIdenticalTools (0.20s)
+=== RUN   TestTaskCreateRoleValidation
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:36 [auth] new JWT key written to /tmp/TestTaskCreateRoleValidation1535950088/004/jwt.key
+2026/12/30 19:14:36 [auth] no admin password is set. Setup token for the /setup page: f13d22b51f550bb51f64e3f7611f48c7
+2026/12/30 19:14:36 [btw] recover: context canceled
+2026/12/30 19:14:36 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:36 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:36 [manager] reloaded 31 task(s) from PG
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+2026/12/30 19:14:36 [task] created task #48 «explicit role» goal: Against http://127.0.0.1:9/v1, confirm that a task created with an explicit role stores that role and refuses an unknown one, name for name against the seeded registry.
+2026/12/30 19:14:36 [seed] task 48: target site http://127.0.0.1:9
+--- PASS: TestTaskCreateRoleValidation (0.25s)
+=== RUN   TestRolelessRunFailsClosed
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+2026/12/30 19:14:36 [auth] new JWT key written to /tmp/TestRolelessRunFailsClosed3848599995/004/jwt.key
+2026/12/30 19:14:36 [auth] no admin password is set. Setup token for the /setup page: 037e75b2a94b6cf5b01f52787329cec1
+2026/12/30 19:14:36 [btw] recover: context canceled
+2026/12/30 19:14:36 [guard] audit retention pass failed: context canceled
+2026/12/30 19:14:36 [engine] no LLM provider configured — engine idle until set via /api/llm or env
+2026/12/30 19:14:36 [manager] reloaded 31 task(s) from PG
+2026/12/30 19:14:36 [task-archive] worker: context canceled
+--- PASS: TestRolelessRunFailsClosed (0.07s)
+=== RUN   TestActivityCoverage100PercentPG
+2026/12/30 19:14:36 [pg] database config source: DATABASE_URL environment
+2026/12/30 19:14:36 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 19:14:36 [secrets] at-rest encryption ready; backfill encrypted 0 plaintext value(s)
+2026/12/30 19:14:36 [egress] noise profile: off
+2026/12/30 19:14:36 [mcp] browser MCP capture proxy configuration removed
+    tool_audit_pg_test.go:93: activity columns observed: [id exploration_id node_id worker kind tool tool_use_id is_error summary detail metadata input_tokens output_tokens cache_read_tokens cache_write_tokens created_at main_seg]
+    tool_audit_pg_test.go:169: ACTIVITY COVERAGE: 100.0% (5 activity rows / 5 wrapped tool calls), actor=model, task=49, exploration=49
+--- PASS: TestActivityCoverage100PercentPG (0.07s)
+=== RUN   TestMeterToolRecordsAttributionAndDelegates
+--- PASS: TestMeterToolRecordsAttributionAndDelegates (0.00s)
+=== CONT  TestTaskRuntimeAvailableUnboundRoleFollowsChainThenGlobal
+--- PASS: TestTaskRuntimeAvailableUnboundRoleFollowsChainThenGlobal (0.00s)
+PASS
+ok  	github.com/abdelrhmansilem/virusai/server	4.601s

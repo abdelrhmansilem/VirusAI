@@ -129,6 +129,12 @@ func saveManifest(path string, m *LibraryManifest) error {
 		return err
 	}
 	raw = append(raw, '\n')
+	// Write only when the bytes change. T010 asserts "zero writes on the second
+	// run" by mtime, and an unconditional rewrite makes that assertion impossible
+	// to keep honestly: the content was identical, but the file was touched.
+	if existing, err := os.ReadFile(path); err == nil && string(existing) == string(raw) {
+		return nil
+	}
 	return os.WriteFile(path, raw, 0o644)
 }
 

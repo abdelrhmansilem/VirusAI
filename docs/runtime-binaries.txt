@@ -28,8 +28,11 @@ vim
 wget
 xz
 dig
+nslookup
 whois
 rg
+ps
+xargs
 # network and web
 chromium
 nmap
@@ -42,14 +45,15 @@ ffuf
 dalfox
 # pinned source checkouts
 sqlmap
-# Landing with image PR #126 (Dockerfile): listed here ahead of the merge so the
-# Dockerfile test stays green the moment it lands, and so the skills that name
-# them stop degrading the next time the pack is imported. Until #126 merges the
-# image does not have these three yet; this list describes the image at that
-# point, not the image today.
+# Added with image PR #126 (Dockerfile): the image installs these three, so the
+# skills that name them stop degrading the next time the pack is imported.
 trivy
 interactsh-client
 hurl
+hurlfmt
+# Secret scanning, added with the image change that closed the 005B tool gap.
+trufflehog
+gitleaks
 # node toolchain (playwright browser automation)
 node
 npx

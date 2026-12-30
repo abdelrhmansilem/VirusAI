@@ -191,6 +191,12 @@ func (c *Coordinator) signalInterrupt(nodeID string) {
 // delivery. A claim that outlived its turn refused the next turn's wait; a
 // claim cleared by a delivery let one turn block twice.
 func (c *Coordinator) BeginTurn(nodeID string) func() {
+	// A claim still standing when a turn begins belongs to an earlier turn: the
+	// turn that took it either finished without releasing it or died holding it.
+	// Turns for one node are serialized by the task's own single-runner
+	// guarantee, so clearing it here cannot cancel a live turn's guard - it only
+	// stops a crashed turn from refusing the next turn's wait for the full TTL.
+	c.releaseWaitClaim(nodeID)
 	c.acquireInterrupt(nodeID)
 	var once sync.Once
 	return func() {
@@ -543,6 +549,19 @@ func (c *Coordinator) taskScopeRows() ([]scopeRow, error) {
 				return nil, err
 			}
 			out = append(out, rows...)
+		case "icp", "keyword":
+			// An ICP registration or a keyword is the operator naming a group,
+			// not a host: the hosts it covers are the declared scope of the
+			// companies that sit under it. Resolve them here, at spawn time, so a
+			// run scoped only by an ICP or a keyword can spawn at all - it used to
+			// inherit zero host rows and refuse every spawn with no_parent_scope.
+			// Same snapshot rule as the company case: a host added later cannot
+			// widen a child that was already spawned.
+			rows, err := c.icpKeywordScopeRows(strings.ToLower(r.Kind), r.Value)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, rows...)
 		}
 	}
 	return out, nil
@@ -565,6 +584,14 @@ func (c *Coordinator) companyScopeRows(r db.TaskScope) ([]scopeRow, error) {
 		}
 		id = comp.ID
 	}
+	if id <= 0 {
+		return nil, nil
+	}
+	return c.companyScopeRowsByID(id)
+}
+
+// companyScopeRowsByID is companyScopeRows once the company is known.
+func (c *Coordinator) companyScopeRowsByID(id int64) ([]scopeRow, error) {
 	if id <= 0 {
 		return nil, nil
 	}
@@ -594,6 +621,33 @@ func (c *Coordinator) companyScopeRows(r db.TaskScope) ([]scopeRow, error) {
 				out = append(out, scopeRow{Kind: strings.ToLower(rule.Kind), Value: value})
 			}
 		}
+	}
+	return out, nil
+}
+
+// icpKeywordScopeRows resolves an ICP registration or a keyword row into the
+// host rules of the companies that declare it. A value no company declares
+// contributes nothing: the operator has named a group that owns no hosts, and a
+// run scoped to it can spawn nothing - the honest answer, not an inferred host.
+func (c *Coordinator) icpKeywordScopeRows(kind, value string) ([]scopeRow, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	if kind == "icp" {
+		value = db.NormalizeICP(value)
+	}
+	ids, err := c.DB.Companies().CompaniesDeclaringScope(kind, value)
+	if err != nil {
+		return nil, err
+	}
+	var out []scopeRow
+	for _, id := range ids {
+		rows, err := c.companyScopeRowsByID(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
 	}
 	return out, nil
 }
@@ -906,6 +960,13 @@ type WaitResult struct {
 	Status     string             `json:"status"` // delivered | timed_out | duplicate_wait | refused
 	WaitedSecs int                `json:"waited_seconds"`
 	Messages   []*db.AgentMessage `json:"messages,omitempty"`
+	// Reason names why the wait did not block, in the agent's own terms. A bare
+	// duplicate_wait told the agent nothing: it could not tell a second wait in
+	// its own turn from a claim a dead turn left behind.
+	Reason string `json:"reason,omitempty"`
+	// ClaimAgeSeconds is how long the claim that refused this wait has been
+	// held. Present on duplicate_wait when the claim has an age to report.
+	ClaimAgeSeconds int `json:"claim_age_seconds,omitempty"`
 }
 
 // WaitForMessage blocks the caller once per turn until any message arrives or
@@ -917,20 +978,38 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	if timeoutSeconds > MaxWaitSeconds {
 		timeoutSeconds = MaxWaitSeconds
 	}
+	// The node must belong to this coordinator's task before anything is claimed
+	// on it. A wait for a node outside the run is refused by name rather than
+	// reported as a duplicate the agent could not explain.
+	caller, err := c.DB.GetAgentNode(callerID)
+	if err != nil {
+		return nil, err
+	}
+	if c.TaskID != 0 && caller.TaskID != c.TaskID {
+		return &WaitResult{
+			Status: "refused",
+			Reason: fmt.Sprintf("agent node %s belongs to task %d, not to this run's task %d", callerID, caller.TaskID, c.TaskID),
+		}, fmt.Errorf("agent node %s belongs to task %d, not to this run's task %d", callerID, caller.TaskID, c.TaskID)
+	}
+
 	// Single-wait-per-turn (FR-008). The claim is the node row, so every caller
 	// over this node agrees - including callers in another process - and it is
 	// released at the turn boundary by BeginTurn, not by a delivery: a delivery
 	// inside the turn must not open a second block in that same turn.
-	claimed, err := c.DB.ClaimWait(callerID)
+	claim, err := c.DB.ClaimWait(caller.TaskID, callerID)
 	if err != nil {
 		return nil, err
 	}
-	if !claimed {
-		return &WaitResult{Status: "duplicate_wait"}, nil
-	}
-
-	if _, err := c.DB.GetAgentNode(callerID); err != nil {
-		return nil, err
+	if !claim.Claimed {
+		reason := "this node already holds a wait claim from an earlier turn of the same turn cycle"
+		if claim.Age > 0 {
+			reason = fmt.Sprintf("this node already holds a wait claim taken %s ago; a turn blocks at most once", claim.Age.Round(time.Second))
+		}
+		res := &WaitResult{Status: "duplicate_wait", Reason: reason}
+		if claim.Age > 0 {
+			res.ClaimAgeSeconds = int(claim.Age.Seconds())
+		}
+		return res, nil
 	}
 	if _, err := c.DB.UpdateStatus(callerID, AgentStatusWaiting, "agents"); err != nil {
 		return nil, err
@@ -995,12 +1074,14 @@ func (c *Coordinator) clearStall(nodeID string) {
 	_ = c.saveSnapshot()
 }
 
-// releaseWaitClaim frees the node's single-wait claim at the turn boundary.
+// releaseWaitClaim frees the node's single-wait claim at the turn boundary. It
+// is bound to this coordinator's task, so a node from another run is never
+// touched.
 func (c *Coordinator) releaseWaitClaim(nodeID string) {
-	if c.DB == nil {
+	if c.DB == nil || c.TaskID == 0 {
 		return
 	}
-	_ = c.DB.ReleaseWaitClaim(nodeID)
+	_ = c.DB.ReleaseWaitClaim(c.TaskID, nodeID)
 }
 
 // ctxFor returns the cancellation context (engine shutdown) or Background.
