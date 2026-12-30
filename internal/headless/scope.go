@@ -25,10 +25,10 @@ import (
 
 // ExitNoScope is the refusal code (FR-004): the run never started because the
 // scope file was missing, unreadable, or did not declare what FR-001 requires.
-// It is distinct from 1 on purpose - a pipeline that fed the run a bad
-// declaration has a different problem from one whose run failed, and a single
-// "error" code would make the two indistinguishable in a job log.
-const ExitNoScope = 3
+// It sits above the four run outcomes on purpose - a pipeline that fed the run a
+// bad declaration has a different problem from one whose run failed, and a
+// single "error" code would make the two indistinguishable in a job log.
+const ExitNoScope = 4
 
 // Requirement names the clause a refused scope file failed to meet, so the
 // message says which requirement to satisfy rather than only what is wrong.
