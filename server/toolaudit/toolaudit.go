@@ -22,10 +22,47 @@ type Record struct {
 	TaskID    string
 	Actor     string
 	Target    string
-	Outcome   string // "success" | "error"
+	Outcome   string // "success" | "error" | "refused"
 	ErrorCode string
-	Duration  time.Duration
-	Detail    string // capped flattened tool output
+	// Reason is the machine-readable reason code of a refused call (for example
+	// "scope_widening"). It is set only when Outcome is "refused"; the existing
+	// outcome values and their meaning are unchanged, so rows written before
+	// this field existed keep reading exactly as they did.
+	Reason   string
+	Duration time.Duration
+	Detail   string // capped flattened tool output
+}
+
+// RefusalPrefix marks a tool result as a structured refusal rather than a
+// failure: "refused(<code>): <detail>". Only a result built by Refused carries
+// it, so no existing tool's outcome changes meaning.
+const RefusalPrefix = "refused("
+
+// Refused builds the tool result for a refusal the tool can name: the caller
+// did something the contract forbids (a wider scope, a terminal target, a
+// depth limit). The audit row then records outcome=refused with reason=<code>,
+// which is what makes "how often was an escalation attempt refused" a query.
+func Refused(code, detail string) actool.Result {
+	if code == "" {
+		code = "refused"
+	}
+	if detail == "" {
+		return actool.Errorf(RefusalPrefix + code + ")")
+	}
+	return actool.Errorf(RefusalPrefix + code + "): " + detail)
+}
+
+// refusalCode returns the code of a result built by Refused, or "".
+func refusalCode(out string) string {
+	s := strings.TrimSpace(out)
+	if !strings.HasPrefix(s, RefusalPrefix) {
+		return ""
+	}
+	s = strings.TrimPrefix(s, RefusalPrefix)
+	if i := strings.Index(s, ")"); i > 0 {
+		return s[:i]
+	}
+	return ""
 }
 
 // Writer persists one audit Record. Implementations live in the host (server)
@@ -136,8 +173,12 @@ func (w *wrapped) writeAudit(ctx context.Context, start time.Time, in json.RawMe
 	if callErr != nil {
 		rec.Outcome, rec.ErrorCode = "error", "tool_error"
 	} else if res.IsError {
-		rec.Outcome = "error"
-		rec.ErrorCode = errorCode(res.Flatten())
+		if code := refusalCode(res.Flatten()); code != "" {
+			rec.Outcome, rec.Reason, rec.ErrorCode = "refused", code, code
+		} else {
+			rec.Outcome = "error"
+			rec.ErrorCode = errorCode(res.Flatten())
+		}
 	}
 	if forceCode != "" && rec.Outcome == "error" {
 		rec.ErrorCode = forceCode

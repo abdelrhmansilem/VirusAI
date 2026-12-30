@@ -32,6 +32,7 @@ func (w *DBWriter) WriteAudit(_ context.Context, rec Record) error {
 		"target":      rec.Target,
 		"outcome":     rec.Outcome,
 		"error_code":  rec.ErrorCode,
+		"reason":      rec.Reason,
 		"duration_ms": rec.Duration.Milliseconds(),
 	}
 	b, _ := json.Marshal(meta)
