@@ -83,11 +83,20 @@
 - [x] Implement 8 metrics
 - [x] Bind to port 8790 /metrics and /api/metrics
 
-### T3.4: golang-migrate (FR-12)
-- [ ] Convert migrations to golang-migrate format
-- [ ] Add schema_migrations table
-- [ ] Add make commands
-- [ ] Update CI
+### T3.4: golang-migrate (FR-12) — won't-do
+
+Decided 30 Dec 2026: not doing this. `db/migrate.go` already implements the same
+contract in-tree — embedded `NNNN_slug.sql` files, a `schema_migrations` table with
+version, name and checksum, duplicate/typo detection, and tests. Replacing it with
+the golang-migrate dependency means renaming 17 migration files to the
+`up`/`down` format, re-recording what is already applied on existing installs, and
+taking on a migration-tooling failure mode, for no benefit to a beta. If it is
+wanted later it is a deliberate refactor with its own spec, not a task here.
+
+- [ ] ~~Convert migrations to golang-migrate format~~ (won't-do: working in-tree runner, see above)
+- [ ] ~~Add schema_migrations table~~ (already exists in `db/migrate.go`)
+- [ ] ~~Add make commands~~ (won't-do)
+- [ ] ~~Update CI~~ (won't-do)
 
 ### T3.5: Dependency Audit CI (FR-13)
 - [ ] Add govulncheck to CI
