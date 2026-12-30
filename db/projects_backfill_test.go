@@ -3,23 +3,44 @@ package db
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abdelrhmansilem/virusai/pgkit"
 )
 
-// openBackfillTestDB boots a private PostgreSQL cluster under t.TempDir() on a
-// random loopback port. It never reads the configured DSN and never touches the
-// installed cluster on 8792: the only database involved is created inside this
-// test's own cluster and is gone when t.TempDir() is cleaned up.
+// openBackfillTestDB prefers a fresh database on the configured PostgreSQL
+// service. It starts a private cluster only when no configured server answers.
 func openBackfillTestDB(t *testing.T) (*DB, string) {
 	t.Helper()
+	if dsn, _, err := DSN(); err == nil && postgresAdminReachable(dsn) {
+		var token [8]byte
+		if _, err := rand.Read(token[:]); err != nil {
+			t.Fatalf("generate isolated database name: %v", err)
+		}
+		testDSN := scratchDSN(t, "backfill_"+hex.EncodeToString(token[:]))
+		d, err := Open(testDSN)
+		if err != nil {
+			t.Fatalf("Open isolated database: %v", err)
+		}
+		t.Cleanup(func() {
+			if err := d.Close(); err != nil {
+				t.Errorf("close isolated database: %v", err)
+			}
+		})
+		return d, testDSN
+	}
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("pick isolated postgres port: %v", err)
@@ -56,6 +77,24 @@ func openBackfillTestDB(t *testing.T) (*DB, string) {
 	}
 	t.Cleanup(func() { d.Close() })
 	return d, cluster.DSN()
+}
+
+// postgresAdminReachable checks for a server without requiring the configured
+// test database to exist; Open creates each per-test database from postgres.
+func postgresAdminReachable(dsn string) bool {
+	u, err := url.Parse(dsn)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	u.Path = "/postgres"
+	admin, err := sql.Open("pgx", u.String())
+	if err != nil {
+		return false
+	}
+	defer admin.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return admin.PingContext(ctx) == nil
 }
 
 // captureBackfillLog records the one log line BackfillProjectTaskLinks writes
