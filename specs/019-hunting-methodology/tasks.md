@@ -39,7 +39,7 @@
 ## Phase 5: Prompt port and gates
 
 - [ ] T023 Port root directive, vulnerability focus, multi-agent rules and scan-mode text; add Apache-2.0 notice to NOTICE.
-- [ ] T024 Remove Strix's "2000+ steps / never give up" wording; replace with budget-bounded persistence and pivot guidance.
+- [x] T024 Remove Strix's "2000+ steps / never give up" wording; replace with budget-bounded persistence and pivot guidance. No built-in prompt carried that wording, so this is a guard rather than a rewrite: `agent/prompt_persistence_test.go` fails the build if any prompt gains "never give up", "2000+ steps", "until you succeed" or their variants, and pins the other half of FR-020 - the hunter block states its time box from the scan-mode data and bounds the work to a single job.
 - [ ] T024b Assert rendered prompt size stays under the configured prompt budget for every role and mode.
 - [ ] T025 Add `web/src/pages/ThreatModel.tsx` and `web/src/pages/Coverage.tsx` plus routes.
 - [ ] T026 Write `verify/G-*.md` and run the critic gate on the chain-enforcement claims.
