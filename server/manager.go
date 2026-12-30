@@ -312,7 +312,30 @@ func hostPortFromURL(raw string) string {
 
 // NewManager connects to PostgreSQL and, if proxyAddr is non-empty, starts the
 // traffic-recording proxy. PostgreSQL is required (it is the single data source).
-func NewManager(dir, proxyAddr string) (*Manager, error) {
+// ManagerOption adjusts construction. Variadic so the existing call sites keep
+// working unchanged.
+type ManagerOption func(*managerOptions)
+
+type managerOptions struct {
+	// databaseSource is the source the caller actually chose. The manager cannot
+	// work it out by re-reading the environment: for the embedded cluster the
+	// caller exports VIRUSAI_PG_DSN itself, so a re-read reports "environment
+	// variable VIRUSAI_PG_DSN" for a cluster the engine started (T045).
+	databaseSource string
+}
+
+// WithDatabaseSource names where the DSN really came from ("embedded cluster",
+// "environment variable VIRUSAI_PG_DSN", "config file ..."). Empty keeps the
+// resolver's own answer.
+func WithDatabaseSource(source string) ManagerOption {
+	return func(o *managerOptions) { o.databaseSource = strings.TrimSpace(source) }
+}
+
+func NewManager(dir, proxyAddr string, opts ...ManagerOption) (*Manager, error) {
+	var options managerOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
 	// Resolve the data dir to an ABSOLUTE path up front. Every data path derives
 	// from it — notably the MITM CA cert, whose path is injected into worker shells
 	// (SSL_CERT_FILE/CURL_CA_BUNDLE) and read by WebFetch. A relative path (the
@@ -328,6 +351,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	dsn, source, err := pgdb.DSN()
 	if err != nil {
 		return nil, err
+	}
+	if options.databaseSource != "" {
+		source = options.databaseSource
 	}
 	log.Printf("[pg] database config source: %s", source)
 	pg, err := pgdb.Open(dsn)

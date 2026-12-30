@@ -73,6 +73,10 @@ func run() int {
 		log.Printf("[config] config file: %s (not found — falling back to VIRUSAI_PG_DSN or the embedded cluster)", cfgPath)
 	}
 
+	// dbSource is the source this process actually chose, handed to the manager so
+	// it does not re-derive it from an environment it just mutated itself.
+	var dbSource string
+
 	// Database: an explicit DSN always wins. Otherwise the engine brings its own
 	// PostgreSQL, so a fresh machine needs no server, no Docker and no WSL.
 	var cluster *pgkit.Cluster
@@ -86,6 +90,7 @@ func run() int {
 		}
 	case "auto":
 		if _, src, err := config.PostgresDSN(); err == nil {
+			dbSource = src
 			log.Printf("[db] database source: %s", src)
 			break
 		}
@@ -109,7 +114,8 @@ func run() int {
 		if cluster.Adopted() {
 			how = "adopted (already running)"
 		}
-		log.Printf("[db] database source: embedded cluster")
+		dbSource = "embedded cluster"
+		log.Printf("[db] database source: %s", dbSource)
 		log.Printf("[db] embedded PostgreSQL %s on 127.0.0.1:%d (data=%s)", how, cluster.Port(), filepath.Join(*dataDir, "pg"))
 	default:
 		log.Printf("[db] unknown -pg value %q (want auto or external)", *pgMode)
@@ -121,7 +127,7 @@ func run() int {
 	ctx, shutdown := shutdownContext(sigCtx)
 	defer shutdown(agent.AbortShutdown)
 
-	mgr, err := server.NewManager(*dataDir, *proxy)
+	mgr, err := server.NewManager(*dataDir, *proxy, server.WithDatabaseSource(dbSource))
 	if err != nil {
 		log.Fatalf("open stores: %v", err)
 	}
