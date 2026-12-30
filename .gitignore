@@ -94,3 +94,6 @@ benchmark-results/
 
 # skill runtime scripts
 skills/*/scripts/node_modules/
+
+# Go build output from `go build ./cmd/skillimport` in the repo root
+/skillimport
