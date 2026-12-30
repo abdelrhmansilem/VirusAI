@@ -1539,7 +1539,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		input := db.RecordFindingInput{
 			TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID),
 			VulnClass: a.VulnClass, Name: name, Severity: payload.Severity,
-			Summary: payload.Description, Evidence: payload.Evidence, Worker: findingWorker(ctx, t.worker),
+			Summary: payload.Description, Evidence: payload.Evidence, Worker: findingWorker(ctx, t.worker), Target: payload.Target,
 			AssetIDs: pidList(a.AssetIDs), Counterevidence: payload.Counterevidence,
 			ConfidenceRationale: payload.ConfidenceRationale, Confidence: payload.Confidence, CWE: payload.CWE,
 			Scoring:        db.Scoring{Vector: payload.Vector, Score: payload.Score, Severity: payload.Severity},

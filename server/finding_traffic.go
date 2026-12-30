@@ -26,6 +26,10 @@ func (s *Server) evidenceStore() *evidence.Store {
 	if mode := findingGateMode(); mode != "off" {
 		st.SetGate(findingGate{s: s, mode: mode})
 	}
+	// 020b T018: the duplicate check always runs. With no profile configured it
+	// answers deterministically and says so; with one, a model judges and its
+	// name and reason are stored.
+	st.SetDedupe(findingDedupe{s: s})
 	return st
 }
 
