@@ -1,0 +1,38 @@
+# 018 T-004 — migration and store evidence (2026-12-30)
+
+## postgres
+PostgreSQL 16.2 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+
+## clean DB: schema applier on an empty database (virusai_mig)
+# clean DB: schema applier on an empty database
+=== RUN   TestGraphStoreRoundTrip
+2026/12/30 14:39:44 [db] project task-link backfill: adopted 0 orphan task(s)
+2026/12/30 14:39:44 [finding-state] legacy backfill promoted 0 finding(s) to candidate
+--- PASS: TestGraphStoreRoundTrip (0.27s)
+PASS
+ok  	github.com/abdelrhmansilem/virusai/db	0.275s
+
+## existing DB: schema applier re-runs on the same database
+# existing DB: schema applier re-runs on an already-migrated database
+=== RUN   TestGraphStoreRoundTrip
+2026/12/30 14:39:44 [db] project task-link backfill: adopted 0 orphan task(s)
+--- PASS: TestGraphStoreRoundTrip (0.05s)
+PASS
+ok  	github.com/abdelrhmansilem/virusai/db	0.061s
+
+## objects created
+    nodes    |    messages    |       snapshots       
+-------------+----------------+-----------------------
+ agent_nodes | agent_messages | agent_graph_snapshots
+(1 row)
+
+         indexname          
+----------------------------
+ agent_graph_snapshots_pkey
+ agent_messages_pkey
+ agent_nodes_pkey
+ idx_agent_messages_pending
+ idx_agent_nodes_parent
+ idx_agent_nodes_task
+(6 rows)
+

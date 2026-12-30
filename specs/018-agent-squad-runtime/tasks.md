@@ -4,10 +4,10 @@
 
 ## Phase 1: Setup and data
 
-- [ ] T001 Create `db/migrations/0010_agent_graph.sql` with `agent_nodes`, `agent_messages`, `agent_graph_snapshots` and the two indexes; version prefix 0010.
-- [ ] T002 Add `db/agent_graph.go` with `InsertNode`, `UpdateStatus`, `ListByTask`, `InsertMessage`, `PendingFor`, `MarkRead`, `SaveSnapshot`, `LoadSnapshot`.
-- [ ] T003 Add `agent/graph_test.go` test `TestGraphStoreRoundTrip` using `skipWithoutDSN(t)`.
-- [ ] T004 Verify migration applies on an existing DB and a clean DB; record both in `verify/G-run.md`.
+- [x] T001 Create `db/migrations/0011_agent_graph.sql` with `agent_nodes`, `agent_messages`, `agent_graph_snapshots` and the two indexes. Numbering: `0010` is taken by `0010_agent_squad.sql` (016), so this file is 0011; the version prefix is the only deviation.
+- [x] T002 Add `db/agent_graph.go` with `InsertNode`, `UpdateStatus`, `ListByTask`, `InsertMessage`, `PendingFor`, `MarkRead`, `SaveSnapshot`, `LoadSnapshot`.
+- [x] T003 Add `agent/graph_test.go` test `TestGraphStoreRoundTrip` using `skipWithoutDSN(t)`. Landed as `db/agent_graph_test.go`: the store it exercises is in package `db`, and the package's own `testDSN(t)` is the local skip helper.
+- [x] T004 Verify migration applies on an existing DB and a clean DB; record both in `verify/G-run.md`.
 
 ## Phase 2: Graph core (US1, US4)
 
