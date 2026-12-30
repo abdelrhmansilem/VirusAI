@@ -29,14 +29,28 @@ const (
 
 // RunInfo is what run.json records (FR-018): what ran, on what, with which model,
 // at what cost, and why it stopped.
+//
+// A field the engine cannot answer is left out rather than written as zero, and
+// the two cost fields are the ones that matter: absent means not measured, not
+// free. A run.json that says a run cost nothing is a lie a reader has no way to
+// catch, so a caller that has no price for the profile leaves them nil.
 type RunInfo struct {
-	Status       string    `json:"status"`
-	Mode         string    `json:"mode"`
-	Targets      []string  `json:"targets"`
-	Model        string    `json:"model"`
-	TokenUsage   int64     `json:"token_usage"`
-	CostUSD      float64   `json:"cost_usd"`
-	BudgetUSD    float64   `json:"budget_usd"`
+	Status  string   `json:"status"`
+	Mode    string   `json:"mode"`
+	Targets []string `json:"targets"`
+	Model   string   `json:"model"`
+	// TokenUsage is the run's total from the activity ledger.
+	TokenUsage int64 `json:"token_usage"`
+	// CostUSD is measured spend; absent when no price is configured.
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// BudgetUSD is a spend ceiling; absent when the run was bounded in tokens and
+	// turns instead, which is what the engine actually enforces.
+	BudgetUSD *float64 `json:"budget_usd,omitempty"`
+	// BudgetTokens and BudgetTurns are the two dimensions the engine bounds a run
+	// by (agent.BudgetsFromEnv). They are what makes "did this run get enough"
+	// answerable from run.json.
+	BudgetTokens int64     `json:"budget_tokens"`
+	BudgetTurns  int64     `json:"budget_turns"`
 	FinishReason string    `json:"finish_reason"`
 	StartedAt    time.Time `json:"started_at,omitempty"`
 	FinishedAt   time.Time `json:"finished_at,omitempty"`

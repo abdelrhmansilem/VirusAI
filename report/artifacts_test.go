@@ -27,7 +27,8 @@ func artifactSet() ExportSet {
 		},
 		Run: RunInfo{
 			Status: "finished", Mode: "standard", Targets: []string{"app.example"}, Model: "claude",
-			TokenUsage: 123456, CostUSD: 1.25, BudgetUSD: 5, FinishReason: "goal met", Version: "0.2.0-beta.1",
+			TokenUsage: 123456, CostUSD: ptrFloat(1.25), BudgetUSD: ptrFloat(5), FinishReason: "goal met", Version: "0.2.0-beta.1",
+			BudgetTokens: 500000, BudgetTurns: 40,
 		},
 		GeneratedAt: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC),
 	}
@@ -168,3 +169,6 @@ func TestExecutiveReportWithoutCoverage(t *testing.T) {
 	}
 	t.Fatal("no executive report")
 }
+
+// ptrFloat is the pointer the optional cost fields take.
+func ptrFloat(f float64) *float64 { return &f }
