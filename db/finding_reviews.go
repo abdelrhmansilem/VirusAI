@@ -125,6 +125,13 @@ func (d *DB) WriteReviewAndTransition(ctx context.Context, w *ReviewWrite) (bool
 			return false, "", err
 		}
 	}
+	// T033: replay_stable is a claim about a replay, and a replay needs both the
+	// reproduction and a control baseline. The refusal names the missing half.
+	if w.Tier == TierReplayStable {
+		if ok, reason := replayAllowsStable(evidence); !ok {
+			return false, reason, nil
+		}
+	}
 	// T031: a review that asserts a tier goes through the one tier writer first,
 	// inside this same transaction. A refusal commits only the violation row it
 	// wrote and stops here, so a refused escalation leaves no review row behind.
