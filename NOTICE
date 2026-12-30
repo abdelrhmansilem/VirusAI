@@ -36,6 +36,14 @@ Strix v1.7.1 — agent orchestration design (Apache License 2.0)
   implementation of the same design; no Strix source is vendored, linked or
   executed, and no Strix runtime is installed.
 
+AgntX-Hunter - vulnerability family and class taxonomy (MIT License)
+  Source: https://github.com/Monesgoda/AgntX-Hunter, pentest/framework/catalog.py
+  Licence: MIT, https://opensource.org/license/mit (Copyright (c) 2026 mones goda mohamed)
+  Taken: the names of the nine vulnerability families and the class names inside each,
+  recorded as data in agent/families/manifest.json. No AgntX code is vendored, linked or
+  executed, and no AgntX runtime is installed; the manifest and the Go that reads it are
+  written for VirusAI.
+
 --------------------------------------------------------------------------------
 Trademarks and brand
 --------------------------------------------------------------------------------
