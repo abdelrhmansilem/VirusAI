@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -18,6 +19,12 @@ func notifyTestDB(t *testing.T) *DB {
 	t.Helper()
 	d, err := Open(testDSN(t))
 	if err != nil {
+		// A migration-state mismatch means the database answered and disagrees
+		// with this binary: skipping it would report a green for tests that ran
+		// nothing.
+		if errors.Is(err, ErrMigrationStateMismatch) {
+			t.Fatalf("test database disagrees with this binary's migrations: %v", err)
+		}
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
 	t.Cleanup(func() { d.Close() })

@@ -3,11 +3,18 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/abdelrhmansilem/virusai/db"
 )
+
+// testDBOpenIsFatal reports whether a failed open must fail the test rather than
+// skip it. A migration-state mismatch means the database answered and disagrees
+// with this binary: every test in the package would run nothing, and a skip
+// would report that as a green.
+func testDBOpenIsFatal(err error) bool { return errors.Is(err, db.ErrMigrationStateMismatch) }
 
 // testDB opens a DB connection, skipping if PG is unavailable.
 func testDB(t *testing.T) *db.DB {
@@ -18,6 +25,12 @@ func testDB(t *testing.T) *db.DB {
 	}
 	d, err := db.Open(dsn)
 	if err != nil {
+		// A migration-state mismatch is a broken environment, not an absent
+		// database: skipping it turns every test in the package into a false
+		// green. It names both files, so say it and stop.
+		if testDBOpenIsFatal(err) {
+			t.Fatalf("test database disagrees with this binary's migrations (drop the test database or check out the right branch): %v", err)
+		}
 		t.Skipf("postgres unavailable (%v)", err)
 	}
 	// Every caller opens its own pool, so the pool has to be returned: a test
