@@ -19,6 +19,10 @@ import (
 const (
 	// RoleMissingMarker is the run-header flag for a legacy task with no role row.
 	RoleMissingMarker = "role_missing"
+	// DefaultTaskRole is the role a task gets when the operator does not name
+	// one. It grants exactly what a role-less task receives today, so making the
+	// role explicit moves nothing about what a normal run can do.
+	DefaultTaskRole = "general"
 
 	toolCritiqueFinding     = "critique_finding"
 	toolValidateFinding     = "validate_finding"

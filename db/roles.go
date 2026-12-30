@@ -35,6 +35,12 @@ type Role struct {
 // (plan.md section 3), used by both SeedRoles and the state machine's
 // capability gate. prompt_key == role name: prompts stay in agent_prompts.
 var seededRoles = []Role{
+	// The default role for a task an operator creates. It grants exactly what a
+	// role-less task receives today - every family and every capability - because
+	// a role change must not move the tool set a normal run has. Separation of
+	// duties stays enforced by the finding state machine's actor checks, not by
+	// withholding the tools.
+	{Name: "general", PromptKey: "general", Capabilities: []string{CapabilityFind, CapabilityValidate, CapabilityReport, CapabilityManage}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting", "orchestration", "fs-read", "proxy-read", "browser-read", "ide", "squad"}},
 	{Name: "manager", PromptKey: "manager", Capabilities: []string{CapabilityManage, CapabilityReport}, ToolFamilies: []string{"orchestration", "hunting", "fs-read", "proxy-read"}},
 	{Name: "recon", PromptKey: "recon", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
 	{Name: "webapp", PromptKey: "webapp", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},

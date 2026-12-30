@@ -58,7 +58,7 @@ func TestFamilyRolesAreSeededFinders(t *testing.T) {
 		}
 	}
 
-	if got, want := len(seededRoles), 19; got != want {
+	if got, want := len(seededRoles), 20; got != want {
 		t.Errorf("seeded roles: want %d, got %d", want, got)
 	}
 }

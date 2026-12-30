@@ -1445,6 +1445,10 @@ type createTaskReq struct {
 	// Credentials: test accounts declared at creation (#3). An empty password means
 	// "agent generates": the agent registers that account and records it back.
 	Credentials []taskCredentialReq `json:"credentials,omitempty"`
+	// Role: the agent-squad role the task runs under (016). Omitted/empty = the
+	// default general role. A role-less task used to be the normal case, which
+	// left every operator-created task outside the role system entirely.
+	Role string `json:"role,omitempty"`
 }
 
 type taskCredentialReq struct {
@@ -1517,7 +1521,25 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	} else if !*gate {
 		log.Printf("[audit] task %q created with target_gate disabled (explicit waiver)", strings.TrimSpace(req.Name))
 	}
+	// The task's role decides which tools its runs get. An unknown or inactive
+	// role is refused here rather than silently stored: a task whose role cannot
+	// be resolved would fall to the floor role and quietly lose its tools.
+	taskRole := strings.TrimSpace(req.Role)
+	if taskRole == "" {
+		taskRole = DefaultTaskRole
+	}
+	if role, rerr := s.m.PG().GetRole(r.Context(), taskRole); rerr != nil {
+		writeErr(w, 500, "load role: "+rerr.Error())
+		return
+	} else if role == nil {
+		writeErr(w, 400, "unknown task role: "+taskRole)
+		return
+	} else if !role.Active {
+		writeErr(w, 400, "inactive task role: "+taskRole)
+		return
+	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{
+		Role: taskRole,
 		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
 		TimeoutSeconds: req.TimeoutSeconds, PlanHeartbeatSeconds: req.PlanHeartbeatSeconds, PlanQuietMode: req.PlanQuietMode,
