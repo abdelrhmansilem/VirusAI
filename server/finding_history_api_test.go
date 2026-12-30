@@ -55,13 +55,31 @@ func TestFindingStatusMoveRecordsHistory(t *testing.T) {
 		t.Fatalf("an unknown status was accepted: code=%d", code)
 	}
 
+	// The actor comes from the authenticated request, never from the body: a
+	// request that could name its own actor would make the trail worthless.
+	code, out = request(http.MethodPut, fmt.Sprintf("/api/findings/%d/status", id),
+		`{"status":"fixed","reason":"patched","actor":"someone-else","user":"someone-else"}`)
+	if code != http.StatusOK {
+		t.Fatalf("move with a body actor refused: code=%d out=%v", code, out)
+	}
+	events, _ = pg.TriageEvents(context.Background(), id, 10)
+	if len(events) != 2 {
+		t.Fatalf("expected two moves, got %+v", events)
+	}
+	if events[0].Actor == "someone-else" {
+		t.Fatalf("the body set the actor: %+v", events[0])
+	}
+	if events[0].Actor == "" {
+		t.Fatalf("the actor is empty; it must be the authenticated user: %+v", events[0])
+	}
+
 	// The event feed carries the triage trail alongside the lifecycle events.
 	code, out = request(http.MethodGet, fmt.Sprintf("/api/findings/%d/events", id), "")
 	if code != http.StatusOK {
 		t.Fatalf("events refused: code=%d out=%v", code, out)
 	}
 	triage, _ := out["triage"].([]any)
-	if len(triage) != 1 {
+	if len(triage) != 2 {
 		t.Fatalf("event feed does not carry the triage trail: %v", out)
 	}
 	if _, ok := out["history"]; !ok {
