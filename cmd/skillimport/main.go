@@ -44,9 +44,12 @@ Flags:
   --verify           recompute hashes and consistency, report drift
   --remove NAME      remove one manifest-known skill (dir + entry)
   --list             print the manifest table
+  --pack strix       import the Strix pack (005B) from --source
+  --source PATH      Strix repository root or its skills directory
+  --source-ref SHA   commit recorded as source_ref (default %s)
 
 Exit codes: 0 clean, 1 refused items or drift, 2 usage error.
-`, defaultSelection, defaultDest, defaultSrcRoot, defaultMCPs)
+`, defaultSelection, defaultDest, defaultSrcRoot, defaultMCPs, defaultStrixSourceRef)
 }
 
 func main() {
@@ -72,6 +75,9 @@ func run(args []string) int {
 	verify := fs.Bool("verify", false, "verify manifest vs disk")
 	remove := fs.String("remove", "", "remove one manifest-known skill")
 	list := fs.Bool("list", false, "list manifest entries")
+	pack := fs.String("pack", "", "source pack to import (005B: strix)")
+	source := fs.String("source", "", "pack source path (--pack strix: the Strix repo root or its skills dir)")
+	sourceRef := fs.String("source-ref", defaultStrixSourceRef, "source commit recorded in the manifest")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -101,6 +107,27 @@ func run(args []string) int {
 	case *list:
 		if err := runList(manifestPath); err != nil {
 			fmt.Fprintln(os.Stderr, "list:", err)
+			return 1
+		}
+		return 0
+	case *pack == defaultStrixPack:
+		// 005B: the same manifest writer, secret scanner and validators, a
+		// different source layout (flat files) and a conversion step.
+		opts := strixOptions{
+			source:       *source,
+			dest:         *dest,
+			manifestPath: manifestPath,
+			sourceRef:    *sourceRef,
+			dryRun:       *dryRun,
+			force:        *force,
+		}
+		res, err := runImportStrixPack(opts)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "import:", err)
+			return 2
+		}
+		res.print()
+		if len(res.Refused) > 0 {
 			return 1
 		}
 		return 0
