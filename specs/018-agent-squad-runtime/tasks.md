@@ -11,7 +11,7 @@
 
 ## Phase 2: Graph core (US1, US4)
 
-- [ ] T005 Define status constants and active/terminal sets in `agent/graph.go` (ported from `core/agents.py:25-38`, Apache notice in `NOTICE`).
+- [x] T005 Define status constants and active/terminal sets in `agent/graph.go` (ported from `core/agents.py:25-38`, Apache notice in `NOTICE`).
 - [ ] T006 Implement `Coordinator.Spawn` with role lookup, skill cap 5, depth 3, duplicate-task check and subset scope check.
 - [ ] T007 Implement `Coordinator.SetStatus`, `Graph`, `Reachability`, `TerminalNotice`.
 - [ ] T008 Implement `Coordinator.Send` and `ConsumePending` with priority ordering and terminal-target refusal.
