@@ -6,7 +6,7 @@
 
 - [x] T001 Inventory the source tree and write `docs/strix-skill-inventory.md` with category, name, frontmatter validity and size.
 - [x] T002 Record the actual skill count and reconcile it with the earlier estimate of 78.
-- [x] T003 Write `docs/strix-skill-conversion.md` with one rule per sandbox-only token (Caido, agent-browser, nmap, sqlmap, nuclei, ffuf, katana, subfinder, naabu, httpx, opengrep, python).
+- [x] T003 Write `docs/strix-skill-conversion.md` with one rule per sandbox-only token (Caido, agent-browser, nmap, sqlmap, nuclei, ffuf, katana, subfinder, naabu, httpx, opengrep, python), plus the tokens the same files use that the list missed: `exec_command`, `trivy`, `interactsh-client`, `hurl`, `ripgrep`.
 - [x] T004 Mark categories scan_modes, coordination and analysis as reference-only.
 
 ## Phase 2: Importer

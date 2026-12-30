@@ -137,24 +137,47 @@ leave `python -m` alone beyond the binary name, because `python3 -m` is the same
 Where: 3 files (`frameworks`, `tooling`, `vulnerabilities`).
 
 `exec_command` is Strix's shell tool. VirusAI has `bash` and the `term_*` tools. Rewrite `exec_command` to `bash` (or
-`term_run` where the skill is about a long-lived session). This token is not in T003's list but appears in the same
-sentences as tokens that are, so a conversion that leaves it is a conversion that ships a tool name that does not exist.
+`term_run` where the skill is about a long-lived session). It is not in T003's original list but it appears in the same
+sentences as tokens that are, and a conversion that leaves it ships a tool name that does not exist: the agent calls it,
+gets no such tool, and retries. It is part of the rule set now, not a follow-up.
 
-## Tokens the T003 list does not name
+### 14. `trivy` -> degraded, with the step named as unavailable
 
-Found while writing the rules above; recorded here because the importer will meet them. They need the parent's call on
-whether they extend T003's list or wait for a follow-up task.
+Where: 9 files across `frameworks`, `technologies`, `tooling`, `vulnerabilities` and `custom`.
 
-| Token | Files | In the VirusAI image? | Rule if it ships |
-|---|---:|---|---|
-| `exec_command` | 3 | n/a (it is a tool) | rewrite to `bash`/`term_run` (rule 13) |
-| `trivy` | 9 | no | degrade (`unmet_binary`) |
-| `interactsh-client` | 6 | no | degrade; no OAST client here |
-| `hurl` | 2 | no | degrade (`unmet_binary`) |
-| `ripgrep` | 2 | yes | keep, run through `bash` |
+Not installed in the image. The rule is not "try it and see": the skill says plainly that the tool is absent and either
+names the alternative VirusAI does have (for dependency and container scanning there is none today, so the honest text is
+that the step is unavailable in this environment and the finding has to be established another way, for example by
+reading the manifest and lockfile with `fs_read` and `bash`), or the skill is marked `degraded` with
+`unmet_binary: trivy` and kept out of the agent-facing list. A skill may not tell an agent to run a binary that will
+answer "command not found" and leave it to retry.
 
-The Strix sandbox is a superset of this image for scanning tools: four of the tokens above are absent here. The importer's
-PATH check is the authority for all of them, not this table.
+### 15. `interactsh-client` -> degraded, with the OAST step named as unavailable
+
+Where: 6 files across `tooling`, `vulnerabilities`, `protocols` and `cloud`.
+
+Not installed, and there is no out-of-band interaction server in this image. The same rule as trivy: the skill states
+that the OAST step is unavailable here and names what can still establish the finding (timing, error signatures, a
+callback to a host the tester controls), or it is marked `degraded` with `unmet_binary: interactsh-client`. A blind
+injection playbook whose only confirmation is a callback must not ship as if the callback were available.
+
+### 16. `hurl` -> degraded
+
+Where: 2 files (`tooling`).
+
+Not installed. The step it covers, replaying a request from a text description, is available through `proxy_send` and
+`proxy_replay`. The skill says that, and if the playbook depends on hurl's own assertion syntax the skill is marked
+`degraded` with `unmet_binary: hurl`.
+
+### 17. `ripgrep` -> keep
+
+Where: 2 files. Installed in the image. Keep the binary; runs through `bash`.
+
+## On rules 14-16 becoming fallbacks
+
+The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded
+decision is made from `PATH` at import time (FR-005), so a binary that appears turns these rules from "unavailable" into
+a plain keep. Until then the text says the tool is absent, because a skill that hedges is a skill an agent retries.
 
 ## Rules that apply to every token
 

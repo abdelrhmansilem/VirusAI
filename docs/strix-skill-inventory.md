@@ -14,10 +14,17 @@ strix/skills/<category>/<name>.md
 So the importer **converts** each file into a directory holding a `SKILL.md`; it does not copy directories. An importer
 written from the spec's wording alone would walk for `SKILL.md` files, find none, and report an empty pack.
 
-FR-001's glob `strix/strix/skills/**/*.md` also has one path segment too many when read from the repository root: the
-skills live at `strix/skills/**/*.md`. The importer takes `--source <path>`, so it should resolve the skills root from
-that argument (accepting `<source>/strix/skills` and a source that already points at the skills root) instead of
-hard-coding either glob.
+## The source path is wrong in the spec too, and this one is just as load-bearing
+
+FR-001 says the importer reads `strix/strix/skills/**/*.md`. Read from the repository root that path has one segment too
+many and matches nothing: the skills are at `strix/skills/**/*.md`. The doubled `strix/` only makes sense if the clone
+itself is named `strix`, which is a property of somebody's working directory, not of the repository. An importer written
+against the spec's literal glob would find zero files even after the directory-shape mistake was fixed, and would report
+a clean import of an empty pack.
+
+The fix is the same as for the shape: the importer takes `--source <path>` and resolves the skills root from that
+argument, accepting a source that is the repository root (`<source>/strix/skills`) and one that already points at the
+skills directory, and refusing with a named error when neither exists. It never hard-codes either glob.
 
 The repository root also has a `skills/` directory. Those are the nine Strix CLI skills for coding agents, which the
 spec puts out of scope. The importer must not read them.
