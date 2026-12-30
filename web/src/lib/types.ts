@@ -1794,3 +1794,38 @@ export interface AgentGraphView {
   total: number;
   active: number;
 }
+
+// 024 T023: the candidate ledger, as GET /api/ledger/candidates returns it.
+// Groups are ordered by root cause and candidates inside a group by creation, so
+// rendering the response as it arrives is enough to keep the view stable.
+export type LedgerActor = {
+  actor: string;
+  role: string;
+  dedup_outcome: string;
+  note?: string;
+  at: string;
+};
+
+export type LedgerCandidate = {
+  id: number;
+  dedup_key: string;
+  class: string;
+  target: string;
+  owner_role: string;
+  state: string;
+  evidence: string[];
+  created_at: string;
+  updated_at: string;
+  submissions: LedgerActor[];
+};
+
+export type LedgerGroup = {
+  root_cause: string;
+  candidates: LedgerCandidate[];
+};
+
+export type LedgerView = {
+  groups: LedgerGroup[];
+  total_candidates: number;
+  total_submissions: number;
+};

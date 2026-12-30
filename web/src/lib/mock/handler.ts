@@ -2411,6 +2411,79 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/sync/scopesentry/sync") return { synced: {}, companies: null, warnings: null, errors: null };
 
   // ── skills ──
+  // 024 T023: the candidate ledger. A stub with the same shape as the engine's
+  // response, so the view can be exercised with no backend: one root cause found
+  // by two actors, and a second cause on another target.
+  if (path === "/ledger/candidates" && m === "GET")
+    return {
+      groups: [
+        {
+          root_cause: "the q parameter is concatenated into the query",
+          candidates: [
+            {
+              id: 1,
+              dedup_key: "cand:9f2c1a",
+              class: "sqli",
+              target: "https://app.example/search",
+              owner_role: "family-injection",
+              state: "candidate",
+              evidence: ["evidence/req-1.txt"],
+              created_at: "2026-12-30T13:40:00Z",
+              updated_at: "2026-12-30T14:05:00Z",
+              submissions: [
+                { actor: "recon-a", role: "recon", dedup_outcome: "new", at: "2026-12-30T13:40:00Z" },
+                {
+                  actor: "family-injection-b",
+                  role: "family-injection",
+                  dedup_outcome: "duplicate",
+                  at: "2026-12-30T14:05:00Z",
+                },
+              ],
+            },
+            {
+              id: 2,
+              dedup_key: "cand:4b7e02",
+              class: "sqli",
+              target: "https://app.example/filter",
+              owner_role: "family-injection",
+              state: "candidate",
+              evidence: [],
+              created_at: "2026-12-30T13:52:00Z",
+              updated_at: "2026-12-30T13:52:00Z",
+              submissions: [
+                { actor: "code-auditor-c", role: "code-auditor", dedup_outcome: "new", at: "2026-12-30T13:52:00Z" },
+              ],
+            },
+          ],
+        },
+        {
+          root_cause: "the invoice id is not ownership-checked",
+          candidates: [
+            {
+              id: 3,
+              dedup_key: "cand:77aa10",
+              class: "idor",
+              target: "https://app.example/invoices/2",
+              owner_role: "family-access-auth",
+              state: "candidate",
+              evidence: ["evidence/resp-3.har"],
+              created_at: "2026-12-30T13:58:00Z",
+              updated_at: "2026-12-30T13:58:00Z",
+              submissions: [
+                {
+                  actor: "family-access-auth-d",
+                  role: "family-access-auth",
+                  dedup_outcome: "new",
+                  at: "2026-12-30T13:58:00Z",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      total_candidates: 3,
+      total_submissions: 4,
+    };
   if (path === "/skills" && m === "GET") return { skills: D.skills };
   if (path === "/skills/missing") return { missing: D.missingSkills };
   if (seg[0] === "skills" && seg[2] === "usage") return { calls: D.skillCalls };
