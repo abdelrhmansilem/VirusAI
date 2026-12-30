@@ -286,14 +286,40 @@ func extractToken(r *http.Request) string {
 	return ""
 }
 
+// tokenInQueryRoutes are the exact paths that may carry the session token as
+// ?token=, because the browser transport cannot set an Authorization header on
+// them: Server-Sent Events (EventSource) and the terminal WebSocket. The list
+// is explicit rather than suffix-based. A suffix rule silently covered any
+// future route whose path happened to end in /stream, /events or /ws, and it
+// let a token ride in a URL (and therefore into logs, history and Referer) on
+// routes that never needed it.
+var tokenInQueryRoutes = map[string]bool{
+	"/api/logs/stream":                 true,
+	"/api/traffic/stream":              true,
+	"/api/exploration/activity/stream": true,
+	"/api/events":                      true, // legacy SSE alias kept for older clients
+	"/api/pty":                         true, // terminal WebSocket
+	"/api/terminal/ws":                 true, // legacy terminal WebSocket alias
+}
+
+// isStreamingOrWSRoute reports whether path may authenticate with ?token=.
+// Routes are dual-mounted under /api/v1, so the version prefix is normalised
+// away before matching, and the two parameterised SSE routes are matched by
+// shape (/api/findings/{id}/events and /api/side-questions/{id}/events).
 func isStreamingOrWSRoute(path string) bool {
-	p := strings.ToLower(path)
-	return strings.HasSuffix(p, "/events") ||
-		strings.HasSuffix(p, "/stream") ||
-		strings.HasSuffix(p, "/ws") ||
-		strings.HasPrefix(p, "/api/pty") ||
-		strings.HasPrefix(p, "/api/terminal/ws") ||
-		strings.HasPrefix(p, "/api/events")
+	p := strings.ToLower(strings.TrimSuffix(path, "/"))
+	if p == "" {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/v1/") {
+		p = "/api/" + strings.TrimPrefix(p, "/api/v1/")
+	}
+	if tokenInQueryRoutes[p] {
+		return true
+	}
+	segs := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	return len(segs) == 4 && segs[0] == "api" && segs[2] != "" && segs[3] == "events" &&
+		(segs[1] == "findings" || segs[1] == "side-questions")
 }
 
 // tokenCookieSecure reports whether the request arrived over TLS. Secure is set
