@@ -41,6 +41,13 @@ var seededRoles = []Role{
 	// duties stays enforced by the finding state machine's actor checks, not by
 	// withholding the tools.
 	{Name: "general", PromptKey: "general", Capabilities: []string{CapabilityFind, CapabilityValidate, CapabilityReport, CapabilityManage}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting", "orchestration", "fs-read", "proxy-read", "browser-read", "ide", "squad"}},
+	// The floor role: a task with NO role row is held to this. Since creation now
+	// assigns the default role, it covers only rows that predate that default, so
+	// an old task cannot keep the full pre-016 tool set. It can do the one thing
+	// that gets it a role - spawn a task with one - and report, nothing else. It
+	// is deliberately not 'manager': a role-less task was never appointed to
+	// manage, and an audit that reads 'manager' would say it was.
+	{Name: "unassigned", PromptKey: "unassigned", Capabilities: []string{CapabilityManage, CapabilityReport}, ToolFamilies: []string{"orchestration"}},
 	{Name: "manager", PromptKey: "manager", Capabilities: []string{CapabilityManage, CapabilityReport}, ToolFamilies: []string{"orchestration", "hunting", "fs-read", "proxy-read"}},
 	{Name: "recon", PromptKey: "recon", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
 	{Name: "webapp", PromptKey: "webapp", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},

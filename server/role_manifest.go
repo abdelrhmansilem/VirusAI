@@ -26,7 +26,8 @@ const (
 	// RolelessFloorRole is the role a task with NO role row at all is held to.
 	// Since creation assigns DefaultTaskRole, this covers only rows that predate
 	// it: an old task must not keep the full pre-016 tool set just because it was
-	// created before roles existed.
+	// created before roles existed. It can spawn the task that will give it a
+	// role, and report - nothing else.
 	RolelessFloorRole = "unassigned"
 
 	toolCritiqueFinding     = "critique_finding"
@@ -113,7 +114,7 @@ func knownRoleNames(ctx context.Context, pg *db.DB) []string {
 	}
 	// Fall back to the seed names so a refusal is never silent even when the
 	// roles table is not readable. Kept local to avoid touching db/roles.go.
-	return []string{"manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"}
+	return []string{"unassigned", "manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"}
 }
 
 // manifestForRole loads a role and returns its capability + family sets. An
@@ -268,8 +269,10 @@ func roleResolverFromDB(pg *db.DB) agent.RoleResolver {
 // including the ones a role exists to withhold - the same class of hole as
 // widening scope by default.
 //
-// The floor is the `manager` role: it can manage (orchestration, so a legacy
-// task can still spawn and plan) and report, but it cannot find or validate.
+// The floor is the `unassigned` role: it can spawn (orchestration) and report,
+// which is the least that lets a task bootstrap itself out of the state, but it
+// cannot find or validate. It is not `manager`: a role-less task was never
+// appointed to manage, and the audit would read that as if it had been.
 // Dropping every gated tool instead was tried and is wrong for a different
 // reason: a role-less run lost spawn_task and the report tools, so it could not
 // even create the role-bearing task that would have given it a role. The header

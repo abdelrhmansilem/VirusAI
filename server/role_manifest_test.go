@@ -157,6 +157,7 @@ func TestRoleMissingFailsClosedAndIsFlagged(t *testing.T) {
 	tools := []actool.CoreTool{
 		actool.Build(actool.Spec{Name: "validate_finding"}),
 		actool.Build(actool.Spec{Name: "fs_read_home"}),
+		actool.Build(actool.Spec{Name: "spawn_task"}),
 	}
 	out := filterToolsForRun(runCtx, pg, tools)
 	// Fail closed to the named floor role: validate_finding needs the validate
@@ -169,8 +170,11 @@ func TestRoleMissingFailsClosedAndIsFlagged(t *testing.T) {
 	if kept["validate_finding"] {
 		t.Fatal("a role-missing task reached validate_finding: default-open")
 	}
-	if !kept["fs_read_home"] {
-		t.Fatal("a role-missing task lost fs_read_home; the floor role should keep its families")
+	if kept["fs_read_home"] {
+		t.Fatal("a role-missing task reached fs_read_home; the floor role is minimal, not manager")
+	}
+	if !kept["spawn_task"] {
+		t.Fatal("a role-missing task lost spawn_task; it could never bootstrap a role of its own")
 	}
 	if got := RunHeaderMarker(ri); got != "role_missing" {
 		t.Fatalf("run header marker = %q, want role_missing", got)
