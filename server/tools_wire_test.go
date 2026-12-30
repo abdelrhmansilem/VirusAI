@@ -28,7 +28,7 @@ func TestWireTools(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	defer pg.Close()
 
@@ -113,7 +113,7 @@ func TestHealListTaskCredentialsSchema(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	t.Cleanup(func() { pg.Close() })
 	s := &Server{m: &Manager{pg: pg}}

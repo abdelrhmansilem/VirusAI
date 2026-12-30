@@ -12,7 +12,7 @@ import (
 func TestSkillGapsReport(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 	task, err := m.CreateTask("skill gaps", "goal", nil, 0, 0)

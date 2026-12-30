@@ -58,7 +58,7 @@ func TestScopeLoaderWithTaskFailClosed(t *testing.T) {
 func TestScopeLoaderWithTaskPerTaskScopesAndRescope(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
-		t.Skipf("postgres unavailable (%v)", err)
+		skipUnavailable(t, err)
 	}
 	defer m.Close()
 

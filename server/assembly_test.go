@@ -37,7 +37,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	defer pg.Close()
 
@@ -112,7 +112,7 @@ func TestSC002DisabledSkillAbsentFromNextSession(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	// Do NOT defer pg.Close(): t.Cleanup (restore) runs after defers, so closing
 	// here would make the restore fail on a closed pool. Close inside the restore
@@ -263,7 +263,7 @@ func TestD3bPerToolMCPVisibility(t *testing.T) {
 	}
 	pg, err := db.Open(dsn)
 	if err != nil {
-		t.Skipf("postgres unavailable (%v) — skipping", err)
+		skipUnavailable(t, err)
 	}
 	defer pg.Close()
 	// server.TestMain sets a fixed VIRUSAI_SECRET_KEY but does not initialise it
