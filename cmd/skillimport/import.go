@@ -623,20 +623,28 @@ func runVerify(manifestPath, dest string) error {
 		// name rather than the whole of it. Comparing the two as if every entry were
 		// first-party reported all 67 pack skills as MISSING on a freshly imported,
 		// untouched pack - drift that did not exist.
+		// The manifest dir is the authority on where the skill lives, and it has two
+		// shapes: a first-party entry stores the full path it was imported to, a pack
+		// entry stores the relative "<pack>/<category>/<source-name>". A relative dir is
+		// joined to dest; an absolute one is used as it is.
 		rel := e.Dir
 		if rel == "" {
 			rel = e.Name
 		}
-		dir := filepath.Join(dest, filepath.FromSlash(rel))
+		dir := filepath.FromSlash(rel)
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(dest, dir)
+		}
 		if !dirExists(dir) {
 			fmt.Printf("MISSING  %s (%s)\n", e.Name, rel)
 			missing++
 			continue
 		}
-		base := filepath.Base(filepath.FromSlash(rel))
-		switch {
-		case rel == e.Name, strings.Contains(rel, "/") && strings.HasSuffix(e.Name, "-"+base):
-		default:
+		// A first-party skill's directory is named exactly like the entry. A pack
+		// skill's basename is its source name, which is the suffix of
+		// "<category>-<source-name>".
+		base := filepath.Base(dir)
+		if base != e.Name && !strings.HasSuffix(e.Name, "-"+base) {
 			fmt.Printf("MODIFIED %s: manifest dir %s does not match name\n", e.Name, rel)
 			modified++
 			continue
