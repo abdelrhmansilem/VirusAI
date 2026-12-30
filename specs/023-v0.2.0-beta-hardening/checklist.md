@@ -18,7 +18,7 @@ evidence path is filled in. `Open` / `Fixed` / `Carried` are the only allowed st
 | 8 | Keys written beside the exe | T030, T033 | Bundle extraction leaves no `*.key` beside exe | | Open |
 | 9 | Install slow, no detail | T042 | Named stages visible; page states size/duration | | Open |
 | 10 | Installed + standalone silent conflict | T041 | Dialog appears; no silent no-window exit | | Open |
-| 11 | Security Browser not ready | T043 | Hidden or badged "Coming soon" | | Open |
+| 11 | Security Browser not ready | T043 | Hidden or badged "Coming soon" | Resolved by the pane shipping, not by a badge: the 0.1.0 placeholder is gone and `/function/browser` renders the real `BrowserPane` (sidebar entry "Browser", `web/src/navigation/sidebar/sidebar-items.ts:75`). `rg -i "coming soon|not ready|planned for|v0.3"` over that page returns nothing. Badging a working feature as unfinished would be the same lie in the other direction. | Open |
 | 12 | Supported systems unclear | T062 | Page states Windows x64, Linux x64/ARM64, macOS request-only | | Open |
 | 13 | No OG/Twitter card | T060 | `curl` shows og/twitter tags | | Open |
 | 14 | Downloads in landing-page repo; unlinked files | T053, T062, T072 | Every artifact linked; checksum file linked | | Open |

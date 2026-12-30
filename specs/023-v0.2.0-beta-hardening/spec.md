@@ -1,4 +1,4 @@
-﻿# Feature Specification: v0.2.0-beta.1 Release Hardening
+# Feature Specification: v0.2.0-beta.1 Release Hardening
 
 **Feature Branch**: `023-v0.2.0-beta-hardening`
 **Created**: 2026-11-25
@@ -52,7 +52,7 @@ Out of scope:
 | 8 | Engine bundle writes keys beside the exe | FR-009 |
 | 9 | Install takes 4-5 min with no detail | FR-010 |
 | 10 | Installed + portable run conflict silently | FR-011 |
-| 11 | Security Browser page not ready | FR-012 |
+| 11 | Security Browser page not ready | FR-012 (resolved by the pane shipping) |
 | 12 | Supported operating systems unclear | FR-013 |
 | 13 | Shared link has no OG/Twitter card | FR-014 |
 | 14 | Downloads hosted in `Web-Landing-page-VirusAi`; unlinked artifacts | FR-015 |
@@ -202,8 +202,11 @@ read the `[pg] database config source` line.
   MUST state install size and expected duration.
 - **FR-011**: A second instance MUST NOT fail silently. The desktop MUST detect an engine already
   listening, show a dialog, and offer to open the running instance or start on free ports.
-- **FR-012**: Security Browser MUST be hidden from the sidebar or marked "Coming soon"; the page must
-  not present itself as a shipped capability.
+- **FR-012**: No page may present an unbuilt capability as shipped. The placeholder this requirement
+  was written for (the 0.1.0 "Security Browser" page) no longer exists: `/function/browser` now renders
+  the real browser pane, which ships in this beta. The requirement therefore stands as a rule for any
+  future page, and is satisfied for this one by the pane existing rather than by badging a working
+  feature as unfinished.
 - **FR-013**: The landing page MUST state supported systems exactly: Windows x64, Linux x64/ARM64;
   macOS request-only; no Windows ARM64.
 - **FR-014**: The landing page MUST include OG and Twitter meta tags and a 1200x630 image.
