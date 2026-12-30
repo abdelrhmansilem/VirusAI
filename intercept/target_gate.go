@@ -27,6 +27,9 @@ const (
 	// TargetMutatingNotAllowed is a mutating verb on an engagement that did not
 	// opt into mutating probes, or opted into other methods (024 T051).
 	TargetMutatingNotAllowed = "TARGET_MUTATING_NOT_ALLOWED"
+	// TargetMutatingStaged is a mutating verb on an engagement that opted in: the
+	// request was recorded instead of sent (024 T051b).
+	TargetMutatingStaged = "TARGET_MUTATING_STAGED"
 )
 
 // maxUnpinnedTargets is how many distinct targets without a covering pin one
@@ -49,6 +52,11 @@ type targetStore interface {
 	// scope rows and no scope inherited from a source task. The proxy scope gate
 	// admits no host for it, so no approval on it could ever be honoured.
 	ScopeEmpty(scope db.TargetScopeRef) (bool, error)
+	// StageProbe records a mutating request instead of sending it, and
+	// TakeReleasedProbe consumes a released one so it is sent exactly once
+	// (024 T051b).
+	StageProbe(scope db.TargetScopeRef, p db.StagedProbe) (int64, error)
+	TakeReleasedProbe(scope db.TargetScopeRef, method, url string) (bool, error)
 	// MutatingPolicy returns whether the engagement opted into mutating probes and
 	// which methods the opt-in covers (024 T051). Both are needed: the flag alone
 	// allows nothing.
@@ -74,6 +82,17 @@ func (s dbTargetStore) BlockRules(scope db.TargetScopeRef) ([]db.AssetInterceptR
 		return nil, err
 	}
 	return append(rules, block...), nil
+}
+
+// StageProbe records a mutating request for the engagement it belongs to.
+func (s dbTargetStore) StageProbe(scope db.TargetScopeRef, p db.StagedProbe) (int64, error) {
+	p.TaskID = scope.TaskID
+	return s.d.StageProbe(context.Background(), p)
+}
+
+// TakeReleasedProbe spends a released request of this engagement, if one matches.
+func (s dbTargetStore) TakeReleasedProbe(scope db.TargetScopeRef, method, url string) (bool, error) {
+	return s.d.TakeReleasedProbe(context.Background(), scope.TaskID, method, url)
 }
 
 // MutatingPolicy reads the engagement's opt-in. A conversation has no mutating
@@ -239,6 +258,35 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 				}
 			}
 			return c.block(TargetMutatingNotAllowed, "mutating_not_allowed", first, reason)
+		}
+		// 024 T051b / FR-011: an opted-in mutating request is staged, not sent. A
+		// released request that matches this one exactly is spent here, so it runs
+		// once; anything else is recorded and the run moves on. The run never waits
+		// for a person - that is what staging buys over an approval.
+		url := ""
+		if len(c.urls) > 0 {
+			url = c.urls[0]
+		}
+		spent, serr := i.targets.TakeReleasedProbe(c.ref, method, url)
+		if serr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the staged-probe list could not be read: "+serr.Error())
+		}
+		if !spent {
+			id, perr := i.targets.StageProbe(c.ref, db.StagedProbe{
+				Method:  method,
+				URL:     url,
+				Host:    first.Host,
+				Port:    first.Port,
+				Tool:    c.tool,
+				Request: append([]byte(nil), c.input...),
+				Reason:  fmt.Sprintf("%s %s on an engagement that opted into mutating probes; staged for an operator to release", method, url),
+			})
+			if perr != nil {
+				return c.block(TargetGateUnavailable, "gate_unavailable", first, "the request could not be staged: "+perr.Error())
+			}
+			return c.block(TargetMutatingStaged, "mutating_staged", first, fmt.Sprintf(
+				"%s %s was recorded as staged probe #%d and was not sent. The engagement opted into mutating probes, and a mutating request is staged: an operator releases it (virusai staged-probes -task %d -release %d), and nothing releases it automatically.",
+				method, url, id, c.ref.TaskID, id))
 		}
 	}
 	rules, err := i.targets.BlockRules(c.ref)

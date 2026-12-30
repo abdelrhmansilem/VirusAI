@@ -17,16 +17,18 @@ import (
 // fakeStore is the gate's store without a database. approve and revoke do what
 // the decide endpoint and the revoke route do to the pins.
 type fakeStore struct {
-	mu      sync.Mutex
-	rules   []db.AssetInterceptRule
-	pins    []*db.TargetPin
-	exempt  []db.TargetExemption
-	exact   []string         // the engagement's exact-endpoint profile
-	mutate  bool             // the engagement's mutating opt-in
-	methods []string         // the methods that opt-in covers
-	fail    map[string]error // by method name
-	reads   int
-	logged  []db.TargetDecision
+	mu       sync.Mutex
+	rules    []db.AssetInterceptRule
+	pins     []*db.TargetPin
+	exempt   []db.TargetExemption
+	exact    []string         // the engagement's exact-endpoint profile
+	mutate   bool             // the engagement's mutating opt-in
+	methods  []string         // the methods that opt-in covers
+	staged   []db.StagedProbe // mutating requests recorded instead of sent
+	released map[string]bool  // released requests the fake will spend, keyed method+" "+url
+	fail     map[string]error // by method name
+	reads    int
+	logged   []db.TargetDecision
 }
 
 func (s *fakeStore) read(method string) error {
@@ -54,6 +56,30 @@ func (s *fakeStore) ActivePins(_ db.TargetScopeRef, host string, port int) ([]*d
 	}
 	slices.SortFunc(out, func(a, b *db.TargetPin) int { return b.Port - a.Port })
 	return out, nil
+}
+
+func (s *fakeStore) StageProbe(_ db.TargetScopeRef, p db.StagedProbe) (int64, error) {
+	if err := s.read("StageProbe"); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.staged = append(s.staged, p)
+	return int64(len(s.staged)), nil
+}
+
+func (s *fakeStore) TakeReleasedProbe(_ db.TargetScopeRef, method, url string) (bool, error) {
+	if err := s.read("TakeReleasedProbe"); err != nil {
+		return false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := method + " " + url
+	if s.released[key] {
+		delete(s.released, key)
+		return true, nil
+	}
+	return false, nil
 }
 
 func (s *fakeStore) MutatingPolicy(db.TargetScopeRef) (bool, []string, error) {
