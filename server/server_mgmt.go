@@ -1272,7 +1272,12 @@ func (s *Server) fsUpdateSkillMeta(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	skillMD := filepath.Join(s.skillDir, name, "SKILL.md")
+	skillDir, ok := s.skillDirForName(name)
+	if !ok {
+		writeErr(w, 404, "skill not found")
+		return
+	}
+	skillMD := filepath.Join(skillDir, "SKILL.md")
 	raw, err := os.ReadFile(skillMD)
 	if err != nil {
 		writeErr(w, 404, "skill not found")
