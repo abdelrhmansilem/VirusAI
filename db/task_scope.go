@@ -118,19 +118,29 @@ ON CONFLICT DO NOTHING`
 	return rows > 0, err
 }
 
+// ErrAutoScopeRefused marks an observed host that was not recorded as scope
+// because it sits outside the operator's declared scope. The asset itself is
+// still recorded; only the scope row is refused, so the ceiling never moves.
+var ErrAutoScopeRefused = errors.New("auto scope refused")
+
 // addAutoRow records an observed host only when the host is already inside the
 // operator's declared scope. An 'auto' row is a note about what a tool saw, not
 // an authorisation: if the host is outside the ceiling the row is not written at
-// all, so no amount of scanning can move the boundary the proxy enforces. The
-// refusal is silent on purpose - a scan that finds a third-party host must keep
-// going, it just does not get to claim it.
+// all, so no amount of scanning can move the boundary the proxy enforces.
+//
+// The refusal is reported, not swallowed. Returning nil made a refused host
+// indistinguishable from a recorded one: coverage came up short with nothing
+// saying why, and the caller could not tell the operator that a host it found
+// was left outside the scope on purpose. The caller keeps scanning; it just has
+// a named reason to show.
 func (s *AssetStore) addAutoRow(ts TaskScope) error {
 	kind, value := strings.ToLower(strings.TrimSpace(ts.Kind)), strings.TrimSpace(ts.Domain)
 	if kind == "ip" || kind == "cidr" {
 		value = strings.TrimSpace(ts.Net)
 	}
 	if err := s.CheckAgentScopeWithinCeiling(ts.TaskID, kind, value); err != nil {
-		return nil
+		return fmt.Errorf("%w: %s %q was not added to the task scope; the asset stays recorded and the scope does not move: %w",
+			ErrAutoScopeRefused, kind, value, err)
 	}
 	return s.upsertTaskScope(ts)
 }
