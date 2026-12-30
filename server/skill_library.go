@@ -196,7 +196,7 @@ func canonicalSkillMDContent(raw []byte) []byte {
 // directory or file counts as modified — the skill cannot be served as
 // recorded.
 func SkillEntryModified(e LibraryEntry, skillsDir string) bool {
-	raw, err := os.ReadFile(filepath.Join(skillsDir, e.Name, "SKILL.md"))
+	raw, err := os.ReadFile(filepath.Join(libraryEntryDir(skillsDir, e), "SKILL.md"))
 	if err != nil {
 		return true
 	}
@@ -204,11 +204,51 @@ func SkillEntryModified(e LibraryEntry, skillsDir string) bool {
 	return hex.EncodeToString(sum[:]) != e.SHA256
 }
 
+// libraryEntryDir resolves where a manifest row lives under skillsDir.
+//
+// The manifest dir has two shapes. A first-party row stores the full path it was
+// imported to; a pack row stores the relative "<pack>/<category>/<source-name>".
+// A relative dir is joined to skillsDir, an absolute one is used as it is.
+func libraryEntryDir(skillsDir string, e LibraryEntry) string {
+	// A first-party row is served from <skillsDir>/<name> when that directory is
+	// there, whatever absolute path the row recorded at import time - the manifest
+	// may have been written on another machine.
+	if e.Name != "" {
+		if dir := filepath.Join(skillsDir, e.Name); dirExistsAt(dir) {
+			return dir
+		}
+	}
+	rel := e.Dir
+	if rel == "" {
+		rel = e.Name
+	}
+	dir := filepath.FromSlash(rel)
+	if filepath.IsAbs(dir) {
+		return dir
+	}
+	return filepath.Join(skillsDir, dir)
+}
+
+// dirExistsAt reports whether path is a directory.
+func dirExistsAt(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// libraryEntryNameMatchesDir reports whether a row's name agrees with where it
+// lives. A first-party row's directory is named exactly like the entry; a pack
+// row's basename is the source name, which is the suffix of
+// "<category>-<source-name>".
+func libraryEntryNameMatchesDir(e LibraryEntry) bool {
+	base := filepath.Base(filepath.FromSlash(e.Dir))
+	return base == e.Name || strings.HasSuffix(e.Name, "-"+base)
+}
+
 // ValidateLibraryEntry checks the structural contract of one manifest row:
-// name == directory base name, the FR-001 trust vocabulary, and a full-hash
+// name agreeing with the directory, the FR-001 trust vocabulary, and a full-hash
 // sha256. Returns the reason string when invalid, "" when fine.
 func ValidateLibraryEntry(e LibraryEntry) string {
-	if base := filepath.Base(filepath.FromSlash(e.Dir)); base != e.Name {
+	if !libraryEntryNameMatchesDir(e) {
 		return "name " + e.Name + " does not match dir " + e.Dir
 	}
 	if !libraryTrustVocabulary[e.Trust] {
