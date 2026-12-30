@@ -362,6 +362,18 @@ type RecordFindingInput struct {
 	Scoring Scoring
 	// Confidence is high/medium/low (020b FR-003); CWE is optional.
 	Confidence, CWE string
+	// PoELevel and EvidenceQuotes are what the false-positive gate reads (020b
+	// T011-T015). They are not columns of their own: the verdict they produce is.
+	PoELevel      int
+	EvidenceQuotes []string
+	// Verification is the gate's verdict, written with the finding (T014).
+	Verification Verification
+}
+
+// Verification is the gate's verdict on one finding.
+type Verification struct {
+	Status string
+	Note   string
 }
 
 // Scoring is the engine-computed CVSS result stored with a finding.
@@ -442,8 +454,8 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 	if in.Scoring.Scored() {
 		score = in.Scoring.Score
 	}
-	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by,cvss_vector,cvss_score,confidence,cwe_id)
-VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker, in.Scoring.Vector, score, in.Confidence, in.CWE).Scan(&out.FindingID); err != nil {
+	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by,cvss_vector,cvss_score,confidence,cwe_id,poe_level,verification_status,verification_note)
+VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,COALESCE(NULLIF($18,''),'unverified'),$19) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker, in.Scoring.Vector, score, in.Confidence, in.CWE, in.PoELevel, in.Verification.Status, in.Verification.Note).Scan(&out.FindingID); err != nil {
 		return nil, err
 	}
 	if err := recordScoreOverridesTx(ctx, tx, out.FindingID, in.ScoreOverrides, in.Worker); err != nil {

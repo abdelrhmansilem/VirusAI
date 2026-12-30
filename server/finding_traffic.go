@@ -20,7 +20,13 @@ import (
 )
 
 func (s *Server) evidenceStore() *evidence.Store {
-	return evidence.New(s.m.pg, s.m.traffic, filepath.Join(s.m.dir, "evidence"))
+	st := evidence.New(s.m.pg, s.m.traffic, filepath.Join(s.m.dir, "evidence"))
+	// 020b T011-T015: the false-positive gate sits in front of the finding write.
+	// Off by default; shadow and enforce are opt-in per deployment.
+	if mode := findingGateMode(); mode != "off" {
+		st.SetGate(findingGate{s: s, mode: mode})
+	}
+	return st
 }
 
 // Add only new optional properties; preserve edited descriptions, existing
