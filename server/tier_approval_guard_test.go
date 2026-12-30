@@ -41,6 +41,52 @@ func TestNoAgentToolWritesTheLadder(t *testing.T) {
 	t.Logf("checked %d tools: %s", len(names), strings.Join(names, ", "))
 }
 
+// TestOnlyTheTierWriterWritesTheColumn is the guard that does not depend on a
+// name: whatever a future tool is called, it has to write SQL to set the tier, and
+// the only place that does is the tier writer. A second writer fails here even if
+// it is called something innocuous.
+func TestOnlyTheTierWriterWritesTheColumn(t *testing.T) {
+	allowed := map[string]bool{
+		filepath.Join("db", "finding_tier_writer.go"): true, // the one writer
+	}
+	root := ".."
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", ".next", "vendor", "dist", "build":
+				return fs.SkipDir
+			}
+			return nil
+		}
+		// Migrations create the column; they do not write it at runtime.
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		text := strings.ToUpper(string(raw))
+		// Match the statement, not the phrase: a doc comment saying "can set
+		// validation_tier to approved" is not a write.
+		writes := strings.Contains(text, "SET VALIDATION_TIER=$") || strings.Contains(text, "INSERT INTO FINDING_TIER_EVENTS(")
+		if writes && !allowed[rel] {
+			t.Errorf("%s writes findings.validation_tier or finding_tier_events; the only writer is db/finding_tier_writer.go, so the ladder has one decision point", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the source tree: %v", err)
+	}
+}
+
 // TestOnlyTheOperatorEndpointDecidesATier scans the source tree: db.DecideTier
 // sets approved or rejected, and the only place that calls it is the operator
 // endpoint. A second caller fails this test, which is the point: the rule is
@@ -77,8 +123,17 @@ func TestOnlyTheOperatorEndpointDecidesATier(t *testing.T) {
 			return err
 		}
 		scanned++
-		if strings.Contains(string(raw), "DecideTier(") && !allowed[rel] {
-			t.Errorf("%s calls DecideTier; only the operator endpoint may decide a tier, and it is the one thing that separates a scanner from an intruder", rel)
+		for _, line := range strings.Split(string(raw), "\n") {
+			if !strings.Contains(line, "DecideTier(") {
+				continue
+			}
+			// A definition is not a call.
+			if strings.Contains(line, "func ") {
+				continue
+			}
+			if !allowed[rel] {
+				t.Errorf("%s calls DecideTier; only the operator endpoint may decide a tier, and it is the one thing that separates a scanner from an intruder", rel)
+			}
 		}
 		return nil
 	})
