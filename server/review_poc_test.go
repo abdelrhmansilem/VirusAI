@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abdelrhmansilem/virusai/db"
 )
@@ -85,6 +86,14 @@ func TestValidatePocWithAnEnrolledCanary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// T032c: the guard's own record is what makes the fetch a fact.
+	var taskID int64
+	if err := pg.QueryRow(`SELECT COALESCE(task_id, 0) FROM findings WHERE id=$1`, id).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.InsertGuardAudit(ctx, taskID, time.Now().Unix(), "WebFetch", "allow", "", "curl https://poc-api.example.test/p"); err != nil {
+		t.Fatal(err)
+	}
 
 	code, out := post(fmt.Sprintf(`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],`+
 		`"poc_artifact":"poc/11","replay_artifact":"clean/11","verdict":"reproduced","tier":"poc_verified",`+
@@ -142,5 +151,37 @@ func TestValidatePocWithoutAnyCanaryExplainsItself(t *testing.T) {
 	}
 	if tier != db.TierSpecialistValidated || !strings.Contains(blocked, "not enrolled") {
 		t.Fatalf("finding tier=%q blocked=%q", tier, blocked)
+	}
+}
+
+// With a live canary but no guard record of the fetch, the claim is refused with
+// a reason that names the task and the host.
+func TestValidatePocWithoutAGuardWitness(t *testing.T) {
+	pg, id, post := pocHarness(t)
+	ctx := context.Background()
+	t.Cleanup(func() { _, _ = pg.Exec(`DELETE FROM canaries WHERE host='poc-noguard.example.test'`) })
+	if ok, reason, err := pg.SetTier(ctx, id, "finder", "recon", db.TierSpecialistValidated, "mine", "[]", true); err != nil || !ok {
+		t.Fatalf("specialist_validated: %s %v", reason, err)
+	}
+	c, err := pg.EnrollCanary(ctx, db.CanaryEnroll{Host: "poc-noguard.example.test", Token: "poc-noguard-tok-1", Actor: "subject=owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := post(fmt.Sprintf(`{"gates":[{"name":"replay","result":"pass"},{"name":"impact","result":"pass"}],`+
+		`"poc_artifact":"poc/13","replay_artifact":"clean/13","verdict":"reproduced","tier":"poc_verified",`+
+		`"canary_id":%d,"gateway_evidence":"gateway/13"}`, c.ID))
+	if code != http.StatusOK {
+		t.Fatalf("the review itself should stand: code=%d out=%v", code, out)
+	}
+	reason, _ := out["poc_blocked_reason"].(string)
+	if !strings.Contains(reason, "no allowed guard_audit entry") || !strings.Contains(reason, "poc-noguard.example.test") {
+		t.Fatalf("poc_blocked_reason = %q", reason)
+	}
+	var tier string
+	if err := pg.QueryRow(`SELECT COALESCE(validation_tier,'') FROM findings WHERE id=$1`, id).Scan(&tier); err != nil {
+		t.Fatal(err)
+	}
+	if tier != db.TierSpecialistValidated {
+		t.Fatalf("tier moved without a witness: %q", tier)
 	}
 }

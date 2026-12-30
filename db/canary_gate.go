@@ -14,6 +14,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // canaryAllowsPoc reports whether canaryID may back poc_verified for findingID.
@@ -31,10 +32,11 @@ func canaryAllowsPoc(ctx context.Context, q findingViewQuerier, findingID, canar
 	}
 	var canaryTask int64
 	var host, path string
+	var enrolledAt time.Time
 	var revoked sql.NullTime
 	err := q.QueryRowContext(ctx, `
-SELECT COALESCE(task_id, 0), host, path, revoked_at FROM canaries WHERE id=$1`, canaryID).
-		Scan(&canaryTask, &host, &path, &revoked)
+SELECT COALESCE(task_id, 0), host, path, enrolled_at, revoked_at FROM canaries WHERE id=$1`, canaryID).
+		Scan(&canaryTask, &host, &path, &enrolledAt, &revoked)
 	if err == sql.ErrNoRows {
 		return false, fmt.Sprintf("canary %d is not enrolled; an operator has to enroll it in their own application first", canaryID), nil
 	}
@@ -46,6 +48,36 @@ SELECT COALESCE(task_id, 0), host, path, revoked_at FROM canaries WHERE id=$1`, 
 	}
 	if canaryTask != 0 && canaryTask != taskID {
 		return false, fmt.Sprintf("canary %d is enrolled for another engagement, so it cannot verify this finding", canaryID), nil
+	}
+	// T032c: the fetch has to be in the guard's own record, not only in the
+	// validator's evidence. A path a caller typed proves that someone can type;
+	// an allowed tool call that names the canary proves the fetch happened.
+	if taskID <= 0 {
+		return false, fmt.Sprintf("finding %d has no task, so there is no guard record that could witness the canary fetch", findingID), nil
+	}
+	return canaryFetchWitness(ctx, q, taskID, canaryID, host, enrolledAt)
+}
+
+// canaryFetchWitness looks for one allowed tool call on the finding's own task,
+// recorded after the canary was enrolled, whose command reaches the canary host.
+//
+// The command check is the part that carries weight. An allowed entry on its own
+// proves only that some gated tool ran; the host in the command is what ties
+// that call to this canary.
+func canaryFetchWitness(ctx context.Context, q findingViewQuerier, taskID, canaryID int64, host string, enrolledAt time.Time) (bool, string, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `
+SELECT count(*) FROM guard_audit
+WHERE task_id = $1
+  AND action = 'allow'
+  AND ts >= $2
+  AND position(lower($3) in lower(command)) > 0`,
+		taskID, enrolledAt.Unix(), host).Scan(&n)
+	if err != nil {
+		return false, "", err
+	}
+	if n == 0 {
+		return false, fmt.Sprintf("no allowed guard_audit entry for task %d after canary %d was enrolled whose command reaches %s", taskID, canaryID, host), nil
 	}
 	return true, "", nil
 }
