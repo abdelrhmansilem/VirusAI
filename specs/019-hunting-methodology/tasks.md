@@ -38,7 +38,7 @@
 
 ## Phase 5: Prompt port and gates
 
-- [ ] T023 Port root directive, vulnerability focus, multi-agent rules and scan-mode text; add Apache-2.0 notice to NOTICE.
+- [x] T023 Root directive, vulnerability focus, multi-agent rules and scan-mode text - written as an **equivalent, not a port**. Strix's prompt text is not in this repository, and copying another product's prompt into it would be a licensing question on top of an availability question, so `agent/root_directive.go` states the same four things against our own mechanism: the authorization boundary, what counts as a finding here (a demonstrated outcome, with the count and the denominator), how root shares work with the hunters it spawns (one job each, amendments instead of repetition, check the coverage ledger before assigning), and the mode's phases, box and skips generated from `scanPlans` so the text cannot drift from the engine. `RootSystemPrompt` appends it after the editable body, the same way the hunter and traffic blocks are appended, so a prompt edit cannot drop it. No NOTICE line is owed for prompts, because no Strix prompt text was copied; if the Strix engine is ever bundled (021), the attribution belongs there.
 - [ ] T024 Remove Strix's "2000+ steps / never give up" wording; replace with budget-bounded persistence and pivot guidance.
 - [ ] T024b Assert rendered prompt size stays under the configured prompt budget for every role and mode.
 - [ ] T025 Add `web/src/pages/ThreatModel.tsx` and `web/src/pages/Coverage.tsx` plus routes.
