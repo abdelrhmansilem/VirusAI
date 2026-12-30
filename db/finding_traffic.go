@@ -364,7 +364,7 @@ type RecordFindingInput struct {
 	Confidence, CWE string
 	// PoELevel and EvidenceQuotes are what the false-positive gate reads (020b
 	// T011-T015). They are not columns of their own: the verdict they produce is.
-	PoELevel      int
+	PoELevel       int
 	EvidenceQuotes []string
 	// Verification is the gate's verdict, written with the finding (T014).
 	Verification Verification
