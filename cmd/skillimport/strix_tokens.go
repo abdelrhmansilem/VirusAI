@@ -57,9 +57,9 @@ var strixBinaries = []string{
 	// agent with a command this image cannot run. tool_rules_test.go enforces that.
 	"aws", "terraform", "kubectl", "gcloud", "az", "docker",
 	"jwt_tool", "smbclient", "impacket", "hashcat", "enum4linux", "dirsearch", "arjun",
-	"nxc", "certipy", "pipx",
+	"nxc", "certipy", "pipx", "uv",
 	// Installed through apt rather than a release, but named by the pack all the same.
-	"ps", "nslookup",
+	"ps", "nslookup", "xargs",
 }
 
 // strixContextTokens are decided by context, not by PATH: `httpx` is either the

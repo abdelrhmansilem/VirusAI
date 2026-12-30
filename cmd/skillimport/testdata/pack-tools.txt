@@ -34,6 +34,8 @@ nxc            # 1
 pipx           # 3
 ps             # 2
 nslookup       # 3
+uv             # 1
+xargs          # 1
 opengrep       # 9
 ripgrep        # 2
 smbclient      # 1

@@ -231,6 +231,18 @@ can be assumed to reach the network. Mark the skill `degraded` with `unmet_binar
 `ntlmrelayx.py` in the same AD skill belongs to `impacket`, which rule 22 already degrades; it does not need a rule of
 its own.
 
+### 25. `uv`, `xargs` -> one keep, one degraded
+
+Where: `uv` in 1 file (`tooling`), `xargs` in 1 (`tooling`).
+
+- `xargs` is in the base image (`findutils`), so keep it; the terminal tools run it like any other shell utility.
+- `uv` is not installed, and it is not a drop-in rewrite either: the only line that uses it is
+  `uv pip install --python /app/.venv/bin/python <package>`, and that venv path does not exist here. Mark the skill
+  `degraded` with `unmet_binary: uv` rather than rewriting it to a `pip install` that would install into a different
+  interpreter than the line promises.
+
+`view_image` in the agent-browser skill is that skill's own SDK call, covered by rule 2, not a binary.
+
 ## On rules 14-16 becoming fallbacks
 
 The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded
