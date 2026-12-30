@@ -109,23 +109,41 @@ type reviewGateArg struct {
 func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role string,
 	gatesRaw json.RawMessage, pocArtifact, replayArtifact, verdict, notes, tier string,
 	canaryID int64, gatewayEvidence string) (map[string]any, error) {
-	if strings.TrimSpace(pocArtifact) == "" {
-		return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
-	}
-	if strings.TrimSpace(replayArtifact) == "" {
-		return nil, fmt.Errorf("validation refused: replay_artifact is required - the artifact that proves it reproduces from a clean session (FR-011)")
+	// T034: a negative result is a result, and it carries its own evidence. A
+	// positive claim needs the PoC and the replay; a negative one needs the reason
+	// it ended that way, plus the artifact that outcome actually leaves.
+	if db.IsNegativeTier(tier) {
+		if strings.TrimSpace(notes) == "" {
+			return nil, fmt.Errorf("validation refused: %s needs a reason in notes saying what was observed; a negative tier with no reason is an assertion, not a result", tier)
+		}
+		if tier == db.TierNotReproduced && strings.TrimSpace(replayArtifact) == "" {
+			return nil, fmt.Errorf("validation refused: not_reproduced needs replay_artifact, the retest that failed to reproduce it")
+		}
+	} else {
+		if strings.TrimSpace(pocArtifact) == "" {
+			return nil, fmt.Errorf("validation refused: poc_artifact is required - the artifact that proves the finding is real (FR-011)")
+		}
+		if strings.TrimSpace(replayArtifact) == "" {
+			return nil, fmt.Errorf("validation refused: replay_artifact is required - the artifact that proves it reproduces from a clean session (FR-011)")
+		}
 	}
 	var gates []reviewGateArg
-	if len(gatesRaw) == 0 || json.Unmarshal(gatesRaw, &gates) != nil {
-		return nil, fmt.Errorf("validation refused: gates must be an array of {name,result} (FR-006)")
+	// A negative result has no gates to report: nothing was proven, so there is no
+	// replay or impact gate to name. A positive claim still has to carry them.
+	if len(gatesRaw) > 0 && string(gatesRaw) != "null" {
+		if err := json.Unmarshal(gatesRaw, &gates); err != nil {
+			return nil, fmt.Errorf("validation refused: gates must be an array of {name,result} (FR-006)")
+		}
 	}
 	names := map[string]bool{}
 	for _, g := range gates {
 		names[strings.ToLower(strings.TrimSpace(g.Name))] = true
 	}
-	for _, required := range []string{"replay", "impact"} {
-		if !names[required] {
-			return nil, fmt.Errorf("validation refused: missing required gate %q (FR-006)", required)
+	if !db.IsNegativeTier(tier) {
+		for _, required := range []string{"replay", "impact"} {
+			if !names[required] {
+				return nil, fmt.Errorf("validation refused: missing required gate %q (FR-006)", required)
+			}
 		}
 	}
 	if role == "" || !roleHas(ctx, pg, role, db.CapabilityValidate) {
@@ -148,9 +166,14 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	gatesJSON, _ := json.Marshal(gates)
 	// FR-011 wants both artifacts, and the state machine reads the kinds: one
 	// entry per kind, so a replay alone can no longer stand in for a proof.
-	refs := []map[string]string{
-		{"kind": "poc", "ref": pocArtifact},
-		{"kind": "replay", "ref": replayArtifact},
+	// Always a JSON array, never null: the review row's evidence column is read as
+	// an array downstream, and a negative result legitimately carries none.
+	refs := make([]map[string]string, 0, 3)
+	if strings.TrimSpace(pocArtifact) != "" {
+		refs = append(refs, map[string]string{"kind": "poc", "ref": pocArtifact})
+	}
+	if strings.TrimSpace(replayArtifact) != "" {
+		refs = append(refs, map[string]string{"kind": "replay", "ref": replayArtifact})
 	}
 	if strings.TrimSpace(gatewayEvidence) != "" {
 		refs = append(refs, map[string]string{"kind": "gateway_fetch", "ref": gatewayEvidence})
@@ -160,10 +183,17 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if strings.TrimSpace(notes) != "" {
 		reason += ": " + notes
 	}
+	target := db.LifecycleValidated
+	if db.IsNegativeTier(tier) {
+		// A negative result records what the check produced and leaves the lifecycle
+		// alone: "validated" would claim a proof nobody produced, and "rejected"
+		// would claim a judgement nobody made.
+		target = ""
+	}
 	w := &db.ReviewWrite{
 		FindingID: findingID, Actor: actor, Role: role, Verdict: verdict, Tier: tier, CanaryID: canaryID,
 		Gates: string(gatesJSON), Evidence: string(evidence),
-		Target: db.LifecycleValidated, Reason: reason, ValidatedBy: actor,
+		Target: target, Reason: reason, ValidatedBy: actor,
 	}
 	ok, refusal, err := pg.WriteReviewAndTransition(ctx, w)
 	if err != nil {
@@ -172,8 +202,12 @@ func doValidate(ctx context.Context, pg *db.DB, findingID int64, actor, role str
 	if !ok {
 		return nil, fmt.Errorf("validation refused: %s", refusal)
 	}
+	state := db.LifecycleValidated
+	if target == "" {
+		state = "" // the lifecycle did not move; the response says so by leaving it out
+	}
 	out := map[string]any{"finding_id": findingID, "stage": "validation", "verdict": verdict,
-		"state": db.LifecycleValidated, "tier": tier, "actor": actor, "role": role}
+		"state": state, "tier": tier, "actor": actor, "role": role}
 	if w.PocBlocked != "" {
 		// The review stands; the tier claim does not. Saying so is the difference
 		// between a capped finding and one that explains itself.

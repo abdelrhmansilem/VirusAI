@@ -61,7 +61,11 @@ func stageForReviewTarget(target string) (string, error) {
 	switch target {
 	case LifecycleCritiqued:
 		return "critique", nil
-	case LifecycleValidated:
+	case LifecycleValidated, "":
+		// An empty target is a validation review that records an outcome without
+		// moving the lifecycle: a negative result (T034) is a fact about the proof,
+		// not a step in the process. "validated" would claim a proof that was not
+		// produced, and "rejected" would claim a judgement nobody made.
 		return "validation", nil
 	default:
 		return "", fmt.Errorf("review writer: unsupported target state %q", target)
@@ -92,8 +96,17 @@ func (d *DB) WriteReviewAndTransition(ctx context.Context, w *ReviewWrite) (bool
 	defer tx.Rollback()
 
 	before, err := loadFindingView(ctx, tx, w.FindingID)
-	if err == nil && !decide(before, w.Actor, w.Role, w.Target).allowed {
-		return transitionInTx(ctx, tx, w.FindingID, w.Actor, w.Role, w.Target, w.Reason, "[]")
+	if err == nil {
+		if w.Target == "" {
+			// No lifecycle move, so decide() has no state to judge; FR-004 still
+			// holds, because a finder may not review its own finding even when the
+			// review records an outcome instead of a step.
+			if before.FoundBy != "" && w.Actor == before.FoundBy {
+				return false, fmt.Sprintf("self-validation: actor %q recorded finding %d and may not review it", w.Actor, w.FindingID), nil
+			}
+		} else if !decide(before, w.Actor, w.Role, w.Target).allowed {
+			return transitionInTx(ctx, tx, w.FindingID, w.Actor, w.Role, w.Target, w.Reason, "[]")
+		}
 	}
 
 	gates, kills, evidence := w.Gates, w.KillConditions, w.Evidence
@@ -154,6 +167,15 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 			w.ValidatedBy, w.FindingID); err != nil {
 			return false, "", err
 		}
+	}
+	if w.Target == "" {
+		// No lifecycle move: the review row is the whole record. A negative result
+		// leaves the finding where it was, so a human still decides what happens to
+		// a finding whose check could not prove it.
+		if err := tx.Commit(); err != nil {
+			return false, "", err
+		}
+		return true, "", nil
 	}
 	return transitionInTx(ctx, tx, w.FindingID, w.Actor, w.Role, w.Target, w.Reason, "[]")
 }
