@@ -18,7 +18,7 @@ Order is execution order. T-01 starts after 014 T-06 and 015 T-01 land.
 
 - [ ] T-02 builder (security-sensitive) | in: `server/orchestration.go`, `server/spawn` path, T-01 output | out: `delegate` tool, `server/delegate_test.go` | done: role validation, scope-subset validation, depth and width caps; structured result built from rows; widening delegation refused | OOB: no scope widening path, no free-text result parsing |
 
-- [ ] T-03 builder (security-sensitive) | in: `db/schema.sql` findings, `server/findings*.go`, `agent/tools_insert.go:664` | out: migration for `finding_events` and `finding_reviews`, `db/finding_state.go`, `db/finding_state_test.go` | done: 6x6 transition matrix enumerated; every transition goes through one function; direct column writes removed; legacy migration assigns states with logged counts | OOB: no SQL back door outside the function, no finding deletion |
+- [x] T-03 builder (security-sensitive) | in: `db/schema.sql` findings, `server/findings*.go`, `agent/tools_insert.go:664` | out: migration for `finding_events` and `finding_reviews`, `db/finding_state.go`, `db/finding_state_test.go` | done: 6x6 transition matrix enumerated; every transition goes through one function; direct column writes removed; legacy migration assigns states with logged counts | OOB: no SQL back door outside the function, no finding deletion |
 
 - [ ] T-04 builder | in: T-03 output, role capabilities | out: `critique_finding`, `validate_finding`, `attach_evidence`, report guard, tests | done: critique needs a kill condition; validation needs a replay artifact and two gates; a role without `validate` is refused; `update_finding_report` refuses a non-validated finding | OOB: no bypass flag, no admin override tool |
 
