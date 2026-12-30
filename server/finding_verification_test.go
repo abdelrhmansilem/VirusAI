@@ -42,6 +42,10 @@ func verificationFixture(t *testing.T, role string) (*Server, *db.RecordedFindin
 	t.Helper()
 	s, f, req := trafficEvidenceServer(t)
 	seedServerEvidenceFlow(t, s, "a", []byte(verificationBody))
+	// FR-007: a report is only accepted for a validated finding, and its body has
+	// to cite the validation review. These tests are about what the report does
+	// with proof-of-exploitation evidence, so the finding is driven there first.
+	driveFindingToValidated(t, s, f.FindingID)
 	if role != "" {
 		base := fmt.Sprintf("/api/exploration/findings/%d/traffic", f.FindingID)
 		w := req("POST", base, fmt.Sprintf(`{"traffic_refs":[{"traffic_id":"a","role":%q}]}`, role))
@@ -55,7 +59,16 @@ func verificationFixture(t *testing.T, role string) (*Server, *db.RecordedFindin
 // updateReport calls update_finding_report with the node id, as the agent does.
 func updateReport(t *testing.T, s *Server, nodeID int64, extra string) (string, bool) {
 	t.Helper()
-	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report","evidence_version":null%s}`, nodeID, extra)
+	// Cite the validation review, as the FR-007 guard requires.
+	findingID, err := s.m.pg.FindingIDByNodeID(nodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var validationID int64
+	if err := s.m.pg.QueryRow(`SELECT id FROM finding_reviews WHERE finding_id=$1 AND stage='validation' ORDER BY id DESC LIMIT 1`, findingID).Scan(&validationID); err != nil {
+		t.Fatal(err)
+	}
+	in := fmt.Sprintf(`{"finding_id":%d,"report":"# report\n\nValidated by %s","evidence_version":null%s}`, nodeID, db.ReviewRef(validationID), extra)
 	res, err := s.toolUpdateFindingReport().Call(context.Background(), json.RawMessage(in), &actool.ToolContext{})
 	if err != nil {
 		t.Fatal(err)

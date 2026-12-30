@@ -459,7 +459,9 @@ func TestFindingTrafficUTF8SegmentsAndInheritedWrites(t *testing.T) {
 	if _, err = s.m.traffic.DeleteHost("evidence.local"); err != nil {
 		t.Fatal(err)
 	}
-	result, err := s.toolUpdateFindingReport().Call(ctx, json.RawMessage(fmt.Sprintf(`{"finding_id":%d,"evidence_version":1,"report":"## Evidence report\n\nEvidence #%d: verified the full request/response"}`, f.NodeID, list.Bindings[0].ID)), nil)
+	// FR-007: the report needs a validated finding and a cited validation review.
+	validationID := driveFindingToValidated(t, s, f.FindingID)
+	result, err := s.toolUpdateFindingReport().Call(ctx, json.RawMessage(fmt.Sprintf(`{"finding_id":%d,"evidence_version":1,"report":"## Evidence report\n\nEvidence #%d: verified the full request/response\n\nValidated by %s"}`, f.NodeID, list.Bindings[0].ID, db.ReviewRef(validationID))), nil)
 	if err != nil || result.IsError {
 		t.Fatal(result, err)
 	}
