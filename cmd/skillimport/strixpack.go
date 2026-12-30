@@ -362,15 +362,19 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 			SourceRef:  opts.sourceRef,
 			ImportedAt: importedAt,
 			SHA256:     hashOf(sk.body),
-			Trust:      "third-party",
-			Tags:       []string{sk.category},
-			Roles:      nil,
-			Requires:   LibraryRequires{MCPs: nil, Binaries: sk.binaries},
-			License:    "Apache-2.0",
-			Unmet:      sk.unmet,
-			Notes:      strixNotes(sk, hits),
-			Status:     status,
-			Pack:       defaultStrixPack,
+			// FR-001 vocabulary is first-party | reviewed | unreviewed. An imported pack
+			// skill has not been through the five SELECTION rules, so it is unreviewed -
+			// "third-party" was outside the vocabulary, which made --verify report drift
+			// on every pack skill and left the UI with no trust badge to render.
+			Trust:    "unreviewed",
+			Tags:     []string{sk.category},
+			Roles:    nil,
+			Requires: LibraryRequires{MCPs: nil, Binaries: sk.binaries},
+			License:  "Apache-2.0",
+			Unmet:    sk.unmet,
+			Notes:    strixNotes(sk, hits),
+			Status:   status,
+			Pack:     defaultStrixPack,
 		}
 		manifest.upsert(entry)
 		if status == "degraded" {

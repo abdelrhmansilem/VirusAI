@@ -189,6 +189,47 @@ func TestSizeCap(t *testing.T) {
 	}
 }
 
+// verify has to be clean immediately after an import. It reported every pack skill
+// as MISSING (it looked for <dest>/<name>, not the manifest dir) and then, once that
+// was fixed, every one as MODIFIED (the pack wrote trust "third-party", which is
+// outside the FR-001 vocabulary). Both are drift that did not exist.
+func TestVerifyIsCleanAfterAPackImport(t *testing.T) {
+	src := writeStrixSource(t, map[string]string{
+		"vulnerabilities/sql_injection.md": skillFile("sql-injection", "SQL injection testing", "# SQLi\n\nUse nuclei.\n"),
+		"tooling/python.md":                skillFile("python", "Python tooling", "# Python\n\nUse python3.\n"),
+	})
+	dest := t.TempDir()
+	manifestPath := filepath.Join(dest, "library.json")
+	if _, err := runImportStrixPack(strixOptions{
+		source:       src,
+		dest:         dest,
+		manifestPath: manifestPath,
+		sourceRef:    "a1ccf77",
+		lookPath:     stubLookPath("nuclei", "python3"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	manifest, err := loadManifest(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range manifest.Skills {
+		switch e.Trust {
+		case "first-party", "reviewed", "unreviewed":
+		default:
+			t.Errorf("%s: trust %q is outside the FR-001 vocabulary", e.Name, e.Trust)
+		}
+		if e.Dir == "" {
+			t.Errorf("%s: manifest has no dir, so verify cannot find it", e.Name)
+		}
+	}
+
+	if err := runVerify(manifestPath, dest); err != nil {
+		t.Fatalf("verify is not clean straight after an import: %v", err)
+	}
+}
+
 // The pack says "ripgrep is preinstalled" in its white-box skills; the image ships
 // it as `rg`. Without the alias those skills degrade for a tool that is present,
 // which is the quiet kind of wrong: the skill simply disappears from the pack.
