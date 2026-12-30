@@ -34,6 +34,17 @@
 - [ ] T019 Implement todo tools with owner, state and target surface.
 - [ ] T020 Implement private `think` tool.
 - [ ] T021 Implement web search through the existing egress controller with an audit row.
+  **Deliberately not built (2026-12-30).** The plumbing exists and the tool does
+  not: `egress.New`/`egress.Do` give a governed request path, `db.Config` carries a
+  per-agent `web_search` flag and a global master switch, and the comment on
+  `SetAgentWebSearch` refers to a backend/key configuration that has no fields
+  behind it. There is no `web_search` tool in `server/` or `agent/`, and the
+  browser package (`server/tools_browser`) registers browser tools only.
+  Building it needs a search backend and a key, which is a paid subscription the
+  owner is not carrying right now. Scraping a public results page was considered
+  and rejected: it puts his account behind someone else's terms for a feature he
+  is not paying for. Until a backend is chosen, the flag and the switch read as a
+  capability the product does not have - treat them as plumbing, not a feature.
 - [ ] T022 Tests `TestNoDuplicateCoverage`, `TestFinishBlockedByFollowUp`, `TestNoteAttribution`, `TestWebSearchAudited`.
 
 ## Phase 5: Prompt port and gates
