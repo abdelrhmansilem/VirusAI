@@ -37,10 +37,6 @@ var aptProvides = map[string]string{
 	"libxml2":           "",
 	"postgresql-client": "psql",
 	"procps":            "ps",
-	// Libraries, not executables: hurl needs them at run time (readelf -d lists
-	// libcurl.so.4 and libxml2.so.2) and neither provides a command.
-	"libcurl4": "",
-	"libxml2":  "",
 }
 
 // TestDockerfileBinariesAreListed fails when the runtime image installs an
