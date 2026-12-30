@@ -15,6 +15,7 @@
 package pgkit
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -261,9 +262,15 @@ func (c *Cluster) ensureConfig() error {
 func (c *Cluster) start(ctx context.Context) error {
 	_ = c.ensureConfig()
 	ctlLog := filepath.Join(filepath.Dir(c.cfg.DataDir), "pg_ctl.log")
-	out, err := c.runDetached(ctx, "pg_ctl", "start", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "600")
+	args := []string{"start", "-D", c.cfg.DataDir, "-l", ctlLog, "-w", "-t", "600"}
+	out, err := c.runDetached(ctx, "pg_ctl", args...)
 	if err != nil {
-		return fmt.Errorf("pgkit: start: %w (%s). Server log: %s\n%s", err, tail(out, 800), c.cfg.LogPath, c.logTail())
+		log, logErr := tailFileLines(ctlLog, 40)
+		if logErr != nil {
+			log = fmt.Sprintf("(could not read log: %v)", logErr)
+		}
+		return fmt.Errorf("pgkit: start: %w (%s)\npg_ctl command: %s\n%s\npg_ctl log (%s, last 40 lines):\n%s",
+			err, tail(out, 800), formatCommandLine(filepath.Join(c.bin, exeName("pg_ctl")), args), c.binaryDiagnostics(), ctlLog, log)
 	}
 	return nil
 }
@@ -368,12 +375,75 @@ func (c *Cluster) run(ctx context.Context, name string, args ...string) (string,
 	return string(out), err
 }
 
-func (c *Cluster) logTail() string {
-	b, err := os.ReadFile(c.cfg.LogPath)
-	if err != nil {
-		return ""
+func (c *Cluster) binaryDiagnostics() string {
+	lines := []string{fmt.Sprintf("PostgreSQL binary directory: %s", resolvePath(c.bin))}
+	for _, name := range []string{"initdb", "pg_ctl", "postgres"} {
+		selected := filepath.Join(c.bin, exeName(name))
+		exe := resolvePath(selected)
+		lines = append(lines, fmt.Sprintf("%s path: %s", name, exe))
+		if exe != selected {
+			lines = append(lines, fmt.Sprintf("%s selected path: %s", name, selected))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		cmd := exec.CommandContext(ctx, exe, "--version")
+		hideWindow(cmd)
+		out, err := cmd.CombinedOutput()
+		cancel()
+		version := strings.TrimSpace(string(out))
+		if err != nil {
+			lines = append(lines, fmt.Sprintf("%s --version: %s (error: %v)", name, version, err))
+		} else {
+			lines = append(lines, fmt.Sprintf("%s --version: %s", name, version))
+		}
 	}
-	return tail(string(b), 1200)
+	return strings.Join(lines, "\n")
+}
+
+func resolvePath(path string) string {
+	absolute, err := filepath.Abs(path)
+	if err == nil {
+		path = absolute
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved
+	}
+	return path
+}
+
+func formatCommandLine(exe string, args []string) string {
+	parts := make([]string, 0, len(args)+1)
+	parts = append(parts, strconv.Quote(exe))
+	for _, arg := range args {
+		parts = append(parts, strconv.Quote(arg))
+	}
+	return strings.Join(parts, " ")
+}
+
+func tailFileLines(path string, count int) (string, error) {
+	if count <= 0 {
+		return "", nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	lines := make([]string, 0, count)
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		if len(lines) == count {
+			copy(lines, lines[1:])
+			lines = lines[:count-1]
+		}
+		lines = append(lines, scanner.Text())
+	}
+	if err := scanner.Err(); err != nil {
+		return strings.Join(lines, "\n"), err
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 // locateBin resolves the directory holding the PostgreSQL programs.
