@@ -1105,6 +1105,9 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 		return nil, err
 	}
 	t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+	// FR-05: a task's Guard persists what it gates; without this the guard_audit
+	// table stays empty and the audit history dies with the process.
+	t.Guard.SetAuditSink(m.auditSinkFor(pt.ID))
 	m.mu.Lock()
 	m.tasks[t.ID] = t
 	m.active = t.ID
@@ -1304,6 +1307,7 @@ func (m *Manager) LoadExisting() []*Task {
 			continue
 		}
 		t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+		t.Guard.SetAuditSink(m.auditSinkFor(pt.ID)) // FR-05: reloaded tasks persist their audit too
 		m.tasks[id] = t
 		loaded = append(loaded, t)
 	}
