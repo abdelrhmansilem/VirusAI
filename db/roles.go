@@ -31,7 +31,7 @@ type Role struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// seededRoles is the single source of truth for the ten built-in roles
+// seededRoles is the single source of truth for the nineteen built-in roles
 // (plan.md section 3), used by both SeedRoles and the state machine's
 // capability gate. prompt_key == role name: prompts stay in agent_prompts.
 var seededRoles = []Role{
@@ -45,6 +45,19 @@ var seededRoles = []Role{
 	{Name: "validator", PromptKey: "validator", Capabilities: []string{CapabilityValidate}, ToolFamilies: []string{"fs-read", "proxy", "browser-read"}},
 	{Name: "reporter", PromptKey: "reporter", Capabilities: []string{CapabilityReport}, ToolFamilies: []string{"fs-read", "ide"}},
 	{Name: "qa", PromptKey: "qa", Capabilities: []string{CapabilityValidate, CapabilityReport}, ToolFamilies: []string{"fs-read"}},
+	// Phase 024 family specialists (FR-001). Nine roles, each owning one closed
+	// vulnerability family from agent/families/manifest.json. They are finders:
+	// `find` and never `validate`, so the state machine cannot let one approve
+	// its own candidate. The tool families match the 016 finder roles.
+	{Name: "family-injection", PromptKey: "family-injection", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-client-side", PromptKey: "family-client-side", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-access-auth", PromptKey: "family-access-auth", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-request-forgery", PromptKey: "family-request-forgery", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-file-path", PromptKey: "family-file-path", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-business-logic", PromptKey: "family-business-logic", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-infra", PromptKey: "family-infra", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-api", PromptKey: "family-api", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
+	{Name: "family-llm-security", PromptKey: "family-llm-security", Capabilities: []string{CapabilityFind}, ToolFamilies: []string{"fs", "term", "proxy", "browser", "hunting"}},
 }
 
 // roleCapabilities indexes the seed catalog by role name. It is the policy the
@@ -84,7 +97,7 @@ func (d *DB) phase016SchemaPresent(ctx context.Context) (bool, error) {
 	return ok, err
 }
 
-// SeedRoles inserts the ten built-in roles once. ON CONFLICT DO NOTHING keeps
+// SeedRoles inserts the built-in roles once. ON CONFLICT DO NOTHING keeps
 // operator edits (capabilities, families, active, prompt_key) intact on restart:
 // the seed is first-insert-only, never an overwrite.
 func (d *DB) SeedRoles(ctx context.Context) error {

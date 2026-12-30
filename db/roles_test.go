@@ -28,8 +28,8 @@ func TestRolesSeededExactly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roles) != 10 {
-		t.Fatalf("seeded roles: want 10, got %d (%+v)", len(roles), roles)
+	if len(roles) != 19 {
+		t.Fatalf("seeded roles: want 19, got %d (%+v)", len(roles), roles)
 	}
 	byName := make(map[string]Role, len(roles))
 	for _, r := range roles {
