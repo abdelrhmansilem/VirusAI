@@ -42,6 +42,11 @@ Out of scope: RS256 JWT migration, gVisor skill sandbox, major architectural rew
 - guard.Guard.record() writes to DB async
 - Retention: 90 days
 - API: GET /api/v1/guard/audit
+- Known gap (30 Dec 2026): only task-scoped guards persist. The chat surface's guard
+  (Server.chatGuard) writes no row, because guard_audit is scoped by task_id and the
+  chat has no task. Closing it needs a nullable scope column with its own literal
+  (chat) for the chat surface — a schema change, deliberately not part of the FR-05
+  implementation. Chat tool calls stay in the in-memory ring only.
 
 ## 4. Phase 2 - Code Quality & Maintainability
 
