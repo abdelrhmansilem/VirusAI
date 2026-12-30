@@ -9,14 +9,18 @@ import (
 	"github.com/abdelrhmansilem/virusai/db"
 )
 
-// Pure: report_finding advertises counterevidence / confidence_rationale as
-// optional string properties.
-func TestReportFindingSchemaReasoningFieldsOptional(t *testing.T) {
+// Pure: the strict contract (020b) requires counterevidence, and keeps
+// confidence_rationale optional because it is only required below high.
+func TestReportFindingSchemaStrictFields(t *testing.T) {
 	schema := NewToolSet(nil, "").addFinding().InputSchema()
 	props, _ := schema["properties"].(map[string]any)
 	required, _ := schema["required"].([]string)
-	if !slices.Contains(required, "vulnclass") {
-		t.Fatalf("unexpected required list shape: %#v", schema["required"])
+	for _, name := range []string{"title", "description", "impact", "target", "technical_analysis",
+		"poc_description", "poc_script_code", "remediation_steps", "evidence", "assumptions",
+		"counterevidence", "confidence", "severity_change_conditions", "fix_effort", "cvss_breakdown"} {
+		if !slices.Contains(required, name) {
+			t.Fatalf("%s must be required: %v", name, required)
+		}
 	}
 	for _, name := range []string{"counterevidence", "confidence_rationale"} {
 		p, ok := props[name].(map[string]any)
@@ -26,12 +30,12 @@ func TestReportFindingSchemaReasoningFieldsOptional(t *testing.T) {
 		if p["type"] != "string" {
 			t.Fatalf("%s type = %v, want string", name, p["type"])
 		}
-		if desc, _ := p["description"].(string); !strings.HasPrefix(desc, "optional") {
-			t.Fatalf("%s description should say optional: %q", name, desc)
-		}
-		if slices.Contains(required, name) {
-			t.Fatalf("%s must not be required: %v", name, required)
-		}
+	}
+	if slices.Contains(required, "confidence_rationale") {
+		t.Fatalf("confidence_rationale must stay optional: %v", required)
+	}
+	if _, ok := props["severity"]; ok {
+		t.Fatal("severity must not be a model-supplied field: it is derived from the score")
 	}
 }
 
@@ -47,11 +51,15 @@ func TestReportFindingStoresReasoningFields(t *testing.T) {
 	defer d.DeleteTask(task.ID)
 	ts := NewToolSet(nil, "")
 	ts.ts, ts.taskID = d.Exploration(task.ExplorationID), task.ID
-	for _, tc := range []struct{ extra, counter, rationale string }{
-		{`,"counterevidence":"WAF blocked 4 of 5 encodings","confidence_rationale":"the 5th returned the other tenant's row"`, "WAF blocked 4 of 5 encodings", "the 5th returned the other tenant's row"},
-		{"", "", ""},
+	for _, tc := range []struct {
+		extra     map[string]any
+		counter   string
+		rationale string
+	}{
+		{map[string]any{"counterevidence": "WAF blocked 4 of 5 encodings", "confidence": "medium", "confidence_rationale": "the 5th returned the other tenant's row"}, "WAF blocked 4 of 5 encodings", "the 5th returned the other tenant's row"},
+		{map[string]any{"counterevidence": "only one encoding was tried, and it was rejected", "confidence": "high"}, "only one encoding was tried, and it was rejected", ""},
 	} {
-		res, err := ts.addFinding().Call(t.Context(), json.RawMessage(`{"vulnclass":"SQLI","severity":"high","summary":"reasoning fixture","evidence":"output"`+tc.extra+`}`), nil)
+		res, err := ts.addFinding().Call(t.Context(), reportJSON(t, tc.extra), nil)
 		if err != nil || !strings.HasPrefix(res.Flatten(), "finding recorded: ") {
 			t.Fatalf("report_finding rejected: %v %s", err, res.Flatten())
 		}

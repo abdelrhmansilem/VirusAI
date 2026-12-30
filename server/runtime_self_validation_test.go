@@ -50,7 +50,11 @@ func TestRuntimeSelfValidationFromRunIdentity(t *testing.T) {
 		t.Fatal("report_finding tool not found in worker tools")
 	}
 
-	res, err := reportTool.Call(ctx, json.RawMessage(`{"vulnclass":"TEST","severity":"high","summary":"runtime self-validation fixture","evidence":"poc"}`), nil)
+	payload, merr := json.Marshal(strictReport(map[string]any{"description": "runtime self-validation fixture", "evidence": "poc"}))
+	if merr != nil {
+		t.Fatal(merr)
+	}
+	res, err := reportTool.Call(ctx, payload, nil)
 	if err != nil || res.IsError {
 		t.Fatalf("report_finding: err=%v out=%s", err, res.Flatten())
 	}

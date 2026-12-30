@@ -19,22 +19,23 @@ import (
 // (→planner) or direct high-priority intents (→frontier). It does NOT run the
 // autonomous intent-generation loop (that is the planner's job).
 type MainAgent struct {
-	findingRecorder FindingRecorder
-	prov            llm.Provider
-	model           string
-	tx              *transcript.Store                      // raw LLM conversation persistence (nil = off)
-	window          int                                    // context window in tokens (for compaction)
-	windowFn        func() int                             // optional dynamic task-chain minimum
-	maxTurns        int                                    // max agent turns per run (0 = unlimited)
-	proxyAddr       string                                 // recording proxy for WebFetch (empty = direct)
-	proxyCACert     string                                 // recording proxy's CA cert path (HTTPS verify)
-	taskID          string                                 // producing task ID, stamped into the Bash proxy marker (FR-A)
-	webSearch       WebSearchOpts                          // web_search tool backend selection (off by default)
-	workDir         string                                 // shared work dir (surfaced in prompt as artifact-output target)
-	steerWork       func(intentID int64, msg string) error // engine callback: steer a running work (nil = off)
-	nonStreamingFn  func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
-	noaEnabledFn    func() bool                            // resolver: use experimental noa compaction? (nil = off)
-	maxTokensFn     func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
+	findingRecorder  FindingRecorder
+	reportValidation ReportValidation
+	prov             llm.Provider
+	model            string
+	tx               *transcript.Store                      // raw LLM conversation persistence (nil = off)
+	window           int                                    // context window in tokens (for compaction)
+	windowFn         func() int                             // optional dynamic task-chain minimum
+	maxTurns         int                                    // max agent turns per run (0 = unlimited)
+	proxyAddr        string                                 // recording proxy for WebFetch (empty = direct)
+	proxyCACert      string                                 // recording proxy's CA cert path (HTTPS verify)
+	taskID           string                                 // producing task ID, stamped into the Bash proxy marker (FR-A)
+	webSearch        WebSearchOpts                          // web_search tool backend selection (off by default)
+	workDir          string                                 // shared work dir (surfaced in prompt as artifact-output target)
+	steerWork        func(intentID int64, msg string) error // engine callback: steer a running work (nil = off)
+	nonStreamingFn   func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
+	noaEnabledFn     func() bool                            // resolver: use experimental noa compaction? (nil = off)
+	maxTokensFn      func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
 }
 
 // SetNoaEnabled wires a resolver deciding whether runs use the experimental noa
@@ -117,6 +118,7 @@ func mainAgentSystem(goal, dataDir, workDir string) string {
 func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.AssetStore, ts *db.ExplorationStore, goal, message string, hooks harness.HookRunner, emit func(db.Activity), notify, resume func(), notifyGoal func([]string), notifyHint func(string, []string)) (string, error) {
 	tsx := NewToolSet(ts, "human")
 	tsx.SetFindingRecorder(m.findingRecorder)
+	tsx.SetReportValidation(m.reportValidation)
 	if as != nil {
 		tsx.SetAssetStore(as, as.Companies())
 	}

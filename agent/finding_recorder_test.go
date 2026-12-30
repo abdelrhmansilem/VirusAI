@@ -31,8 +31,12 @@ func TestReportFindingOptionalTrafficWithoutCapture(t *testing.T) {
 	ts.SetFindingRecorder(evidence.New(d, nil, t.TempDir()))
 	notices := 0
 	ts.notifyFinding = func(int64, string) { notices++ }
-	for _, refs := range []string{"", `,"traffic_refs":[]`, `,"traffic_refs":null`} {
-		res, err := ts.addFinding().Call(t.Context(), json.RawMessage(`{"vulnclass":"TCP","severity":"low","summary":"verified TCP fixture","evidence":"command output proves the finding"`+refs+`}`), nil)
+	for _, refs := range []any{nil, []any{}} {
+		overrides := map[string]any{"evidence": "command output proves the finding"}
+		if refs != nil {
+			overrides["traffic_refs"] = refs
+		}
+		res, err := ts.addFinding().Call(t.Context(), reportJSON(t, overrides), nil)
 		if err != nil || !strings.HasPrefix(res.Flatten(), "finding recorded: ") {
 			t.Fatalf("optional traffic rejected: %v %s", err, res.Flatten())
 		}
@@ -45,7 +49,7 @@ func TestReportFindingOptionalTrafficWithoutCapture(t *testing.T) {
 			t.Fatalf("lost non-HTTP evidence: %+v %v", f, err)
 		}
 	}
-	if notices != 3 {
+	if notices != 2 {
 		t.Fatalf("successful reports notified %d times", notices)
 	}
 }
@@ -76,14 +80,14 @@ func TestReportFindingAtomicContract(t *testing.T) {
 		return res.Flatten()
 	}
 	ts.SetFindingRecorder(failingFindingRecorder{})
-	if got := call(`{"vulnclass":"TEST","summary":"fail","severity":"low","traffic_refs":[{"traffic_id":"x"}]}`); !strings.Contains(got, "persistence failed") {
+	if got := call(string(reportJSON(t, map[string]any{"traffic_refs": []any{map[string]any{"traffic_id": "x"}}}))); !strings.Contains(got, "persistence failed") {
 		t.Fatal(got)
 	}
 	if notices != 0 || ts.writes.Findings != 0 {
 		t.Fatal("notified before commit")
 	}
 	ts.SetFindingRecorder(nil)
-	got := call(`{"vulnclass":"TEST","summary":"legacy report","severity":"low"}`)
+	got := call(string(reportJSON(t, nil)))
 	lines := strings.SplitN(got, "\n", 2)
 	if len(lines) != 2 {
 		t.Fatal(got)
@@ -99,7 +103,7 @@ func TestReportFindingAtomicContract(t *testing.T) {
 	if err != nil || f == nil || f.NodeID == nil || *f.NodeID != out.NodeID {
 		t.Fatalf("wrong finding/node mapping: %+v %v", f, err)
 	}
-	if got = call(`{"vulnclass":"TEST","summary":"no storage","severity":"low","traffic_refs":[{"traffic_id":"x"}]}`); !strings.Contains(got, "NOT registered") {
+	if got = call(string(reportJSON(t, map[string]any{"traffic_refs": []any{map[string]any{"traffic_id": "x"}}}))); !strings.Contains(got, "NOT registered") {
 		t.Fatal(got)
 	}
 	if notices != 1 {
