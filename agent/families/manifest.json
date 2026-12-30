@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "source": "AgntX-Hunter family and class taxonomy (MIT, https://github.com/Monesgoda/AgntX-Hunter, pentest/framework/catalog.py), adapted as data; see NOTICE",
+  "families": [
+    {
+      "role": "family-injection",
+      "family": "injection",
+      "classes": [
+        "sqli",
+        "nosqli",
+        "command-injection",
+        "xxe",
+        "ssti",
+        "ldap-injection",
+        "html-injection",
+        "csv-injection",
+        "ssi-injection",
+        "crlf",
+        "smtp-header-injection",
+        "http-header-injection",
+        "sspp",
+        "insecure-deserialization"
+      ]
+    },
+    {
+      "role": "family-client-side",
+      "family": "client-side",
+      "classes": [
+        "reflected-xss",
+        "stored-xss",
+        "dom-xss",
+        "blind-xss",
+        "swagger-xss",
+        "svg-xss",
+        "dom-clobbering",
+        "prototype-pollution",
+        "postmessage",
+        "cookie-tossing",
+        "samesite-bypass",
+        "csp-bypass",
+        "open-redirect",
+        "clickjacking"
+      ]
+    },
+    {
+      "role": "family-access-auth",
+      "family": "access-auth",
+      "classes": [
+        "idor",
+        "bola",
+        "bfla",
+        "bopla",
+        "privilege-escalation",
+        "mass-assignment",
+        "admin-exposure",
+        "method-tampering",
+        "authentication-bypass",
+        "2fa-bypass",
+        "username-enumeration",
+        "password-reset",
+        "session-fixation",
+        "weak-session",
+        "remember-me",
+        "brute-force-controls",
+        "jwt",
+        "oauth",
+        "saml"
+      ]
+    },
+    {
+      "role": "family-request-forgery",
+      "family": "request-forgery",
+      "classes": [
+        "csrf",
+        "ssrf",
+        "dns-rebinding"
+      ]
+    },
+    {
+      "role": "family-file-path",
+      "family": "file-path",
+      "classes": [
+        "file-upload",
+        "path-traversal",
+        "lfi",
+        "rfi",
+        "zip-slip"
+      ]
+    },
+    {
+      "role": "family-business-logic",
+      "family": "business-logic",
+      "classes": [
+        "race-conditions",
+        "functionality-confusion",
+        "logic-privilege",
+        "plan-abuse",
+        "pricing-manipulation"
+      ]
+    },
+    {
+      "role": "family-infra",
+      "family": "infra",
+      "classes": [
+        "waf-signals",
+        "subdomain-takeover",
+        "cloud-storage",
+        "host-header",
+        "exposed-services",
+        "ci-cd",
+        "kubernetes",
+        "docker",
+        "dependency-confusion",
+        "supply-chain",
+        "information-disclosure",
+        "security-headers",
+        "cors",
+        "http-smuggling",
+        "web-cache-poisoning",
+        "cache-deception"
+      ]
+    },
+    {
+      "role": "family-api",
+      "family": "api",
+      "classes": [
+        "graphql",
+        "api-resource-consumption",
+        "unsafe-api-consumption",
+        "api-inventory",
+        "openapi",
+        "rest-endpoint-discovery",
+        "http-method-inventory"
+      ]
+    },
+    {
+      "role": "family-llm-security",
+      "family": "llm-security",
+      "classes": [
+        "prompt-injection",
+        "ai-sensitive-disclosure",
+        "tool-permission-boundary",
+        "llm-output-handling",
+        "excessive-agency",
+        "agent-workflow-security"
+      ]
+    }
+  ],
+  "shared": []
+}
