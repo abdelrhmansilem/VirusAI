@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -367,6 +368,16 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 	if err := saveManifest(opts.manifestPath, manifest); err != nil {
 		return res, err
 	}
+	// T011: the attribution and change statement travel with the pack. The commit
+	// comes from the checkout; the flag is only the fallback and the NOTICE says
+	// when it was not verified.
+	commit, fromCheckout := strixSourceCommit(opts.source)
+	if !fromCheckout {
+		commit = opts.sourceRef
+	}
+	if _, err := writeStrixNotice(opts.dest, commit, fromCheckout, len(skills)); err != nil {
+		return res, err
+	}
 	return res, nil
 }
 
@@ -442,4 +453,70 @@ func strixNotes(sk strixSkill, hits []secretHit) string {
 	}
 	parts = append(parts, "tool references rewritten for VirusAI")
 	return strings.Join(parts, "; ")
+}
+
+// strixSourceCommit reads the commit from the checkout itself (T011: provenance
+// is measured, not typed). A source that is not a git checkout - a tarball, a
+// copied tree - returns false, and the caller says so in the NOTICE rather than
+// pretending the flag was verified.
+func strixSourceCommit(source string) (string, bool) {
+	out, err := exec.Command("git", "-C", source, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "", false
+	}
+	commit := strings.TrimSpace(string(out))
+	if len(commit) != 40 {
+		return "", false
+	}
+	return commit, true
+}
+
+// renderStrixNotice is the attribution and change statement the pack must ship:
+// Apache-2.0 requires both the notice and a statement that the material was
+// modified, and the modification here is real - tool references are rewritten.
+func renderStrixNotice(commit string, fromCheckout bool, skills int) string {
+	prov := "commit " + commit + " (read from the source checkout at import time)"
+	if !fromCheckout {
+		prov = "commit " + commit + " (from --source-ref: the source was not a git checkout, so this value was not verified)"
+	}
+	return `Strix skill pack
+================
+
+Source:  https://github.com/usestrix/strix
+License: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+` + prov + `
+Imported: ` + strconv.Itoa(skills) + ` skills, from the flat files at strix/skills/<category>/<name>.md.
+
+Changes were made to this material.
+
+Each imported SKILL.md was converted from a single flat source file into a
+directory holding SKILL.md, its frontmatter was mapped onto the VirusAI skill
+manifest fields, and its tool references were rewritten: sandbox-only names
+(Caido, agent-browser, exec_command, the Python caido_api module) became the
+VirusAI tools that do the same work, and a reference to a tool this environment
+does not provide marks the skill degraded rather than being left in place. The
+technical content of each playbook is otherwise unchanged.
+
+This pack is data. No Strix source is vendored, linked or executed, and no Strix
+runtime is installed.
+`
+}
+
+// writeStrixNotice writes the pack NOTICE, and writes it only when its content
+// changed: a second import of the same commit leaves the file untouched, and a
+// changed commit or skill count rewrites it instead of leaving a stale notice.
+func writeStrixNotice(dest, commit string, fromCheckout bool, skills int) (bool, error) {
+	dir := filepath.Join(dest, defaultStrixPack)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+	path := filepath.Join(dir, "NOTICE")
+	want := []byte(renderStrixNotice(commit, fromCheckout, skills))
+	if existing, err := os.ReadFile(path); err == nil && string(existing) == string(want) {
+		return false, nil
+	}
+	if err := os.WriteFile(path, want, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
 }

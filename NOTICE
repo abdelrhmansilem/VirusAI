@@ -36,6 +36,17 @@ Strix v1.7.1 — agent orchestration design (Apache License 2.0)
   implementation of the same design; no Strix source is vendored, linked or
   executed, and no Strix runtime is installed.
 
+Strix skill pack - imported playbooks (Apache License 2.0)
+  Source: https://github.com/usestrix/strix, the skill files under strix/skills/
+  Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+  Imported: cmd/skillimport --pack strix converts those playbooks into VirusAI skills and records the
+  source commit and a per-file sha256 in skills/library.json. Changes were made to this material: each
+  flat source file becomes a skill directory holding SKILL.md, its frontmatter is mapped onto the VirusAI
+  manifest fields, and tool references are rewritten to the VirusAI tools that do the same work - a
+  reference to a tool this environment does not provide marks the skill degraded rather than being left
+  in place. The statement that travels with the imported files is skills/strix/NOTICE, written by the
+  importer from the checkout it read.
+
 AgntX-Hunter - vulnerability family and class taxonomy (MIT License)
   Source: https://github.com/Monesgoda/AgntX-Hunter, pentest/framework/catalog.py
   Licence: MIT, https://opensource.org/license/mit (Copyright (c) 2026 mones goda mohamed)
