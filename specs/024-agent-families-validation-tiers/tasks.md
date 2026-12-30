@@ -5,9 +5,9 @@
 
 ## M0 - Baseline (depends on 016/018/019/020/014/015/017/005A being at least spec-complete)
 
-- [ ] T001 Record baseline gates against HEAD and confirm all prerequisite phases are spec-complete. Acceptance: checklist entry with command output paths.
-- [ ] T002 Reconcile 016 role registry with the 9 family roles (additive, no renumber). Acceptance: role manifest diff shows 9 new roles, 0 removed.
-- [ ] T003 Owner decides the 5 open questions in spec.md §Open questions. Acceptance: decisions recorded in plan.md §1.
+- [x] T001 Record baseline gates against HEAD and confirm all prerequisite phases are spec-complete. Acceptance: checklist entry with command output paths. Done: evidence/024-T001-baseline.md, gates table in checklist.md.
+- [x] T002 Reconcile 016 role registry with the 9 family roles (additive, no renumber). Acceptance: role manifest diff shows 9 new roles, 0 removed. Done: evidence/024-T002-family-roles.md.
+- [x] T003 Owner decides the 5 open questions in spec.md §Open questions. Acceptance: decisions recorded in plan.md §1. Done 2026-12-30: spec.md section "Decisions", six rows in plan.md section 1, each with its reason.
 
 ## M1 - Family specialists (P1)
 
@@ -62,6 +62,6 @@
 
 ## Owner actions (not agent tasks)
 
-- [ ] O-01 Decide the 5 open questions.
-- [ ] O-02 Confirm whether to adopt AgntX canary model or VirusAI-generated ephemeral canary.
-- [ ] O-03 Approve adding THIRD_PARTY_NOTICE entry for AgntX concepts.
+- [x] O-01 Decide the 5 open questions. Done 2026-12-30.
+- [x] O-02 Confirm whether to adopt AgntX canary model or VirusAI-generated ephemeral canary. Done 2026-12-30: owner-enrolled only, never a VirusAI-generated canary.
+- [x] O-03 Approve adding THIRD_PARTY_NOTICE entry for AgntX concepts. Approved 2026-12-30; the entry lands with T010.

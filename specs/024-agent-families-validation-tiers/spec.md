@@ -145,13 +145,34 @@ Acceptance Scenarios:
 
 016, 018, 019, 020, 014, 015, 017, 005A.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-30)
 
-1. Should the 9 families be the only finders, or should family-infra also subsume offsec-v4-enterprise?
-2. Should poc_verified require an owner-enrolled canary (AgntX style) or can VirusAI generate an ephemeral canary?
-3. Should replay_stable be allowed to downgrade poc_verified, or are they incomparable?
-4. Should per-host parallelism be 1 (AgntX default) or configurable per project?
-5. Should exact-endpoint scope be the default for new engagements, or opt-in (as specified)?
+T003 and O-01/O-02/O-03 are closed by these answers. Each one carries the reason, because the
+reason is what a later task has to stay inside.
+
+1. **Discovery layer and specialist layer are different things.** The five generic finders from
+   016 (recon, webapp, api, mobile, cloud) stay as the broad discovery layer. The nine families
+   are the specialist layer. A tier is bound to the role class that can assert it: a generic
+   finder never reaches specialist_validated, and only a family specialist holding a validated
+   PoC does. `family-infra` does not subsume an enterprise offsec role: no such role exists in
+   this repository, so the earlier wording that implied one was wrong and is corrected here
+   rather than satisfied by inventing a role to match it.
+2. **Owner-enrolled canary only.** VirusAI never generates a canary and plants it in someone
+   else's application. Writing an artifact into a system we do not own is a write outside our
+   authority, and it is the move that turns a scanner into an intruder. Fail closed: with no
+   enrolled canary there is no poc_verified, and the finding records that in its own field
+   instead of being silently capped at a lower tier.
+3. **replay_stable and poc_verified are incomparable.** A candidate keeps the strongest tier it
+   has reached. replay_stable never overwrites poc_verified. They are two different claims of
+   proof, and the weaker one does not erase the stronger.
+4. **Per-host parallelism is configurable per project, default 1.** The default is the safe
+   value, not the fast one: concurrency here is a politeness control against infrastructure we
+   do not own, so raising it is an explicit operator act, recorded with the run.
+5. **Exact-endpoint scope is opt-in and fail-closed** for new engagements, as specified. This
+   confirms the decision already recorded in plan.md section 1.
+6. **Attribution (O-03).** The family and class taxonomy is taken from AgntX-Hunter (MIT). The
+   project, the licence and what was taken are recorded in `THIRD_PARTY_NOTICE.md`, and the
+   source URL stays in the manifest.
 
 ## Constitution compliance
 

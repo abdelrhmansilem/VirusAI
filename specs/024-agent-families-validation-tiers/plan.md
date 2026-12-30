@@ -1,6 +1,6 @@
 ﻿# Implementation Plan: Agent Families & Validation Tiers
 
-**Created**: 2026-11-27 | **Status**: approved - planning baseline, implementation not started | **Owner**: chief
+**Created**: 2026-11-27 | **Status**: approved - implementation started 2026-12-30 (T001, T002) | **Owner**: chief
 **Spec**: spec.md | **Depends on**: 016, 018, 019, 020, 014, 015, 017, 005A
 
 ## 1. What was decided
@@ -15,6 +15,12 @@
 | Scope | Exact-endpoint profile is opt-in, fail-closed; mutating verbs opt-in + staged |
 | Misconfig | Cached-evidence only; never probes |
 | Budgets | Project-level settings with AgntX defaults until 015 lands (engine-global then) |
+| Discovery vs specialist layer | 016's five generic finders stay the discovery layer; the nine families are the specialist layer; a tier is bound to the role class that can assert it, so a generic finder never reaches specialist_validated |
+| Canary model (O-02) | Owner-enrolled canary only. Never a VirusAI-generated canary in someone else's application: planting an artifact in a system we do not own is a write outside our authority. No enrolled canary, no poc_verified, and the finding records why in its own field instead of being silently capped |
+| replay_stable vs poc_verified | Incomparable. A candidate keeps the strongest tier it reached; replay_stable never overwrites poc_verified |
+| Per-host parallelism | Configurable per project, default 1. The default is the safe value: concurrency is a politeness control against infrastructure we do not own, so raising it is an explicit operator act recorded with the run |
+| Exact-endpoint scope | Opt-in, fail-closed, malformed rules reject the whole scope (confirmed 2026-12-30) |
+| Attribution (O-03) | Family and class taxonomy from AgntX-Hunter (MIT); project, licence and what was taken recorded in THIRD_PARTY_NOTICE.md, source URL kept in the manifest |
 
 ## 2. Phase order
 
