@@ -26,7 +26,7 @@
 - [ ] T014 Register `send_message_to_agent` with the four params and `delivery_status` result codes from FR-006/FR-007.
 - [ ] T015 Register `wait_for_agents` with a 300 s default and distinct `timed_out` / `duplicate_wait` results.
 - [ ] T016 Register `view_agent_graph` with indented tree + status counts.
-- [ ] T017 Register `agent_finish` with root refusal and the completion payload from FR-010.
+- [x] T017 Register `agent_finish` with root refusal and the completion payload from FR-010. Evidence: `TestRootCannotAgentFinish`, `TestAgentFinishPostsCompletionToParent`.
 - [ ] T018 Register `stop_agent` with cascade and self-refusal.
 - [x] T019 Add tool seeds to `agent/toolcatalog.go`; bind manager-only tools to `manage` capability roles.
 - [x] T020 Test `TestWorkerCannotSpawn`, `TestRootCannotAgentFinish`, `TestToolCallsAreAudited`.
@@ -35,7 +35,7 @@
 
 - [x] T021 Connect `Spawn` to the existing worker loop from `agent/worker.go`; inherit a bounded context summary. Evidence: `spawnSquadChildTask` creates the child task with the role pinned and the parent edge, `TestSquadSpawnChildTask`.
 - [x] T022 Implement interrupt-on-message for a running turn using a per-agent channel; ensure the turn saves before yielding. Evidence: `BeginTurn`/`TurnInterrupt`, `TestMessageInterruptsRunningTurn`.
-- [ ] T023 Implement terminal notices for crash and unexpected exit.
+- [x] T023 Implement terminal notices for crash and unexpected exit. Evidence: `onSquadTerminal` + `TestTerminalNoticeWhenTaskEndsWithoutCompletion`.
 - [x] T024 Extend `agent/budget.go` with `stop` / `pause` policy and `ResumeBudget`; park agents before the next LLM call. Evidence: `TestBudgetPolicyDefaultsToStop`, `TestResumeBudgetKeepsSpendAndClearsWrapup`, `TestBudgetPolicyFromEnv`, `TestPauseTaskForBudgetParksActiveNodes`.
 - [ ] T025 Implement idle auto-resume with a maximum of 3 attempts, then a stall notice to the parent.
 - [ ] T026 Integration test with two real workers and a stub provider: spawn, query, wait, completion, stop.

@@ -96,6 +96,10 @@ Acceptance scenarios:
 3. Given budget exhaustion with policy `pause`, when an agent is about to make an LLM call, then its status becomes `budget_paused` and no call is made.
 4. Given policy `stop`, when the budget is exhausted, then no new calls are made and the run ends with a budget reason recorded.
 
+### Known limitations
+
+- CIDR containment in the spawn subset check is a base-address prefix check (`valueInNet` in `agent/graph.go`): a host that is genuinely inside a parent CIDR but is not the network's base address (10.1.2.3 under 10.0.0.0/8) is **refused**. The refusal is conservative, so the subset guarantee holds; the usability cost is that a legitimate narrowing inside a large network has to be expressed as the network itself. Widening the check to real CIDR math is a deliberate change, pinned by `TestScopeSubsetRefusesWideningAttempts` so it cannot happen by accident.
+
 ### Edge Cases
 
 - A message to self is refused; the agent is told to use a private note or a lifecycle tool.
