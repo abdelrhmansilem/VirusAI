@@ -68,14 +68,26 @@ or, when somebody else holds it:
 was not reopened.
 ```
 
-## One deliberate fail-open
+## Fail-closed when the check itself fails
 
-If the check itself errors (a database blip), the gate lets the call through and
-logs it. The claim dying and the check failing are different events, and the state
-writes are still fenced on the token, so a transient error must not strand a live
-worker mid-run. This is the one place where the gate is not fail-closed, and it is
-narrow on purpose: it covers only "the query did not run", never "the query said
-the claim is dead".
+If the claim check cannot run (the query errors), the gate refuses the call:
+
+```
+[Claim fence] Could not verify the claim on this intent: the claim check itself
+failed, so the tool call was not executed. This says nothing about whether the
+claim is still live - retry once the database answers.
+```
+
+The harms are not equal. A worker stopped by mistake waits and retries; a tool
+call that should not have run has already sent a request to somebody else's
+system, and that does not come back. The refusal says **could not verify**, not
+**the claim is dead**, because the two are different facts and whoever reads the
+log needs to know which one happened.
+
+The closure is also stable on its own: a database that cannot answer is not
+renewing this claim's heartbeat either, so the intent dies at `IntentClaimTTL`
+whether or not the gate lets the call through. Closing stops work that was about
+to end anyway.
 
 ## Tests
 
@@ -94,6 +106,7 @@ the claim is dead".
 | `TestPreToolUseRefusesADeadClaim` | the call is blocked, the message names the fence and says the call did not run, and the inner hooks are never reached |
 | `TestPreToolUseLetsALiveClaimThrough` | a live claim delegates to the inner hooks exactly once |
 | `TestPreToolUseWithoutAFenceIsUnchanged` | no fence installed means no behaviour change |
+| `TestPreToolUseRefusesWhenTheClaimCannotBeVerified` | an unverifiable claim blocks the call, and the message says "could not verify", not "no longer live" |
 
 ## Run
 

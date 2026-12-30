@@ -1221,10 +1221,14 @@ func (e *Engine) runIntent(ctx context.Context, t *Task, name string, worker *ag
 	claimFence := func(context.Context) (bool, string) {
 		live, err := t.Store.ClaimTokenLive(intent.ID, token)
 		if err != nil {
-			// The check failing is not the claim dying: the state writes are still
-			// fenced on the token, so a database blip must not strand a live worker.
+			// Fail closed. The harms are not equal: a worker stopped by mistake waits
+			// and retries, while a tool call that should not have run has already sent
+			// a request to somebody else's system, and that does not come back. A
+			// database that cannot answer is also not renewing this claim's heartbeat,
+			// so the intent dies at the TTL regardless - closing stops work that was
+			// about to end anyway.
 			log.Printf("[worker %s] task %s intent #%d claim check failed: %v", name, t.ID, intent.ID, err)
-			return true, ""
+			return false, "[Claim fence] Could not verify the claim on this intent: the claim check itself failed, so the tool call was not executed. This says nothing about whether the claim is still live - retry once the database answers."
 		}
 		if live {
 			return true, ""

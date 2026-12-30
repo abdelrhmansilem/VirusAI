@@ -74,3 +74,26 @@ func TestPreToolUseWithoutAFenceIsUnchanged(t *testing.T) {
 		t.Fatalf("the inner hooks were reached %d times, want 1", inner.calls)
 	}
 }
+
+// A claim check that cannot answer refuses the call, and says so in its own
+// words: "could not verify" is not "the claim is dead".
+func TestPreToolUseRefusesWhenTheClaimCannotBeVerified(t *testing.T) {
+	inner := &fenceInner{}
+	h := steerHooks{
+		inner: inner,
+		drain: func() (string, bool) { return "", false },
+		fence: func(context.Context) (bool, string) {
+			return false, "[Claim fence] Could not verify the claim on this intent: the claim check itself failed, so the tool call was not executed."
+		},
+	}
+	block, msg, _ := h.PreToolUse(context.Background(), "Bash", nil)
+	if !block {
+		t.Fatal("an unverifiable claim let a tool call through")
+	}
+	if !strings.Contains(msg, "Could not verify") || strings.Contains(msg, "no longer live") {
+		t.Fatalf("the refusal does not distinguish an unverified claim from a dead one: %q", msg)
+	}
+	if inner.calls != 0 {
+		t.Fatal("the tool call reached the inner hooks")
+	}
+}
