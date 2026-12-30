@@ -3,6 +3,7 @@ package identities
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -22,6 +23,13 @@ func pollerTestDB(t *testing.T) *db.DB {
 	u.Path = "/virusai_identities_test"
 	d, err := db.Open(u.String())
 	if err != nil {
+		// A migration-state mismatch means the database answered and disagrees
+		// with this binary: every test in the package would run nothing, and a
+		// skip would report that as a green. Only a genuinely absent database is
+		// a skip.
+		if errors.Is(err, db.ErrMigrationStateMismatch) {
+			t.Fatalf("test database disagrees with this binary's migrations (drop it and re-run): %v", err)
+		}
 		t.Skipf("postgres unavailable: %v", err)
 	}
 	t.Setenv("VIRUSAI_SECRET_KEY", base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")))
