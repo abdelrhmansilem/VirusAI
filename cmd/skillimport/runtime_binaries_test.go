@@ -9,7 +9,9 @@ import (
 )
 
 // aptProvides maps an apt package to the executable it provides. A package that
-// provides no executable a skill would type maps to "" and is skipped.
+// provides no executable a skill would type maps to "" and is skipped. A runtime
+// LIBRARY belongs here as "": libcurl4 and libxml2 are the shared objects hurl
+// links against, and no skill ever types them as a command.
 var aptProvides = map[string]string{
 	"ca-certificates":   "",
 	"curl":              "curl",
@@ -31,6 +33,8 @@ var aptProvides = map[string]string{
 	"python3-pip":       "pip3",
 	"build-essential":   "cc",
 	"libpcap-dev":       "",
+	"libcurl4":          "",
+	"libxml2":           "",
 	"postgresql-client": "psql",
 	"procps":            "ps",
 	// Libraries, not executables: hurl needs them at run time (readelf -d lists
