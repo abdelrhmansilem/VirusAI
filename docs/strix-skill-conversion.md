@@ -13,10 +13,11 @@ Two facts decide most rules:
   `proxy_rules_remove`), the terminal tools (`term_open`, `term_run`, `term_read`, `term_resize`, `term_close`), the file
   tools (`fs_read`, `fs_write`, `fs_edit`, `fs_list`, `fs_glob`, `fs_grep`), and the lifecycle tools (`agent_finish`,
   `goal_met`, `create_agent`, `wait_for_agents`, `send_message_to_agent`).
-- The image carries the recon binaries. `Dockerfile` installs `nmap` from apt, `nuclei`, `httpx`, `subfinder`, `katana`
-  and `ffuf` from pinned, checksum-verified releases, and `sqlmap` from a pinned commit with a `/usr/local/bin/sqlmap`
-  symlink. It is built `FROM python:3.12-slim-bookworm`, so `python3` is present. It does **not** install `naabu` and does
-  **not** install `opengrep` or `semgrep`.
+- The image carries the recon binaries. `Dockerfile` installs `nmap` from apt, `nuclei`, `httpx`, `subfinder`, `katana`,
+  `ffuf`, `dalfox`, `trivy`, `interactsh-client` and `hurl` from pinned, checksum-verified releases, `sqlmap` from a
+  pinned commit with a `/usr/local/bin/sqlmap` symlink, and `bbot` in its own venv. It is built
+  `FROM python:3.12-slim-bookworm`, so `python3` is present. It does **not** install `naabu` and does **not** install
+  `opengrep` or `semgrep`.
 
 Rule format: the importer rewrites the body text; it never rewrites technical content beyond the token. Where no
 equivalent exists, the skill is marked `degraded` with `unmet_binary` and is not listed to an agent (FR-005).
@@ -141,33 +142,37 @@ Where: 3 files (`frameworks`, `tooling`, `vulnerabilities`).
 sentences as tokens that are, and a conversion that leaves it ships a tool name that does not exist: the agent calls it,
 gets no such tool, and retries. It is part of the rule set now, not a follow-up.
 
-### 14. `trivy` -> degraded, with the step named as unavailable
+### 14. `trivy` -> keep as a binary, and name the database dependency
 
 Where: 9 files across `frameworks`, `technologies`, `tooling`, `vulnerabilities` and `custom`.
 
-Not installed in the image. The rule is not "try it and see": the skill says plainly that the tool is absent and either
-names the alternative VirusAI does have (for dependency and container scanning there is none today, so the honest text is
-that the step is unavailable in this environment and the finding has to be established another way, for example by
-reading the manifest and lockfile with `fs_read` and `bash`), or the skill is marked `degraded` with
-`unmet_binary: trivy` and kept out of the agent-facing list. A skill may not tell an agent to run a binary that will
-answer "command not found" and leave it to retry.
+Installed (`trivy` 0.77.0, pinned and checksum-verified). Keep the binary; it runs through `bash` like `nuclei`.
 
-### 15. `interactsh-client` -> degraded, with the OAST step named as unavailable
+One thing the text has to carry, because it is a real runtime condition: `trivy` resolves its vulnerability database
+from `ghcr.io` on first use, and it is not baked into the image. When that is unreachable the wrapper exits **3** and
+says the database is unavailable - it never returns an empty report, because an empty report reads as "no
+vulnerabilities". A skill that uses `trivy` says what to do in that case (mount a cache, or establish the finding another
+way from the manifest and lockfile with `fs_read` and `bash`), rather than presenting a failed scan as a clean one.
+
+### 15. `interactsh-client` -> keep as a binary, and name the egress dependency
 
 Where: 6 files across `tooling`, `vulnerabilities`, `protocols` and `cloud`.
 
-Not installed, and there is no out-of-band interaction server in this image. The same rule as trivy: the skill states
-that the OAST step is unavailable here and names what can still establish the finding (timing, error signatures, a
-callback to a host the tester controls), or it is marked `degraded` with `unmet_binary: interactsh-client`. A blind
-injection playbook whose only confirmation is a callback must not ship as if the callback were available.
+Installed (`interactsh-client` 1.4.1, pinned and checksum-verified). Keep the binary; it runs through `bash`.
 
-### 16. `hurl` -> degraded
+The condition to state: by default it registers with the public interactsh servers (`oast.pro`, `oast.live`,
+`oast.site`, `oast.online`, `oast.fun`, `oast.me`), so out-of-band confirmation needs egress. In a closed environment
+the skill says to point it at a server the tester controls with `-s`, and if neither is possible it says the OAST step
+cannot be run here - a blind injection playbook whose only confirmation is a callback must not ship as if the callback
+were available.
+
+### 16. `hurl` -> keep as a binary; `proxy_send` and `proxy_replay` remain the in-product path
 
 Where: 2 files (`tooling`).
 
-Not installed. The step it covers, replaying a request from a text description, is available through `proxy_send` and
-`proxy_replay`. The skill says that, and if the playbook depends on hurl's own assertion syntax the skill is marked
-`degraded` with `unmet_binary: hurl`.
+Installed (`hurl` 8.1.0, pinned and checksum-verified). Keep the binary for playbooks that depend on hurl's own
+assertion syntax, which `proxy_send` cannot express. Where the step is only "replay this request", the proxy tools are
+still the better answer inside a task, because the request is recorded and attributed there.
 
 ### 17. `ripgrep` -> keep
 
@@ -175,9 +180,12 @@ Where: 2 files. Installed in the image. Keep the binary; runs through `bash`.
 
 ## On rules 14-16 becoming fallbacks
 
-The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded
-decision is made from `PATH` at import time (FR-005), so a binary that appears turns these rules from "unavailable" into
-a plain keep. Until then the text says the tool is absent, because a skill that hedges is a skill an agent retries.
+The image now carries `trivy`, `interactsh-client` and `hurl` (2026-12-30), so rules 14-16 read "keep as a binary".
+Nothing in the pack changed by hand to make that happen: the degraded decision is made from `PATH` at import time
+(FR-005), so a binary that appears turns a rule from "unavailable" into a plain keep, and removing one again takes the
+skills back out by the same mechanism. That is why the rules still spell out the runtime condition - database, egress,
+assertion syntax - instead of stopping at "installed": a binary being present is not the same as its data being
+reachable, and a skill that hides that difference is a skill an agent retries until it gives up.
 
 ## Rules that apply to every token
 
