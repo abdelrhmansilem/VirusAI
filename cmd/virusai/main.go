@@ -48,6 +48,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "exact-endpoints" {
 		os.Exit(exactEndpointsCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `virusai hunting-mode` narrows an engagement to cached evidence (024 T052).
+	// Not an agent tool: a run that could choose its own mode would be choosing
+	// which evidence it is judged on.
+	if len(os.Args) > 1 && os.Args[1] == "hunting-mode" {
+		os.Exit(huntingModeCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(run())
 }
 

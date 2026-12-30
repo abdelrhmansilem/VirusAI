@@ -24,6 +24,8 @@ type fakeStore struct {
 	exact   []string         // the engagement's exact-endpoint profile
 	mutate  bool             // the engagement's mutating opt-in
 	methods []string         // the methods that opt-in covers
+	mode    string           // the engagement's hunting mode
+	cached  int              // cached evidence items
 	fail    map[string]error // by method name
 	reads   int
 	logged  []db.TargetDecision
@@ -54,6 +56,19 @@ func (s *fakeStore) ActivePins(_ db.TargetScopeRef, host string, port int) ([]*d
 	}
 	slices.SortFunc(out, func(a, b *db.TargetPin) int { return b.Port - a.Port })
 	return out, nil
+}
+
+func (s *fakeStore) HuntingPolicy(db.TargetScopeRef) (string, int, error) {
+	if err := s.read("HuntingPolicy"); err != nil {
+		return "", 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mode := s.mode
+	if mode == "" {
+		mode = db.HuntingLive
+	}
+	return mode, s.cached, nil
 }
 
 func (s *fakeStore) MutatingPolicy(db.TargetScopeRef) (bool, []string, error) {
