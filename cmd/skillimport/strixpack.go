@@ -370,6 +370,23 @@ func runImportStrixPack(opts strixOptions) (importResult, error) {
 	return res, nil
 }
 
+// binaryAliases maps a name a skill types to the executable the image ships under
+// a different name. `ripgrep` is the case that matters: the pack's white-box
+// skills say "ripgrep is preinstalled", the image ships it as `rg`, and without
+// this the skills that name it degrade for a tool that is right there.
+var binaryAliases = map[string]string{
+	"ripgrep": "rg",
+}
+
+// resolveBinaryAlias returns the executable name the image ships for a name a
+// skill typed, or the name itself when there is no alias.
+func resolveBinaryAlias(name string) string {
+	if alias, ok := binaryAliases[strings.ToLower(name)]; ok {
+		return alias
+	}
+	return name
+}
+
 // strixBinaryResolver returns the requirement check for one run: the manual
 // --binaries override first, then the committed --binaries-file, and PATH only
 // when neither was given. PATH is last because it describes the machine that ran
@@ -388,6 +405,9 @@ func strixBinaryResolver(opts strixOptions) func(string) (string, error) {
 			if set[name] {
 				return name, nil
 			}
+			if alias := resolveBinaryAlias(name); set[alias] {
+				return alias, nil
+			}
 			return "", fmt.Errorf("%s is not in --binaries", name)
 		}
 	}
@@ -399,6 +419,9 @@ func strixBinaryResolver(opts strixOptions) func(string) (string, error) {
 		return func(name string) (string, error) {
 			if set[name] {
 				return name, nil
+			}
+			if alias := resolveBinaryAlias(name); set[alias] {
+				return alias, nil
 			}
 			return "", fmt.Errorf("%s is not in %s", name, path)
 		}

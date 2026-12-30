@@ -166,3 +166,19 @@ func TestSizeCap(t *testing.T) {
 		t.Fatalf("err = %v, want a named size refusal", err)
 	}
 }
+
+// The pack says "ripgrep is preinstalled" in its white-box skills; the image ships
+// it as `rg`. Without the alias those skills degrade for a tool that is present,
+// which is the quiet kind of wrong: the skill simply disappears from the pack.
+func TestBinaryAliasResolvesRipgrep(t *testing.T) {
+	resolve := strixBinaryResolver(strixOptions{binariesFile: filepath.Join("..", "..", defaultBinariesFile)})
+	if got, err := resolve("ripgrep"); err != nil || got != "rg" {
+		t.Fatalf("ripgrep should resolve to rg, got %q err=%v", got, err)
+	}
+	if got, err := resolve("rg"); err != nil || got != "rg" {
+		t.Fatalf("rg should resolve to itself, got %q err=%v", got, err)
+	}
+	if _, err := resolve("opengrep"); err == nil {
+		t.Fatal("opengrep is not installed, so it must not resolve")
+	}
+}
