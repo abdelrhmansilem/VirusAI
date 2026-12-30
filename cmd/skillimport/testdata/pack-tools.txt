@@ -1,0 +1,41 @@
+# Every binary named by the Strix skill pack, measured from usestrix/strix at
+# a1ccf77 (the commit docs/strix-skill-inventory.md records) by reading
+# strix/skills/**/*.md. One tool per line; the count in the comment is the number
+# of skill files that name it.
+#
+# Regenerate after moving the pack commit:
+#   git clone https://github.com/usestrix/strix && cd strix && git checkout a1ccf77
+#   for t in <candidate list>; do ... count files naming it ...; done
+#
+# tool_rules_test.go fails when a tool here has no rule in
+# docs/strix-skill-conversion.md, and when strixBinaries in strix_tokens.go does
+# not cover this list. That is the point: a tool cannot enter the pack without
+# someone deciding what happens to it.
+aws            # 5
+dirsearch      # 1
+docker         # 3
+enum4linux     # 1
+ffuf           # 3
+gitleaks       # 5
+gcloud         # 1
+hashcat        # 1
+hurl           # 2
+httpx          # 9
+impacket       # 1
+interactsh-client # 5
+jwt_tool       # 2
+katana         # 3
+kubectl        # 2
+naabu          # 4
+nmap           # 4
+nuclei         # 8
+opengrep       # 9
+ripgrep        # 2
+smbclient      # 1
+sqlmap         # 2
+subfinder      # 4
+terraform      # 3
+trivy          # 9
+trufflehog     # 5
+az             # 1
+arjun          # 1

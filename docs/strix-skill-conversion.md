@@ -173,6 +173,45 @@ Not installed. The step it covers, replaying a request from a text description, 
 
 Where: 2 files. Installed in the image. Keep the binary; runs through `bash`.
 
+### 18. `trufflehog` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `technologies`).
+
+Installed (`trufflehog` 3.101.0, pinned and checksum-verified). Keep the binary; it runs through `bash`. Its scanning is
+local by default, so it needs no credentials and no egress for a filesystem or git-history scan.
+
+### 19. `gitleaks` -> keep as a binary
+
+Where: 5 files (`tooling`, `vulnerabilities`, `cloud`).
+
+Installed (`gitleaks` 8.30.1, pinned and checksum-verified). Keep the binary; it runs through `bash`. Same as trufflehog:
+a local scan needs neither credentials nor network.
+
+### 20. `aws`, `terraform`, `kubectl`, `gcloud`, `az` -> degraded by name
+
+Where: `aws` in 5 files, `terraform` in 3, `kubectl` in 2, `gcloud` and `az` in 1 each; mostly `cloud` and `tooling`.
+
+Not installed, and the decision is deliberate: these are large, they are useless without credentials that a local
+workspace does not hold, and each one is another surface inside the image. Mark the skill `degraded` with
+`unmet_binary: <name>` and keep it out of the agent-facing list. The conversion does not replace them with `bash` calls
+that would fail at the same place.
+
+### 21. `docker` -> degraded by name
+
+Where: 3 files (`cloud`, `tooling`, `scan_modes`).
+
+Not installed, and installing it would not help: a container cannot build or run containers here without a host daemon
+and privileges the image does not have. Mark the skill `degraded` with `unmet_binary: docker`. A skill that says
+"docker build" in this environment is a skill that cannot finish.
+
+### 22. `jwt_tool`, `smbclient`, `impacket`, `hashcat`, `enum4linux`, `dirsearch`, `arjun` -> degraded by name
+
+Where: one file each, across `protocols`, `tooling` and `vulnerabilities`.
+
+Not installed. Each has a rule here so that none of them can reach a skill without a decision: mark the skill `degraded`
+with `unmet_binary: <name>`. Adding any of them later is the same shape as the tools above - pinned, checksum-verified,
+and its rule flips to "keep as a binary" in the same change.
+
 ## On rules 14-16 becoming fallbacks
 
 The image may gain `trivy` and `interactsh-client`. If it does, nothing in the pack changes by hand: the degraded
