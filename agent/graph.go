@@ -116,7 +116,6 @@ type Coordinator struct {
 
 	mu         sync.Mutex
 	interrupts map[string]*interruptSlot                                     // node id -> turn/wait wake channel (T022)
-	waits      sync.Map                                                      // node id -> bool (single-wait-per-turn guard, FR-008)
 	stalled    map[string]bool                                               // node id -> stall notice already sent this idle period (FR-014)
 	spawnHook  func(parent db.AgentNode, child *db.AgentNode) (int64, error) // returns child task id
 	parkHook   func(nodeID string) error
@@ -186,10 +185,19 @@ func (c *Coordinator) signalInterrupt(nodeID string) {
 
 // BeginTurn arms the node's interrupt channel for one running turn and returns
 // the release func the caller defers (T022). Send stays the only producer.
+// The release func also drops the node's wait claim: FR-008 allows one blocking
+// wait per turn, so the claim must end with the turn rather than with the
+// delivery. A claim that outlived its turn refused the next turn's wait; a
+// claim cleared by a delivery let one turn block twice.
 func (c *Coordinator) BeginTurn(nodeID string) func() {
 	c.acquireInterrupt(nodeID)
 	var once sync.Once
-	return func() { once.Do(func() { c.releaseInterrupt(nodeID) }) }
+	return func() {
+		once.Do(func() {
+			c.releaseInterrupt(nodeID)
+			c.releaseWaitClaim(nodeID)
+		})
+	}
 }
 
 // TurnInterrupt drains the messages a delivery left for a running turn. It is
@@ -211,7 +219,7 @@ func (c *Coordinator) TurnInterrupt(nodeID string) (string, bool) {
 	if err != nil || len(msgs) == 0 {
 		return "", false
 	}
-	c.clearWait(nodeID) // a delivery clears the wait guard and the recheck count
+	c.clearStall(nodeID) // a delivery ends the idle period; the turn's wait claim stays
 	return formatAgentMessages(msgs), true
 }
 
@@ -752,10 +760,15 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	if timeoutSeconds > MaxWaitSeconds {
 		timeoutSeconds = MaxWaitSeconds
 	}
-	// Single-wait-per-turn (FR-008): the guard survives a timed-out wait — the
-	// node stays parked in waiting — and is cleared only by a delivered message
-	// (or ConsumePending), so a second wait in the same turn is immediate.
-	if _, loaded := c.waits.LoadOrStore(callerID, true); loaded {
+	// Single-wait-per-turn (FR-008). The claim is the node row, so every caller
+	// over this node agrees - including callers in another process - and it is
+	// released at the turn boundary by BeginTurn, not by a delivery: a delivery
+	// inside the turn must not open a second block in that same turn.
+	claimed, err := c.DB.ClaimWait(callerID)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
 		return &WaitResult{Status: "duplicate_wait"}, nil
 	}
 
@@ -773,7 +786,7 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		// behind parked a node that had just received its instruction: it stayed
 		// 'waiting' with an empty mailbox until the next turn happened to touch
 		// it, which reads to the operator as a stuck agent.
-		c.clearWait(callerID)
+		c.clearStall(callerID)
 		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	}
@@ -793,7 +806,7 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 			return &WaitResult{Status: "timed_out"}, nil
 		}
 		// Delivered: clear the wait guard and return to running.
-		c.clearWait(callerID)
+		c.clearStall(callerID)
 		_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 		return &WaitResult{Status: "delivered", Messages: msgs}, nil
 	case <-deadline.C:
@@ -803,7 +816,7 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 		// notice to the parent. The count is fixed, so this cannot spin.
 		for i := 0; i < MaxIdleRechecks; i++ {
 			if msgs, err := c.ConsumePending(callerID); err == nil && len(msgs) > 0 {
-				c.clearWait(callerID)
+				c.clearStall(callerID)
 				_, _ = c.DB.UpdateStatus(callerID, AgentStatusRunning, "")
 				return &WaitResult{Status: "delivered", WaitedSecs: timeoutSeconds, Messages: msgs}, nil
 			}
@@ -818,12 +831,19 @@ func (c *Coordinator) WaitForMessage(callerID string, timeoutSeconds int) (*Wait
 	}
 }
 
-// clearWait drops the single-wait guard, the idle stall latch and refreshes the
-// snapshot.
-func (c *Coordinator) clearWait(nodeID string) {
-	c.waits.Delete(nodeID)
+// clearStall ends the node's idle period: the next idle period gets its own
+// stall notice. It deliberately leaves the turn's wait claim alone.
+func (c *Coordinator) clearStall(nodeID string) {
 	c.clearStalled(nodeID)
 	_ = c.saveSnapshot()
+}
+
+// releaseWaitClaim frees the node's single-wait claim at the turn boundary.
+func (c *Coordinator) releaseWaitClaim(nodeID string) {
+	if c.DB == nil {
+		return
+	}
+	_ = c.DB.ReleaseWaitClaim(nodeID)
 }
 
 // ctxFor returns the cancellation context (engine shutdown) or Background.
