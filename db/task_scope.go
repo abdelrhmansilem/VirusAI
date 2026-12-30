@@ -859,6 +859,11 @@ func (s *AssetStore) CheckAgentScopeWithinCeiling(taskID int64, kind, value stri
 		return fmt.Errorf("%w: task %d declares no operator scope yet, so %s %q cannot be added by an agent — set the task's target first",
 			ErrAgentScopeWidening, taskID, kind, value)
 	}
+	// A company row authorises hosts inside that company's OWN declared scope:
+	// the operator chose the company, the company's scope says which hosts that
+	// covers. A company with no declared scope authorises nothing — observed
+	// assets are evidence of reach, not permission.
+	ceiling = s.expandCompanyCeiling(ceiling)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	value = strings.TrimSpace(value)
 
@@ -894,6 +899,37 @@ func (s *AssetStore) CheckAgentScopeWithinCeiling(taskID int64, kind, value stri
 		return fmt.Errorf("%w: unsupported scope kind %q", ErrAgentScopeWidening, kind)
 	}
 	return fmt.Errorf("%w: %s %q is outside the task's authorised scope", ErrAgentScopeWidening, kind, value)
+}
+
+// expandCompanyCeiling turns the ceiling's company rows into the host rules those
+// companies declare, so one containment rule covers both. A company row with no
+// declared scope contributes nothing (fail closed).
+func (s *AssetStore) expandCompanyCeiling(rows []TaskScope) []TaskScope {
+	if s.company == nil {
+		return rows
+	}
+	out := make([]TaskScope, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r)
+		if !strings.EqualFold(strings.TrimSpace(r.Kind), "company") || r.CompanyID == nil {
+			continue
+		}
+		rules, err := s.company.GetScope(*r.CompanyID)
+		if err != nil {
+			continue
+		}
+		for _, rule := range rules {
+			// Company scope spells a domain rule "domain"; the host gate speaks
+			// root_domain/subdomain/ip/cidr. Map, never re-invent the rule.
+			switch strings.ToLower(strings.TrimSpace(rule.Kind)) {
+			case "domain":
+				out = append(out, TaskScope{Kind: "root_domain", Domain: rule.Domain, Value: rule.Value, Source: "company"})
+			case "ip", "cidr":
+				out = append(out, TaskScope{Kind: strings.ToLower(rule.Kind), Net: rule.Net, Value: rule.Value, Source: "company"})
+			}
+		}
+	}
+	return out
 }
 
 // cidrWithinCeiling reports whether value (an IP or a network) is fully inside

@@ -2,8 +2,10 @@ package db
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // An agent may widen a task's scope only inside what the operator authorised.
@@ -107,15 +109,20 @@ func TestAgentScopeCeilingCompanyScenarios(t *testing.T) {
 	defer d.Close()
 	as, cs := d.Assets(), d.Companies()
 
-	xID, _, _, _, _, err := cs.CreateCompanyWithScope("Company X", "", []ScopeInput{{Kind: "root_domain", Value: "example.com"}}, "ceiling fixture")
+	tag := strconv.FormatInt(time.Now().UnixNano(), 36)
+	xName := "Ceiling X " + tag
+	xID, _, _, _, _, err := cs.CreateCompanyWithScope(xName, "", []ScopeInput{{Kind: "domain", Value: "example.com"}}, "ceiling fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	yID, _, _, _, _, err := cs.CreateCompanyWithScope("Company Y", "", []ScopeInput{{Kind: "root_domain", Value: "other.net"}}, "ceiling fixture")
+	yName := "Ceiling Y " + tag
+	_, _, _, _, _, err = cs.CreateCompanyWithScope(yName, "", []ScopeInput{{Kind: "domain", Value: "other.net"}}, "ceiling fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = yID
+	t.Cleanup(func() {
+		_, _ = d.Exec(`DELETE FROM companies WHERE name=$1 OR name=$2`, xName, yName)
+	})
 	companyTask := func(name string, companyID int64) int64 {
 		task, err := d.CreateTaskWithOptions(name, "goal", TaskCreateOptions{CompanyIDs: []int64{companyID}})
 		if err != nil {
