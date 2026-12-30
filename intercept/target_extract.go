@@ -37,6 +37,9 @@ var noTargetTools = toolSet(
 	// 019e coverage ledger: the surface is the name a cell is keyed on, not an
 	// address this tool dials.
 	"list_coverage", "update_coverage", "record_coverage",
+	// 019e run notes, todos and the private scratchpad: platform records, and
+	// think writes nothing at all.
+	"note_add", "note_list", "todo_add", "todo_list", "todo_update", "think",
 	// Disposable identities (007): no parameter of these tools is ever dialled.
 	// Provider hosts come from a compiled-in allowlist over a Proxy:nil transport,
 	// and the verification link is followed only by the scope-gated browser.

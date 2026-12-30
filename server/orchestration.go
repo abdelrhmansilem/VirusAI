@@ -337,6 +337,14 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		// Phase 019e: the run's coverage ledger.
 		s.toolListCoverage(),
 		s.toolUpdateCoverage(),
+		// Phase 019e: the run's notes and todos.
+		s.toolNoteAdd(),
+		s.toolNoteList(),
+		s.toolTodoAdd(),
+		s.toolTodoList(),
+		s.toolTodoUpdate(),
+		// Phase 019e: private reasoning that writes nothing (FR-018).
+		s.toolThink(),
 		s.toolGetFindingTraffic(),
 		s.toolBindFindingTraffic(),
 		// Phase 016 agent squad: delegation + review-chain + coverage tools.
