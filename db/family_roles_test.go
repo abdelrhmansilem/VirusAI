@@ -52,13 +52,13 @@ func TestFamilyRolesAreSeededFinders(t *testing.T) {
 	}
 
 	// The ten phase-016 roles are untouched: additive means nothing removed.
-	for _, name := range []string{"manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"} {
+	for _, name := range []string{"unassigned", "manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"} {
 		if _, ok := byName[name]; !ok {
 			t.Errorf("phase-016 role %q is missing from the seed", name)
 		}
 	}
 
-	if got, want := len(seededRoles), 20; got != want {
+	if got, want := len(seededRoles), 21; got != want {
 		t.Errorf("seeded roles: want %d, got %d", want, got)
 	}
 }

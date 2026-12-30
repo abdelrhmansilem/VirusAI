@@ -136,12 +136,12 @@ VALUES ($1,$1,ARRAY['report'],ARRAY['fs'],true)`, noFind); err != nil {
 	}
 }
 
-func TestRoleMissingKeepsLegacyToolsAndIsFlagged(t *testing.T) {
+func TestRoleMissingFailsClosedAndIsFlagged(t *testing.T) {
 	s := manifestTestServer(t)
 	ctx := context.Background()
 	pg := s.m.PG()
 
-	// A task with no role row: resolver reports missing, legacy tool set intact.
+	// A task with no role row: resolver reports missing, and the run fails closed.
 	task, err := pg.CreateTask("no role", "legacy task", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -157,10 +157,24 @@ func TestRoleMissingKeepsLegacyToolsAndIsFlagged(t *testing.T) {
 	tools := []actool.CoreTool{
 		actool.Build(actool.Spec{Name: "validate_finding"}),
 		actool.Build(actool.Spec{Name: "fs_read_home"}),
+		actool.Build(actool.Spec{Name: "spawn_task"}),
 	}
 	out := filterToolsForRun(runCtx, pg, tools)
-	if len(out) != len(tools) {
-		t.Fatalf("role-missing task must keep today's tools: got %d, want %d", len(out), len(tools))
+	// Fail closed to the named floor role: validate_finding needs the validate
+	// capability, which the floor does not have; fs_read_home is inside its
+	// fs-read family, so the run is not inert.
+	kept := map[string]bool{}
+	for _, tool := range out {
+		kept[tool.Name()] = true
+	}
+	if kept["validate_finding"] {
+		t.Fatal("a role-missing task reached validate_finding: default-open")
+	}
+	if kept["fs_read_home"] {
+		t.Fatal("a role-missing task reached fs_read_home; the floor role is minimal, not manager")
+	}
+	if !kept["spawn_task"] {
+		t.Fatal("a role-missing task lost spawn_task; it could never bootstrap a role of its own")
 	}
 	if got := RunHeaderMarker(ri); got != "role_missing" {
 		t.Fatalf("run header marker = %q, want role_missing", got)

@@ -160,20 +160,30 @@ func TestReportFindingIsReporterOnly(t *testing.T) {
 // pins that contract), so the exclusion the claim needs does not exist. The gap
 // is written up in the PR body rather than closed here, because closing it means
 // changing a legacy contract that has its own test.
-func TestRolelessRunIsUnfilteredKnownGap(t *testing.T) {
+func TestRolelessRunFailsClosed(t *testing.T) {
 	s, _, _ := p4aHarness(t)
 	ctx := agent.WithRunInfo(context.Background(), agent.RunInfo{TaskID: 0, RoleMissing: true})
 	in := s.orchestrationTools()
 	out := filterToolsForRun(ctx, s.m.pg, in)
-	if len(out) != len(in) {
-		t.Fatalf("a role-less run was filtered after all (%d -> %d tools); update the PR body", len(in), len(out))
+	// A run with no role fails closed: every role-gated tool is dropped and only
+	// unclassified legacy tools survive. Default-open meant such a task took
+	// every tool, including the ones a role exists to withhold.
+	if len(out) >= len(in) {
+		t.Fatalf("a role-less run kept its whole tool set (%d -> %d tools): default-open", len(in), len(out))
 	}
 	kept := map[string]bool{}
 	for _, tool := range out {
 		kept[tool.Name()] = true
 	}
+	// The floor role may report, so the report tool stays; a validate tool must
+	// not, because the floor cannot validate.
 	if !kept["update_finding_report"] {
-		t.Fatal("the report tool is no longer in the host set; the fixture needs revisiting")
+		t.Fatal("the report tool was dropped from a role-less run; the floor role keeps it")
+	}
+	for name := range kept {
+		if name == "validate_finding" || name == "critique_finding" {
+			t.Fatalf("a role-less run reached %s; the floor role cannot validate", name)
+		}
 	}
 	if err := agent.RequireStageForTool(ctx, nil, 0, "", "update_finding_report"); err != nil {
 		t.Fatalf("role-less runs are gated at call time after all: %v", err)

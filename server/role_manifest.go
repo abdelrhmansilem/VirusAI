@@ -23,6 +23,12 @@ const (
 	// one. It grants exactly what a role-less task receives today, so making the
 	// role explicit moves nothing about what a normal run can do.
 	DefaultTaskRole = "general"
+	// RolelessFloorRole is the role a task with NO role row at all is held to.
+	// Since creation assigns DefaultTaskRole, this covers only rows that predate
+	// it: an old task must not keep the full pre-016 tool set just because it was
+	// created before roles existed. It can spawn the task that will give it a
+	// role, and report - nothing else.
+	RolelessFloorRole = "unassigned"
 
 	toolCritiqueFinding     = "critique_finding"
 	toolValidateFinding     = "validate_finding"
@@ -108,7 +114,7 @@ func knownRoleNames(ctx context.Context, pg *db.DB) []string {
 	}
 	// Fall back to the seed names so a refusal is never silent even when the
 	// roles table is not readable. Kept local to avoid touching db/roles.go.
-	return []string{"manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"}
+	return []string{"unassigned", "manager", "recon", "webapp", "api", "mobile", "cloud", "critic", "validator", "reporter", "qa"}
 }
 
 // manifestForRole loads a role and returns its capability + family sets. An
@@ -256,12 +262,35 @@ func roleResolverFromDB(pg *db.DB) agent.RoleResolver {
 	}
 }
 
-// filterToolsForRun applies the run's role header to a tool list. Missing role
-// → unchanged tools (pre-016 behavior); present role → manifest-filtered.
+// filterToolsForRun applies the run's role header to a tool list.
+//
+// A task with no role row fails CLOSED to a named minimal role rather than
+// keeping today's full set. Default-open meant such a task took every tool,
+// including the ones a role exists to withhold - the same class of hole as
+// widening scope by default.
+//
+// The floor is the `unassigned` role: it can spawn (orchestration) and report,
+// which is the least that lets a task bootstrap itself out of the state, but it
+// cannot find or validate. It is not `manager`: a role-less task was never
+// appointed to manage, and the audit would read that as if it had been.
+// Dropping every gated tool instead was tried and is wrong for a different
+// reason: a role-less run lost spawn_task and the report tools, so it could not
+// even create the role-bearing task that would have given it a role. The header
+// still reads role_missing, so the state stays visible.
 func filterToolsForRun(ctx context.Context, pg *db.DB, tools []actool.CoreTool) []actool.CoreTool {
 	ri := agent.RunInfoFrom(ctx)
+	// No run header at all is not a legacy task: it is a tool build outside a
+	// run (unit contexts, the chat path). Only a header that says "this run has
+	// no role" is held to the floor.
+	if !ri.RoleMissing && strings.TrimSpace(ri.Role) == "" && ri.TaskID <= 0 {
+		return tools
+	}
 	if ri.RoleMissing || strings.TrimSpace(ri.Role) == "" {
-		return tools // legacy: today's behavior, role_missing in the run header
+		caps, families, err := manifestForRole(ctx, pg, RolelessFloorRole)
+		if err != nil {
+			return filterToolsByManifest(tools, nil, nil)
+		}
+		return filterToolsByManifest(tools, caps, families)
 	}
 	caps, families, err := manifestForRole(ctx, pg, ri.Role)
 	if err != nil {
