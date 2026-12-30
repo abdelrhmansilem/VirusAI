@@ -40,6 +40,6 @@
 
 - [ ] T023 Port root directive, vulnerability focus, multi-agent rules and scan-mode text; add Apache-2.0 notice to NOTICE.
 - [ ] T024 Remove Strix's "2000+ steps / never give up" wording; replace with budget-bounded persistence and pivot guidance.
-- [ ] T024b Assert rendered prompt size stays under the configured prompt budget for every role and mode.
+- [x] T024b Assert rendered prompt size stays under the configured prompt budget for every role and mode. The budget is `agent.DefaultPromptBudgetTokens = 16000`, overridable at runtime with `VIRUSAI_PROMPT_BUDGET_TOKENS`; `EstimateTokens` is four characters per token, deliberately not a tokenizer so the budget does not depend on which model is configured. Measured on 2026-12-30: the heaviest role is the pentest agent at about 9,370 tokens (body plus a worker-sized tool set plus the hunter block), the worker and mainagent about 8,200, the planner about 7,900 - so 16,000 leaves roughly 6,700 tokens of room for legitimate growth and still trips on a prompt that doubles. `TestPromptBudgetHoldsForEveryRole` fails with the offending role and its measured size; the override is covered by `TestPromptBudgetIsOverridable`.
 - [ ] T025 Add `web/src/pages/ThreatModel.tsx` and `web/src/pages/Coverage.tsx` plus routes.
 - [ ] T026 Write `verify/G-*.md` and run the critic gate on the chain-enforcement claims.
