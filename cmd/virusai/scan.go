@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/abdelrhmansilem/virusai/config"
@@ -36,6 +37,9 @@ type scanOptions struct {
 	PGPort       int
 	PGHome       string
 	JSON         bool
+	// JSONSet records whether --json was given, so the default can follow the
+	// terminal without overriding an explicit choice.
+	JSONSet bool
 }
 
 // scanModes are the scan modes the engine knows (agent.ScanMode). The list is
@@ -69,6 +73,11 @@ func parseScanFlags(args []string, stderr io.Writer) (scanOptions, error) {
 	if err := fs.Parse(args); err != nil {
 		return opts, err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "json" {
+			opts.JSONSet = true
+		}
+	})
 	if rest := fs.Args(); len(rest) > 0 {
 		return opts, fmt.Errorf("scan takes no positional arguments, got %q", rest[0])
 	}
@@ -90,4 +99,18 @@ func scanExitCode(err error) int {
 		return headless.ExitNoScope
 	}
 	return headless.ExitNotFinished
+}
+
+// isTerminal reports whether w is a character device, which is how a run decides
+// between JSON lines and the human summary without a flag to remember.
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return st.Mode()&os.ModeCharDevice != 0
 }
