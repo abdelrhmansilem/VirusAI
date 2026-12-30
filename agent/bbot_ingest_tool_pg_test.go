@@ -36,6 +36,11 @@ func TestIngestBbotScopeSplit(t *testing.T) {
 		_ = d.DeleteTask(task.ID)
 		_, _ = d.Exec(`DELETE FROM assets WHERE domain IN ('bbot-ingest.example.com','bbot-intel.example.net','bbot-nodist.example.net','bbot-planted.example.org')`)
 	})
+	// The operator's target is an operator row (the server's seed records it the
+	// same way); an auto row is only recorded inside a declared scope.
+	if _, err := d.Assets().AddAgentScope(task.ID, "root_domain", "bbot-ingest.example.com", "goal target", "manual"); err != nil {
+		t.Fatal(err)
+	}
 	store := d.Exploration(task.ExplorationID)
 	tsx := NewToolSet(store, "worker-1")
 	tsx.SetTaskID(task.ID)

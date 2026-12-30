@@ -278,7 +278,7 @@ func copyParentScope(as *db.AssetStore, parentID, childID int64) error {
 		if value == "" {
 			continue
 		}
-		if _, err := as.AddAgentScope(childID, r.Kind, value, "delegated from parent task "+strconv.FormatInt(parentID, 10), "agent"); err != nil {
+		if _, err := as.AddAgentScope(childID, r.Kind, value, "delegated from parent task "+strconv.FormatInt(parentID, 10), db.ScopeSourceDelegated); err != nil {
 			return fmt.Errorf("copy scope %s/%s: %w", r.Kind, value, err)
 		}
 	}
@@ -383,7 +383,7 @@ func (s *Server) toolDelegate() actool.CoreTool {
 				}
 			} else {
 				for _, e := range entries {
-					if _, err := as.AddAgentScope(delegateTaskID(child.ID), e.Kind, e.Value, "delegated from parent task "+strconv.FormatInt(parentID, 10), "agent"); err != nil {
+					if _, err := as.AddAgentScope(delegateTaskID(child.ID), e.Kind, e.Value, "delegated from parent task "+strconv.FormatInt(parentID, 10), db.ScopeSourceDelegated); err != nil {
 						return actool.Errorf("delegation failed to add scope: " + err.Error()), nil
 					}
 				}
