@@ -1829,3 +1829,21 @@ export type LedgerView = {
   total_candidates: number;
   total_submissions: number;
 };
+
+// 024 T014: the family roster, as GET /api/families returns it. The counts and
+// class lists come from the embedded manifest, so this is a view of what the
+// engine enforces rather than a copy that could drift.
+export type FamilyRosterEntry = {
+  role: string;
+  family: string;
+  class_count: number;
+  classes: string[];
+};
+
+export type FamilyRoster = {
+  version: number;
+  source: string;
+  total_classes: number;
+  families: FamilyRosterEntry[];
+  shared: { class: string; families: string[]; reason: string }[];
+};

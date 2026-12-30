@@ -2484,6 +2484,68 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       total_candidates: 3,
       total_submissions: 4,
     };
+
+  // 024 T014: the family roster. A stub with the same shape as the engine's
+  // response, so the page renders with no backend. The real counts come from the
+  // embedded manifest; this is only what the UI needs to be exercised.
+  if (path === "/families" && m === "GET")
+    return {
+      version: 1,
+      source: "AgntX-Hunter family and class taxonomy (MIT), adapted as data; mock stub",
+      total_classes: 89,
+      families: [
+        {
+          role: "family-injection",
+          family: "injection",
+          class_count: 14,
+          classes: ["sqli", "nosqli", "command-injection", "xxe"],
+        },
+        {
+          role: "family-client-side",
+          family: "client-side",
+          class_count: 14,
+          classes: ["reflected-xss", "stored-xss", "dom-xss", "open-redirect"],
+        },
+        {
+          role: "family-access-auth",
+          family: "access-auth",
+          class_count: 19,
+          classes: ["idor", "bola", "bfla", "jwt"],
+        },
+        {
+          role: "family-request-forgery",
+          family: "request-forgery",
+          class_count: 3,
+          classes: ["csrf", "ssrf", "dns-rebinding"],
+        },
+        {
+          role: "family-file-path",
+          family: "file-path",
+          class_count: 5,
+          classes: ["file-upload", "path-traversal", "lfi"],
+        },
+        {
+          role: "family-business-logic",
+          family: "business-logic",
+          class_count: 5,
+          classes: ["race-conditions", "plan-abuse"],
+        },
+        {
+          role: "family-infra",
+          family: "infra",
+          class_count: 16,
+          classes: ["subdomain-takeover", "cors", "security-headers"],
+        },
+        { role: "family-api", family: "api", class_count: 7, classes: ["graphql", "openapi", "api-inventory"] },
+        {
+          role: "family-llm-security",
+          family: "llm-security",
+          class_count: 6,
+          classes: ["prompt-injection", "excessive-agency"],
+        },
+      ],
+      shared: [],
+    };
   if (path === "/skills" && m === "GET") return { skills: D.skills };
   if (path === "/skills/missing") return { missing: D.missingSkills };
   if (seg[0] === "skills" && seg[2] === "usage") return { calls: D.skillCalls };

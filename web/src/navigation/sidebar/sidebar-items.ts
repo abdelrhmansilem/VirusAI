@@ -23,6 +23,7 @@ import {
   SquareTerminal,
   Target,
   Terminal,
+  Users,
   Wrench,
 } from "lucide-react";
 
@@ -83,6 +84,7 @@ export const sidebarItems: NavGroup[] = [
       { id: "assets", title: "Assets", url: "/function/assets", icon: Network },
       { id: "agent-graph", title: "Agent Graph", url: "/function/agent-graph", icon: Bot },
       { id: "ledger", title: "Candidate Ledger", url: "/function/ledger", icon: ListChecks },
+      { id: "families", title: "Agent Families", url: "/function/families", icon: Users },
       { id: "sync", title: "Asset Sync", url: "/function/sync", icon: FolderSync },
     ],
   },

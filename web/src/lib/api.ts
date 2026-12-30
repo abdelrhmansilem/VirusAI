@@ -11,6 +11,7 @@ import { companiesApi } from "./api/companies";
 import { constraintsApi } from "./api/constraints";
 import { conversationsApi } from "./api/conversations";
 import { explorationApi } from "./api/exploration";
+import { familiesApi } from "./api/families";
 import { goalsApi } from "./api/goals";
 import { interceptApi } from "./api/intercept";
 import { ledgerApi } from "./api/ledger";
@@ -46,6 +47,7 @@ export const api = {
   ...assetsApi,
   ...companiesApi,
   ...explorationApi,
+  ...familiesApi,
   ...trafficApi,
   ...settingsApi,
   ...notifyApi,
