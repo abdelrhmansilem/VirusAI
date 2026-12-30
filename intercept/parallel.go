@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -29,7 +30,45 @@ const (
 	// host alone is not enough: a run that touches fifty hosts would otherwise
 	// put fifty requests in the air at once.
 	DefaultGlobalParallel = 2
+	// DefaultReconBatchTargets is how many distinct targets one recon batch may
+	// touch. Counted from the targets the run actually reached, not from a list
+	// someone declared.
+	DefaultReconBatchTargets = 25
+	// DefaultStrictPerTarget is the deadline a single target's work gets inside a
+	// batch. A deadline on the context, never a sleep.
+	DefaultStrictPerTarget = 15 * time.Second
+	// DefaultBatchWindow is how long a batch may keep starting new work. When it
+	// passes nothing new starts and whatever is still running is cancelled; a
+	// request is never pulled out of the middle of its exchange.
+	DefaultBatchWindow = 240 * time.Second
 )
+
+// TargetBudget is a run's batch rule: may a request to this host start now, and
+// what deadline does that target get. The engine installs one per batch; the
+// limiter asks it, so the counting happens where a target is really touched.
+type TargetBudget interface {
+	// Admit is called before a request starts. A nil error means it may run, and
+	// the returned context carries the per-target deadline; cancel releases it and
+	// is called when the response body is done. A refusal returns the reason: the
+	// caller stops starting new work, it does not retry.
+	Admit(ctx context.Context, host string) (context.Context, func(), error)
+}
+
+type targetBudgetKey struct{}
+
+// WithTargetBudget attaches a batch rule to a run's context.
+func WithTargetBudget(ctx context.Context, b TargetBudget) context.Context {
+	if b == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, targetBudgetKey{}, b)
+}
+
+// TargetBudgetFromContext reads the batch rule, if the run has one.
+func TargetBudgetFromContext(ctx context.Context) TargetBudget {
+	b, _ := ctx.Value(targetBudgetKey{}).(TargetBudget)
+	return b
+}
 
 // ParallelLimits caps in-flight requests per host and overall.
 type ParallelLimits struct {
@@ -126,18 +165,39 @@ type limitedTransport struct {
 }
 
 func (t *limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	release, err := t.limits.Acquire(req.Context(), HostKey(req.URL.Host))
+	host := HostKey(req.URL.Host)
+	// 024 T043: the batch rule is asked where the target is really touched. A
+	// refusal stops this request from starting; it never pulls one that is
+	// already in flight.
+	var targetCancel func()
+	if budget := TargetBudgetFromContext(req.Context()); budget != nil {
+		ctx, cancel, err := budget.Admit(req.Context(), host)
+		if err != nil {
+			return nil, err
+		}
+		targetCancel = cancel
+		req = req.WithContext(ctx)
+	}
+	release, err := t.limits.Acquire(req.Context(), host)
 	if err != nil {
 		return nil, err
 	}
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
 		release()
+		if targetCancel != nil {
+			targetCancel()
+		}
 		return nil, err
 	}
 	// The slot is held until the body is done: a response nobody has read yet is
 	// still a request in flight as far as the target is concerned.
-	resp.Body = &releaseOnClose{ReadCloser: resp.Body, release: release}
+	resp.Body = &releaseOnClose{ReadCloser: resp.Body, release: func() {
+		release()
+		if targetCancel != nil {
+			targetCancel()
+		}
+	}}
 	return resp, nil
 }
 
