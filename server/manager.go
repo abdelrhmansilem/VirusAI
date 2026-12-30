@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -370,6 +371,14 @@ func NewManager(dir, proxyAddr string, opts ...ManagerOption) (*Manager, error) 
 		return nil, fmt.Errorf("recover finding retests: %w", err)
 	}
 	egress.SetProfile(startupNoiseProfile(pg))
+	// 024 T060: the persisted budgets, before anything runs. A read failure keeps
+	// FR-009's defaults rather than stopping the engine: a budget nobody could read
+	// is not a reason to refuse to start.
+	if b, err := pg.Budgets(context.Background()); err != nil {
+		log.Printf("[budgets] read: %v (using FR-009 defaults)", err)
+	} else {
+		applyBudgets(b)
+	}
 	if err := pg.EnsureLLMRecordsTable(); err != nil {
 		log.Printf("[llmrec] create table: %v", err)
 	}

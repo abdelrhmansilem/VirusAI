@@ -48,6 +48,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "exact-endpoints" {
 		os.Exit(exactEndpointsCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `virusai budgets` is the operator's path to the execution budgets (024 T060).
+	if len(os.Args) > 1 && os.Args[1] == "budgets" {
+		os.Exit(budgetsCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(run())
 }
 
