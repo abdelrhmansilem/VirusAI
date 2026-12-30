@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -35,8 +36,9 @@ import (
 // Config describes the cluster to start or adopt.
 type Config struct {
 	// Home is the directory that contains bin/, lib/ and share/ of a
-	// PostgreSQL installation. Empty means: search next to the running
-	// executable, then VIRUSAI_PG_HOME, then PATH.
+	// PostgreSQL installation. Empty means: VIRUSAI_PG_HOME, then next to the
+	// running executable, then PATH, then the operating system's standard
+	// PostgreSQL locations (see systemBinGlobs).
 	Home string
 	// DataDir is the cluster directory. Created and initialised on first run.
 	DataDir string
@@ -375,10 +377,24 @@ func (c *Cluster) logTail() string {
 }
 
 // locateBin resolves the directory holding the PostgreSQL programs.
+//
+// Order: the configured Home, then VIRUSAI_PG_HOME, then the directory next to
+// the running executable (where a shipped tree lives), then PATH, then the
+// operating system's standard installation locations.
+//
+// The system locations matter because a developer machine and a CI runner both
+// usually have PostgreSQL installed and neither puts it on PATH: Debian/Ubuntu
+// keeps it under /usr/lib/postgresql/<version>/bin, Fedora under /usr/pgsql-<v>,
+// Homebrew under its opt tree, and the Windows installer under Program Files.
+// Without them every caller has to be told the path, and the tests that start
+// their own cluster fail on a machine that plainly has PostgreSQL.
 func locateBin(home string) (string, error) {
 	var candidates []string
-	if home != "" {
-		candidates = append(candidates, filepath.Join(home, "bin"), home)
+	for _, configured := range []string{home, strings.TrimSpace(os.Getenv("VIRUSAI_PG_HOME"))} {
+		if configured == "" {
+			continue
+		}
+		candidates = append(candidates, filepath.Join(configured, "bin"), configured)
 	}
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
@@ -388,23 +404,70 @@ func locateBin(home string) (string, error) {
 			filepath.Join(dir, "resources", "pgsql", "bin"),
 		)
 	}
-	if env := strings.TrimSpace(os.Getenv("VIRUSAI_PG_HOME")); env != "" {
-		candidates = append(candidates, filepath.Join(env, "bin"), env)
-	}
 	for _, dir := range candidates {
-		if fileExists(filepath.Join(dir, exeName("postgres"))) && fileExists(filepath.Join(dir, exeName("initdb"))) {
-			abs, err := filepath.Abs(dir)
-			if err == nil {
-				return abs, nil
-			}
-			return dir, nil
+		if ok, abs := binDirUsable(dir); ok {
+			return abs, nil
 		}
 	}
 	if p, err := exec.LookPath(exeName("postgres")); err == nil {
-		return filepath.Dir(p), nil
+		if ok, abs := binDirUsable(filepath.Dir(p)); ok {
+			return abs, nil
+		}
 	}
-	return "", fmt.Errorf("pgkit: PostgreSQL binaries not found. Run scripts\\fetch-postgres.ps1 (or set VIRUSAI_PG_HOME) so that %s exists",
-		filepath.Join("pgsql", "bin", exeName("postgres")))
+	for _, pattern := range systemBinGlobs {
+		matches, err := filepath.Glob(pattern)
+		if err != nil {
+			continue
+		}
+		// Highest version first: 17 before 16 before 15.
+		sort.Sort(sort.Reverse(sort.StringSlice(matches)))
+		for _, dir := range matches {
+			if ok, abs := binDirUsable(dir); ok {
+				return abs, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("pgkit: PostgreSQL binaries not found. Looked at %s, then PATH, then %s. Set VIRUSAI_PG_HOME to a PostgreSQL installation (the directory holding bin/), or run scripts\\fetch-postgres.ps1 to ship one next to the executable",
+		"VIRUSAI_PG_HOME and the directory next to the executable", strings.Join(systemBinGlobs, ", "))
+}
+
+// binDirUsable reports whether dir holds the two programs pgkit needs, and its
+// absolute path when it does.
+func binDirUsable(dir string) (bool, string) {
+	if !fileExists(filepath.Join(dir, exeName("postgres"))) || !fileExists(filepath.Join(dir, exeName("initdb"))) {
+		return false, ""
+	}
+	if abs, err := filepath.Abs(dir); err == nil {
+		return true, abs
+	}
+	return true, dir
+}
+
+// systemBinGlobs are the places each platform installs PostgreSQL by default.
+// They are a variable so a test can point them at a fixture tree.
+var systemBinGlobs = defaultSystemBinGlobs()
+
+func defaultSystemBinGlobs() []string {
+	switch runtime.GOOS {
+	case "windows":
+		return []string{
+			filepath.Join(os.Getenv("ProgramFiles"), "PostgreSQL", "*", "bin"),
+		}
+	case "darwin":
+		return []string{
+			"/opt/homebrew/opt/postgresql@*/bin",
+			"/opt/homebrew/opt/postgresql/bin",
+			"/usr/local/opt/postgresql@*/bin",
+			"/usr/local/opt/postgresql/bin",
+			"/Applications/Postgres.app/Contents/Versions/*/bin",
+		}
+	default:
+		return []string{
+			"/usr/lib/postgresql/*/bin",
+			"/usr/pgsql-*/bin",
+			"/usr/local/pgsql/bin",
+		}
+	}
 }
 
 func exeName(name string) string {
