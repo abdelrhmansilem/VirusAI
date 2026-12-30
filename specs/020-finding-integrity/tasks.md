@@ -7,7 +7,7 @@
 - [ ] T001 Create `db/migrations/0012_finding_integrity.sql`: cvss_vector, cvss_score, cwe_id, confidence, proof_basis, feature_snapshot, updated_at, finding_triage_events, finding_update_history.
 - [ ] T002 Implement `report/cvss.go`: metric validation, vector build, base score and severity thresholds.
 - [ ] T003 Test `report/cvss_test.go` with at least 5 published vectors including scope changed.
-- [ ] T004 Test that a model-supplied cvss_score is ignored and logged.
+- [x] T004 Test that a model-supplied cvss_score is ignored and logged. `report/model_score.go` detects the values a caller can send (`cvss_score`, `cvss_base_score`, `cvss_vector`, `cvss`, and the `score`/`base_score`/`base`/`vector` keys inside a `cvss` object; a bare `score` is deliberately not treated as an override, and `null`/`""` are not attempts). `report_finding` strips them from the call, passes them to `db.RecordFindingInput.ScoreOverrides`, and `RecordFindingTx` writes one row per value to `finding_score_overrides` (migration `0018`) in the same transaction as the finding; the result tells the model its score was ignored. Nothing reads the table back into a finding, so the stored score stays NULL until the engine computes one. Tests: `TestDetectSuppliedScores*` (report), `TestModelScoreOverrideIsRecordedNotApplied` (db: rows recorded, `cvss_score`/`cvss_vector` untouched, rows cascade with the finding), `TestReportFindingIgnoresModelSuppliedScore` + `TestReportFindingWithoutScoreRecordsNothing` (agent: the wiring, and that a clean payload records nothing). Migration is `0018`, not `0014`, because 019c-019e occupy 0014-0017.
 
 ## Phase 2: Strict report tool (US1, US2)
 

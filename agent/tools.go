@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/abdelrhmansilem/virusai/db"
 	"github.com/abdelrhmansilem/virusai/identities"
 	"github.com/abdelrhmansilem/virusai/intercept"
+	"github.com/abdelrhmansilem/virusai/report"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,
@@ -1444,6 +1446,18 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err := RequireStageForTool(ctx, t.ts, t.taskID, findingWorker(ctx, t.worker), "report_finding"); err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
+		// 020b T004 / FR-007: a score the model sent is ignored and recorded. The
+		// schema does not offer these fields, so reaching this branch means the
+		// caller wrote them anyway; that is exactly the attempt worth keeping.
+		supplied, derr := report.DetectSuppliedScores(in)
+		if derr != nil {
+			return actool.Errorf(derr.Error()), nil
+		}
+		var overrides []db.ScoreOverride
+		for _, sc := range supplied {
+			overrides = append(overrides, db.ScoreOverride{Field: sc.Field, Value: sc.Value})
+			log.Printf("[finding] report_finding ignored a model-supplied %s from task %d", sc.Field, t.taskID)
+		}
 		if t.ts == nil {
 			return actool.Errorf("report_finding requires a task context; from a platform conversation, hand the finding to the corresponding task via add_task_hint with the existing traffic_refs in the hint, and let the task agent register it. Already-registered findings can be bound later via bind_finding_traffic."), nil
 		}
@@ -1463,7 +1477,7 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		if err != nil {
 			return actool.Errorf(err.Error()), nil
 		}
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
+		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: findingWorker(ctx, t.worker), AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale, ScoreOverrides: overrides}
 		var recorded *db.RecordedFinding
 		if t.findingRecorder != nil {
 			recorded, err = t.findingRecorder.Record(ctx, input, refs)
@@ -1492,9 +1506,14 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 		}
 		result := struct {
 			*db.RecordedFinding
-			EvidenceStatus string `json:"evidence_status"`
-			EvidenceNote   string `json:"evidence_note,omitempty"`
-		}{RecordedFinding: recorded, EvidenceStatus: "bound"}
+			EvidenceStatus string             `json:"evidence_status"`
+			EvidenceNote   string             `json:"evidence_note,omitempty"`
+			ScoreIgnored   []db.ScoreOverride `json:"score_ignored,omitempty"`
+			ScoreNote      string             `json:"score_note,omitempty"`
+		}{RecordedFinding: recorded, EvidenceStatus: "bound", ScoreIgnored: overrides}
+		if len(overrides) > 0 {
+			result.ScoreNote = "The CVSS score and vector you sent were ignored and recorded. Scoring comes from the metrics the engine validates, so do not send a score; supply the metrics and let the server compute it."
+		}
 		if len(recorded.Traffic.Bindings) == 0 {
 			result.EvidenceStatus = "not_bound"
 			result.EvidenceNote = "Finding saved without bound traffic. TCP/no-packet cases can proceed normally; if you already have verified HTTP traffic, bind it via the available bind_finding_traffic or the findings page before finishing the evidence handover. Do not create the finding again."

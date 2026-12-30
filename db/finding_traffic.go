@@ -352,6 +352,15 @@ type RecordFindingInput struct {
 	VulnClass, Name, Severity, Summary, Evidence, Worker string
 	Counterevidence, ConfidenceRationale                 string // optional; "" = not given
 	AssetIDs                                             []int64
+	// ScoreOverrides carries the CVSS values the caller sent (020b T004). They
+	// are recorded and never applied: the score comes from the vector the engine
+	// builds. Empty is the normal case, because the schema does not offer them.
+	ScoreOverrides []ScoreOverride
+}
+
+// ScoreOverride is one CVSS value a caller tried to set itself.
+type ScoreOverride struct {
+	Field, Value string
 }
 
 type RecordedFinding struct {
@@ -409,6 +418,9 @@ VALUES($1,'finding',$2,9,'confirmed',$3) RETURNING id`, in.ExplorationID, string
 	raw, _ := json.Marshal(assets)
 	if err := tx.QueryRow(`INSERT INTO findings(task_id,node_id,vulnclass,name,severity,summary,evidence,worker,asset_ids,counterevidence,confidence_rationale,found_by)
 VALUES(NULLIF($1,0),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, in.TaskID, out.NodeID, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, in.Worker, string(raw), in.Counterevidence, in.ConfidenceRationale, in.Worker).Scan(&out.FindingID); err != nil {
+		return nil, err
+	}
+	if err := recordScoreOverridesTx(ctx, tx, out.FindingID, in.ScoreOverrides, in.Worker); err != nil {
 		return nil, err
 	}
 	// Register a push event in the **same transaction**: committing guarantees
@@ -501,4 +513,23 @@ func (d *DB) SetFindingReportVersionByNodeID(ctx context.Context, nodeID int64, 
 		return err
 	})
 	return
+}
+
+// recordScoreOverridesTx writes one audit row per CVSS value the caller sent.
+// It never writes the value into the finding: the attempt is the record, and a
+// caller that could land its own score would be able to claim a severity it
+// never demonstrated.
+func recordScoreOverridesTx(ctx context.Context, tx *sql.Tx, findingID int64, overrides []ScoreOverride, actor string) error {
+	for _, o := range overrides {
+		field := strings.TrimSpace(o.Field)
+		if field == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO finding_score_overrides(finding_id, field, value, actor) VALUES($1,$2,$3,$4)`,
+			findingID, field, o.Value, actor); err != nil {
+			return err
+		}
+	}
+	return nil
 }
