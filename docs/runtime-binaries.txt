@@ -1,0 +1,58 @@
+# Executables the VirusAI runtime image provides, one per line.
+#
+# This file is the authority for the requirement check at import time (005B
+# FR-005). The importer asks it, not PATH and not the memory of whoever ran the
+# command: a dev box has no nmap, no nuclei and no sqlmap, so a PATH-based
+# decision there would mark two thirds of the pack degraded and hide it from
+# every agent.
+#
+# It is generated from the Dockerfile, and TestDockerfileBinariesAreListed fails
+# when the Dockerfile installs something this file does not list. Adding a tool
+# to the image means adding it here in the same change.
+#
+# Names are the executable a skill would type, not the apt package name:
+# dnsutils provides dig, iputils-ping provides ping, netcat-openbsd provides nc,
+# inetutils-telnet provides telnet, xz-utils provides xz.
+
+# base utilities
+bash
+curl
+git
+jq
+nc
+ping
+python3
+telnet
+unzip
+vim
+wget
+xz
+dig
+whois
+rg
+# network and web
+chromium
+nmap
+# pinned recon binaries (checksum-verified releases)
+nuclei
+httpx
+subfinder
+katana
+ffuf
+dalfox
+# pinned source checkouts
+sqlmap
+# Landing with image PR #126 (Dockerfile): listed here ahead of the merge so the
+# Dockerfile test stays green the moment it lands, and so the skills that name
+# them stop degrading the next time the pack is imported. Until #126 merges the
+# image does not have these three yet; this list describes the image at that
+# point, not the image today.
+trivy
+interactsh-client
+hurl
+# node toolchain (playwright browser automation)
+node
+npx
+playwright
+# python recon orchestrator
+bbot

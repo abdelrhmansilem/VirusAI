@@ -44,9 +44,14 @@ Flags:
   --verify           recompute hashes and consistency, report drift
   --remove NAME      remove one manifest-known skill (dir + entry)
   --list             print the manifest table
+  --pack strix       import the Strix pack (005B) from --source
+  --source PATH      Strix repository root or its skills directory
+  --source-ref SHA   commit recorded as source_ref (default %s)
+  --binaries-file P  committed runtime tool set (default docs/runtime-binaries.txt)
+  --binaries LIST    manual override for the runtime tool set
 
 Exit codes: 0 clean, 1 refused items or drift, 2 usage error.
-`, defaultSelection, defaultDest, defaultSrcRoot, defaultMCPs)
+`, defaultSelection, defaultDest, defaultSrcRoot, defaultMCPs, defaultStrixSourceRef)
 }
 
 func main() {
@@ -72,6 +77,11 @@ func run(args []string) int {
 	verify := fs.Bool("verify", false, "verify manifest vs disk")
 	remove := fs.String("remove", "", "remove one manifest-known skill")
 	list := fs.Bool("list", false, "list manifest entries")
+	pack := fs.String("pack", "", "source pack to import (005B: strix)")
+	source := fs.String("source", "", "pack source path (--pack strix: the Strix repo root or its skills dir)")
+	sourceRef := fs.String("source-ref", defaultStrixSourceRef, "source commit recorded in the manifest")
+	binariesFile := fs.String("binaries-file", defaultBinariesFile, "committed runtime tool set (authority for the requirement check)")
+	binariesFlag := fs.String("binaries", "", "manual override: comma-separated runtime tools, replaces --binaries-file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -104,6 +114,29 @@ func run(args []string) int {
 			return 1
 		}
 		return 0
+	case *pack == defaultStrixPack:
+		// 005B: the same manifest writer, secret scanner and validators, a
+		// different source layout (flat files) and a conversion step.
+		opts := strixOptions{
+			source:       *source,
+			dest:         *dest,
+			manifestPath: manifestPath,
+			sourceRef:    *sourceRef,
+			dryRun:       *dryRun,
+			force:        *force,
+			binariesFile: *binariesFile,
+			binaries:     splitComma(*binariesFlag),
+		}
+		res, err := runImportStrixPack(opts)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "import:", err)
+			return 2
+		}
+		res.print()
+		if len(res.Refused) > 0 {
+			return 1
+		}
+		return 0
 	case *all || len(names) > 0:
 		opts := importOptions{
 			selectionPath: *selection,
@@ -130,6 +163,17 @@ func run(args []string) int {
 		usage()
 		return 2
 	}
+}
+
+// splitComma splits a comma list, dropping blanks.
+func splitComma(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // mcpSet parses the --mcps list into a lowercase lookup set.
