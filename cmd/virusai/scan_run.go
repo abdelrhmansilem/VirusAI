@@ -107,6 +107,19 @@ func scanCommand(args []string, stdout, stderr io.Writer) int {
 		return headless.ExitNotFinished
 	}
 
+	// The server is built before the task exists, on purpose. server.New resumes
+	// every non-terminal task it finds, which for a task created a moment earlier
+	// means the planner loop starts before the task has a goal - it then finds an
+	// empty frontier and settles the run as finished without ever calling a model.
+	// Creating the task after the server means the only thing that starts it is
+	// StartTaskRun, which decomposes the goal first.
+	skillDir, err := config.SkillDir()
+	if err != nil {
+		fmt.Fprintf(stderr, "virusai scan: %v\n", err)
+		return headless.ExitNotFinished
+	}
+	srv := server.New(ctx, mgr, skillDir, opts.DataDir, config.KeyDir())
+
 	targets := make([]string, 0, len(scope.Targets))
 	for _, t := range scope.Targets {
 		targets = append(targets, t.Host)
@@ -125,13 +138,6 @@ func scanCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "virusai scan: create task: %v\n", err)
 		return headless.ExitNotFinished
 	}
-
-	skillDir, err := config.SkillDir()
-	if err != nil {
-		fmt.Fprintf(stderr, "virusai scan: %v\n", err)
-		return headless.ExitNotFinished
-	}
-	srv := server.New(ctx, mgr, skillDir, opts.DataDir, config.KeyDir())
 
 	runID := task.ID
 	out := &headless.Output{Lines: stdout, Summary: stderr, RunID: runID, JSON: opts.JSON}
@@ -172,7 +178,9 @@ func scanCommand(args []string, stdout, stderr io.Writer) int {
 		BudgetTurns:  opts.BudgetTurns,
 		FinishReason: finishReason(result),
 	}
-	if result.Status == "" {
+	if result.TimedOut || result.Status == "" {
+		// The CLI stopped waiting, or the task never settled. Either way the
+		// artifacts must not claim the run reached a state it did not.
 		facts.Status = "timeout"
 	}
 
@@ -191,13 +199,7 @@ func scanCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = out.Event("artifacts_written", map[string]any{"dir": opts.RunDir, "count": len(written)})
 
-	outcome := headless.Outcome{
-		Findings:           headless.ValidatedFindings(facts.Findings),
-		TimedOut:           result.TimedOut,
-		Failed:             runErr != nil || result.Status == "failed",
-		BudgetExhausted:    headless.BudgetStopped(facts.FinishReason),
-		CoverageIncomplete: headless.CoverageIncomplete(facts.Coverage),
-	}
+	outcome := outcomeFor(result, runErr, facts)
 	code := outcome.Summarize(out)
 	incomplete, reason := outcome.Incomplete()
 	_ = out.Event("run_finished", map[string]any{
@@ -303,5 +305,22 @@ func startDatabase(opts scanOptions, stderr io.Writer) (*pgkit.Cluster, error) {
 		return cluster, nil
 	default:
 		return nil, fmt.Errorf("unknown -pg value %q (want auto or external)", opts.PGMode)
+	}
+}
+
+// outcomeFor turns a finished run into the answer the exit code is made of. It is
+// separate from the wiring so the mapping can be tested without a database: a run
+// that did not finish must never look like one that did, whatever the artifacts
+// happen to contain.
+func outcomeFor(result headless.Result, runErr error, facts headless.RunFacts) headless.Outcome {
+	return headless.Outcome{
+		Findings: headless.ValidatedFindings(facts.Findings),
+		TimedOut: result.TimedOut,
+		// A task that settled timeout did not finish either: the engine's own
+		// deadline fired, or the budget could not afford another worker. Both mean
+		// there is no verdict to trust, which is what exit 1 says.
+		Failed:             runErr != nil || result.Status == "failed" || result.Status == "timeout",
+		BudgetExhausted:    headless.BudgetStopped(facts.FinishReason),
+		CoverageIncomplete: headless.CoverageIncomplete(facts.Coverage),
 	}
 }
