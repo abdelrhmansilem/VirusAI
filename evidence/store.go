@@ -27,6 +27,8 @@ type Store struct {
 	// gate is the false-positive gate (020b). Nil means every finding is written
 	// with no verdict, which is the off mode.
 	gate Gate
+	// dedupe is the duplicate check (020b T018). Nil means no key and no verdict.
+	dedupe Dedupe
 }
 
 func New(pg *db.DB, tr *traffic.Traffic, dir string) *Store {
@@ -196,6 +198,13 @@ func (s *Store) Record(ctx context.Context, in db.RecordFindingInput, refs []db.
 		// evidence is prepared and before the insert - means an enforce refusal
 		// leaves nothing behind and a shadow verdict is written with the row it
 		// judged, with no window between the two.
+		if s.dedupe != nil {
+			verdict, err := s.dedupe.Decide(ctx, in)
+			if err != nil {
+				return err
+			}
+			in.Dedupe = verdict
+		}
 		if s.gate != nil {
 			verdict, err := s.gate.Verdict(ctx, prepared, in)
 			if err != nil {
@@ -228,6 +237,17 @@ type Verdict struct {
 
 // SetGate installs the gate. Nil (the default) writes every finding unassessed.
 func (s *Store) SetGate(g Gate) { s.gate = g }
+
+// Dedupe decides whether a finding duplicates one already recorded (020b T018).
+// It runs inside the write transaction, before the insert, so the verdict and the
+// row it describes are committed together.
+type Dedupe interface {
+	Decide(ctx context.Context, in db.RecordFindingInput) (db.Dedupe, error)
+}
+
+// SetDedupe installs the duplicate check. Nil (the default) records no key and
+// no verdict, which is what a deployment with no dedupe configured gets.
+func (s *Store) SetDedupe(d Dedupe) { s.dedupe = d }
 
 func (s *Store) Bind(ctx context.Context, findingID int64, refs []db.TrafficRef) (out *db.FindingTraffic, err error) {
 	err = s.DB.WithEvidenceTx(ctx, func(tx *sql.Tx) error {
