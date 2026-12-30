@@ -304,6 +304,9 @@ function SkillsOverview({
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function SkillsPage() {
   const [skills, setSkills] = React.useState<SkillItem[]>([]);
+  // 005B T016: filter by pack. "all" keeps everything; "first-party" hides pack
+  // skills; any other value matches the pack name.
+  const [packFilter, setPackFilter] = React.useState<string>("all");
   const [agents, setAgents] = React.useState<Agent[]>([]);
   const [selected, setSelected] = React.useState<Selected | null>(null);
   const [visibility, setVisibility] = React.useState<Record<string, string[]>>({});
@@ -795,6 +798,22 @@ export default function SkillsPage() {
 
   const selectedSkill = selected ? (skills.find((s) => s.name === selected.skill) ?? null) : null;
 
+  // 005B T016: the packs present on disk, for the filter. A skill with no pack is
+  // first-party (or hand-written), which is the "first-party" option.
+  const packs = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const s of skills) {
+      if (s.pack) set.add(s.pack);
+    }
+    return [...set].sort();
+  }, [skills]);
+
+  const visibleSkills = React.useMemo(() => {
+    if (packFilter === "all") return skills;
+    if (packFilter === "first-party") return skills.filter((s) => !s.pack);
+    return skills.filter((s) => s.pack === packFilter);
+  }, [skills, packFilter]);
+
   return (
     <div data-content-padding="false" className="flex h-full flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b px-4 py-2.5 lg:px-6">
@@ -862,9 +881,26 @@ export default function SkillsPage() {
           {/* Radix viewport wraps children in a display:table div that grows with
               content — force it to block so long names truncate instead of
               widening the rows past the sidebar. */}
+          <div className="flex items-center gap-1 border-b px-2 py-1">
+            <span className="text-muted-foreground text-[11px]">Pack</span>
+            <select
+              aria-label="Filter skills by pack"
+              className="bg-background min-w-0 flex-1 rounded border px-1 py-0.5 text-xs"
+              value={packFilter}
+              onChange={(e) => setPackFilter(e.target.value)}
+            >
+              <option value="all">all ({skills.length})</option>
+              <option value="first-party">first-party ({skills.filter((s) => !s.pack).length})</option>
+              {packs.map((p) => (
+                <option key={p} value={p}>
+                  {p} ({skills.filter((s) => s.pack === p).length})
+                </option>
+              ))}
+            </select>
+          </div>
           <ScrollArea className="flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block">
             <div className="p-1">
-              {skills.map((s) => {
+              {visibleSkills.map((s) => {
                 const isOpen = expanded.has(s.name);
                 const tree = buildTree(s.files);
                 const isSkillSelected = selected?.skill === s.name && selected.path === null;
@@ -892,6 +928,23 @@ export default function SkillsPage() {
                       <span className="min-w-0 flex-1 truncate font-semibold" title={s.name}>
                         {s.name}
                       </span>
+                      {s.status && s.status !== "ok" && (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded px-1 text-[10px]",
+                            s.status === "degraded"
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                          title={
+                            s.status === "degraded"
+                              ? `Not offered to agents: ${(s.unmet ?? []).join(", ") || "requirement unmet"}`
+                              : "No manifest row, so the requirement state is unknown"
+                          }
+                        >
+                          {s.status}
+                        </span>
+                      )}
                       {s.calls > 0 && (
                         <span
                           className="shrink-0 rounded bg-muted px-1 text-[10px] tabular-nums text-muted-foreground"
