@@ -14,9 +14,9 @@
 
 - [x] T006 Add `internal/headless/output.go` with JSON lines for non-TTY and human summary on stderr.
 - [x] T007 Implement exit codes 0, 1, 2 and the incomplete-coverage check.
-- [ ] T008 Call 020 exporter with a caller-supplied run directory.
-- [ ] T009 Write run.json status, budget and analysed targets.
-- [ ] T010 Test `TestExitClean`, `TestExitFindings`, `TestExitError`, `TestExitIncomplete`, `TestArtifactSet`.
+- [x] T008 Call 020 exporter with a caller-supplied run directory.
+- [x] T009 Write run.json status, budget and analysed targets.
+- [x] T010 Test `TestExitClean`, `TestExitFindings`, `TestExitError`, `TestExitIncomplete`, `TestArtifactSet`.
 
 ## Phase 3: CI (US2)
 
