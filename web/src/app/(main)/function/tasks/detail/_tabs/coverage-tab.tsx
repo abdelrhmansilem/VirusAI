@@ -17,13 +17,6 @@ import { cn } from "@/lib/utils";
 type Coverage = Awaited<ReturnType<typeof api.taskCoverage>>;
 type Entry = NonNullable<Coverage["entries"]>[number];
 
-// The ledger column is NOT NULL with a CHECK over these five, so an entry always
-// carries one. If a payload ever omits it, the row still has to be shown: the
-// ledger's own default is "reported" - the row exists because someone recorded
-// it - and hiding it or calling it unknown would invent a state the store does
-// not have.
-const DEFAULT_OUTCOME = "reported";
-
 const OUTCOME_LABEL: Record<string, { label: string; tone: string }> = {
   reported: { label: "Reported", tone: "bg-sky-500/15 text-sky-600" },
   no_issue_found: { label: "No issue found", tone: "bg-emerald-500/15 text-emerald-600" },
@@ -32,8 +25,16 @@ const OUTCOME_LABEL: Record<string, { label: string; tone: string }> = {
   needs_follow_up: { label: "Needs follow-up", tone: "bg-amber-500/15 text-amber-600" },
 };
 
+// The store refuses a row without one of these five: normalizeCoverageEntry calls
+// ValidCoverageOutcome and returns an error for anything else, empty included
+// (db/coverage_ledger.go), and the column is NOT NULL with a CHECK over the same
+// five (db/schema.sql). So a payload with no outcome cannot come from the ledger;
+// it is a malformed payload, and the only honest thing to show for it is what
+// arrived - the raw value, or a dash when there is none. Substituting a verdict
+// here would print an outcome nobody recorded.
 function outcomeOf(e: Entry) {
-  const key = (e.outcome || DEFAULT_OUTCOME).trim();
+  const key = (e.outcome ?? "").trim();
+  if (!key) return { label: "—", tone: "bg-muted text-muted-foreground" };
   return OUTCOME_LABEL[key] ?? { label: key, tone: "bg-muted text-muted-foreground" };
 }
 
