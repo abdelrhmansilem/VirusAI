@@ -63,7 +63,7 @@
 - [x] T071 G-run: isolated instance 8890/8891/8892 smoke. Acceptance: health 200.
 - [x] T072 G-scope: 4-case matrix + exact-endpoint + mutating. Acceptance: all green.
 - [x] T073 G-evidence: evidence files for T010-T061 committed.
-- [ ] T074 G-ship: critic + validator review, qa sign-off, scribe knowledge update.
+- [x] T074 G-ship: critic + validator review, qa sign-off, scribe knowledge update.
 
 ## Owner actions (not agent tasks)
 
