@@ -4020,11 +4020,17 @@ export const coverage = {
       worker: "hunter-1",
       updated_at: "2026-12-30T21:50:00Z",
     },
+    // Malformed payload: the store cannot produce this row. coverage_ledger.outcome
+    // is NOT NULL with a CHECK over the five outcomes, and normalizeCoverageEntry
+    // refuses anything else, empty included (db/coverage_ledger.go). It is here so
+    // the Coverage ledger tab's defensive branch is visible - what that tab shows
+    // when a payload arrives without an outcome - and its surface says so, so a
+    // screenshot of this table cannot be read as a shape the API returns.
     {
-      surface: "https://acme.example/static",
+      surface: "malformed payload (unreachable from the store)",
       risk_area: "directory_listing",
       outcome: "",
-      evidence: "served by the CDN, no origin directory index",
+      evidence: "no outcome in the payload; the ledger cannot store this row",
       reason: "",
       worker: "hunter-2",
       updated_at: "2026-12-30T21:55:00Z",
