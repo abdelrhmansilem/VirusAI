@@ -189,7 +189,9 @@ export function CoverageTab({ taskId }: { taskId: string }) {
                       <td className="px-3 py-2 font-mono text-xs">{e.surface}</td>
                       <td className="px-3 py-2 text-xs">{e.risk_area}</td>
                       <td className="px-3 py-2">
-                        <span className={cn("whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium", o.tone)}>{o.label}</span>
+                        <span className={cn("whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium", o.tone)}>
+                          {o.label}
+                        </span>
                       </td>
                       <td className="max-w-[28rem] px-3 py-2 text-xs text-muted-foreground">
                         {e.evidence || e.reason || "—"}
