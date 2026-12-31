@@ -273,6 +273,32 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		}
 		return c.block(TargetCachedOnly, "cached_only", first, reason)
 	}
+	// The order of the layers is the cheapest refusal first: the engagement's own
+	// scope, then its exact-endpoint profile, then the mutating opt-in (which may
+	// stage), then the block rules, the pins and resolution. A mutating request to
+	// an endpoint off the profile is refused here, as a scope refusal, instead of
+	// being staged: a staged probe that can never be released teaches an operator
+	// to ignore the staged list.
+	if rules, err := i.targets.ExactEndpoints(c.ref); err != nil {
+		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope could not be read: "+err.Error())
+	} else if len(rules) > 0 {
+		profile, perr := ParseExactScope(rules)
+		if perr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope did not load: "+perr.Error())
+		}
+		for _, u := range c.urls {
+			ok, why := profile.Allows(u)
+			if ok {
+				continue
+			}
+			ct := first
+			if t, ok := NormalizeTarget(u); ok {
+				ct = &checkedTarget{Target: t}
+			}
+			return c.block(TargetOutOfScope, "out_of_scope", ct, fmt.Sprintf(
+				"%s is not one of this engagement's exact endpoints: %s. The engagement is scoped to specific endpoints, so a request to another path, query or port on the same host is out of scope.", u, why))
+		}
+	}
 	// 024 T051 / FR-011: a mutating verb is refused here, before any lookup, DNS or
 	// TLS work - the request never gets far enough to reach a target. Both halves of
 	// the opt-in must be present: the flag and the method.
@@ -357,26 +383,6 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 	// gate, asked once the host question has been answered for the URLs the call
 	// declares. A profile that does not load blocks the call: a scope that quietly
 	// drops the rule it could not read is wider than the one the owner wrote.
-	if rules, err := i.targets.ExactEndpoints(c.ref); err != nil {
-		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope could not be read: "+err.Error())
-	} else if len(rules) > 0 {
-		profile, perr := ParseExactScope(rules)
-		if perr != nil {
-			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope did not load: "+perr.Error())
-		}
-		for _, u := range c.urls {
-			ok, why := profile.Allows(u)
-			if ok {
-				continue
-			}
-			ct := first
-			if t, ok := NormalizeTarget(u); ok {
-				ct = &checkedTarget{Target: t}
-			}
-			return c.block(TargetOutOfScope, "out_of_scope", ct, fmt.Sprintf(
-				"%s is not one of this engagement's exact endpoints: %s. The engagement is scoped to specific endpoints, so a request to another path, query or port on the same host is out of scope.", u, why))
-		}
-	}
 	// Then the declared form of every target: the name as written, the IP
 	// literal, the range.
 	checked := make([]*checkedTarget, len(targets))

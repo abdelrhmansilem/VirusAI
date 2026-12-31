@@ -27,13 +27,26 @@ Mutating, same gate:
 |---|---|
 | `POST` on a scoped endpoint, no opt-in | `TARGET_MUTATING_NOT_ALLOWED`, naming `POST` and `allow_mutating_probes` |
 | `POST` with an opt-in that covers only `PATCH` | `TARGET_MUTATING_NOT_ALLOWED`: `allowed only PATCH` |
-| `POST` with a `POST` opt-in, endpoint off the profile | `TARGET_MUTATING_STAGED`: recorded, not sent; released, the same request is then refused `TARGET_OUT_OF_SCOPE` by the endpoint layer |
+| `POST` with a `POST` opt-in, endpoint off the profile | `TARGET_OUT_OF_SCOPE`: refused by the endpoint layer, **not staged** |
+| `POST` with a `POST` opt-in, endpoint on the profile | `TARGET_MUTATING_STAGED`: recorded, not sent |
 
-That last row is the order the gate runs in, written down rather than assumed:
-staging happens before the endpoint layer, so an off-profile mutating request is
-staged instead of refused. Nothing leaves the process, and a release does not
-bypass the profile - the released request hits the endpoint layer and is refused
-there, which the test asserts.
+## The order of the layers
+
+The matrix exists to pin the order, so it is written down here:
+
+```
+scope -> exact-endpoint profile -> mutating opt-in / staging -> block rules -> pins -> resolution
+```
+
+The cheapest, earliest refusal wins. A mutating request to an endpoint off the
+profile is refused as a scope refusal and never staged: a staged probe that could
+never be released is wasted work, and worse, it tells an operator "a request is
+waiting for your decision" about a request that can never pass - which teaches
+them to ignore the staged list. The same verb on the profile *is* staged, so the
+two answers stay different and each carries its own reason.
+
+This order is a correction: before it, staging ran ahead of the endpoint layer and
+an off-profile `POST` was staged.
 
 ## Verification
 

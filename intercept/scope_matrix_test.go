@@ -142,27 +142,38 @@ func TestScopeMatrixMutating(t *testing.T) {
 		}
 	})
 
-	// Staging comes first: an opted-in POST to an endpoint off the profile is
-	// recorded as a staged probe and never sent, so the endpoint layer is not
-	// reached at all. That is not a scope hole - nothing leaves - but it is the
-	// order the gate runs in, and the matrix says so rather than assuming.
+	// The order of the layers, which is the point of putting them in one matrix:
+	// the profile is asked before the opt-in, so an off-profile mutating request is
+	// refused as a scope refusal and never staged. A staged probe that could never
+	// be released would teach an operator to ignore the staged list.
 	t.Run("opt-in, endpoint off the profile", func(t *testing.T) {
 		g := newGate(t)
 		g.store.exact = []string{allowed}
 		g.store.mutate, g.store.methods = true, []string{"POST"}
 		v := g.check("http", `{"url":"https://api.example.com/v1/orderz","method":"POST"}`)
+		if v.res.Code != TargetOutOfScope {
+			t.Fatalf("code = %q (%s), want %s (refused, not staged)", v.res.Code, v.res.Reason, TargetOutOfScope)
+		}
+		if !strings.Contains(v.res.Reason, "exact endpoints") {
+			t.Fatalf("the refusal is not the endpoint layer's: %q", v.res.Reason)
+		}
+		if len(g.store.staged) != 0 {
+			t.Fatalf("%d staged probes, want none: an off-profile request must not be staged", len(g.store.staged))
+		}
+	})
+
+	// The other side of the same order: on the profile, with the opt-in, the same
+	// verb is staged. Two different answers, each with its own reason.
+	t.Run("opt-in, endpoint on the profile", func(t *testing.T) {
+		g := newGate(t)
+		g.store.exact = []string{allowed}
+		g.store.mutate, g.store.methods = true, []string{"POST"}
+		v := g.check("http", `{"url":"`+allowed+`","method":"POST"}`)
 		if v.res.Code != TargetMutatingStaged {
-			t.Fatalf("code = %q (%s), want %s (staged, not sent)", v.res.Code, v.res.Reason, TargetMutatingStaged)
+			t.Fatalf("code = %q (%s), want %s", v.res.Code, v.res.Reason, TargetMutatingStaged)
 		}
 		if len(g.store.staged) != 1 {
 			t.Fatalf("%d staged probes, want 1", len(g.store.staged))
-		}
-		// And the release does not bypass the profile: the same request, released,
-		// is refused by the endpoint layer.
-		g.store.released = map[string]bool{"POST https://api.example.com/v1/orderz": true}
-		v = g.check("http", `{"url":"https://api.example.com/v1/orderz","method":"POST"}`)
-		if v.res.Code != TargetOutOfScope {
-			t.Fatalf("a released probe past the profile: code = %q (%s), want %s", v.res.Code, v.res.Reason, TargetOutOfScope)
 		}
 	})
 }
