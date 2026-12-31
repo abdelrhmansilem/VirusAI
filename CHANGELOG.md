@@ -22,6 +22,10 @@ disagrees with it.
 - **Headless CI (spec 022)**: the engine runs without the desktop shell.
 - **Hunting methodology (spec 019, partial)**: scan modes, threat model tools, chain enforcement for discovery/validation/reporting, run notes and todos, and the root directive that replaced Strix's prompt wording with our own mechanism.
 
+### Changed (since 0.1.0-beta.1)
+
+- **The false-positive gate defaults to `shadow`, not off.** Off is not neutral: a finding filed while the gate is off carries no verdict, so a report cannot tell "nobody looked" from "looked and it held" without knowing which mode was set that day. Shadow judges every finding, refuses nothing and stores the verdict, so enabling `enforce` later is a decision made on data. Enforce is not the default because it fails closed on evidence that cannot be attributed, and a beta that refuses findings out of the box reads as broken rather than strict. `VIRUSAI_FINDING_GATE` still takes `off`, `shadow` or `enforce`; a typo falls back to shadow, never to enforce.
+
 ### Security (Phase 017 — S1–S8 hardening)
 
 - **S1 — JWT removed from browser-proxy view**: `browserProxyView` no longer injects the session token into proxy-view URLs or inline `<script>` blocks. Added `Referrer-Policy: no-referrer` and `X-Content-Type-Options: nosniff` on all proxied HTML responses.
@@ -54,7 +58,7 @@ disagrees with it.
 - Binaries are **unsigned** (issue 3): the code-signing certificate is an owner action, so SmartScreen will warn.
 - The packaged installer and standalone archive have not been exercised on Windows (issues 1, 2, 15).
 - macOS is request-only.
-- The finding gate ships **off** by default; turn it on with `VIRUSAI_FINDING_GATE=enforce` to refuse findings the gate cannot verify.
+- The finding gate ships in **shadow** by default: every finding is judged and the verdict is stored beside it, but nothing is refused. `VIRUSAI_FINDING_GATE=enforce` refuses findings the gate cannot verify; `off` records that nobody judged them.
 - SARIF structure is proven by tests; schema conformance is a test behind a flag whose CI step is pending.
 
 ### Fixed

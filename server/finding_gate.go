@@ -8,11 +8,30 @@ package server
 // evidence is prepared, the quote-binding algorithm that already exists decides,
 // and only then is the finding written - with the verdict stored beside it.
 //
-// Three modes, the same shape as the lessons switch, default off:
+// Three modes, the same shape as the lessons switch:
 //
-//	off       write every finding, no verdict (the old behaviour)
-//	shadow    write every finding, record what the gate would have said
+//	off       write every finding, and record that nobody judged it
+//	shadow    write every finding, record what enforce would have said
 //	enforce   refuse a finding the gate cannot verify
+//
+// WHY THE DEFAULT IS SHADOW, NOT OFF (023, decided 2026-12-31)
+//
+// Off is not neutral: a finding filed while the gate is off carries no verdict at
+// all, so a report cannot tell "nobody looked" from "looked and it held" without
+// reading the mode that happened to be set that day. Shadow costs one local
+// computation per finding, refuses nothing, and writes the verdict beside the
+// row - so a beta user gets the measurement without the risk, and turning enforce
+// on later is a decision made on data rather than a leap.
+//
+// Enforce is not the default because it fails closed on evidence that cannot be
+// attributed: a run whose traffic was captured before task attribution existed
+// would have every finding refused, and a beta that refuses findings out of the
+// box reads as broken rather than strict. That is a deliberate order: measure
+// first, refuse once the measurement says the evidence is there.
+//
+// An unreadable value falls back to shadow for the same reason it used to fall
+// back to off: a typo in a deployment variable must never start refusing
+// findings. The log line still names the typo.
 //
 // The mode is read per report, so changing it does not need a restart.
 
@@ -29,19 +48,20 @@ import (
 	"github.com/abdelrhmansilem/virusai/evidence"
 )
 
-// findingGateMode reads the mode. An unreadable value is off, with a log line: a
-// typo in a deployment variable must not start refusing findings.
+// findingGateMode reads the mode. Unset means shadow (see the header for why);
+// an unreadable value also means shadow, with a log line: a typo in a deployment
+// variable must not start refusing findings.
 func findingGateMode() string {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("VIRUSAI_FINDING_GATE"))) {
-	case "shadow":
+	case "", "shadow":
 		return "shadow"
 	case "enforce":
 		return "enforce"
-	case "", "off":
+	case "off":
 		return "off"
 	default:
-		log.Printf("[finding-gate] unknown mode %q; running off", os.Getenv("VIRUSAI_FINDING_GATE"))
-		return "off"
+		log.Printf("[finding-gate] unknown mode %q; running shadow", os.Getenv("VIRUSAI_FINDING_GATE"))
+		return "shadow"
 	}
 }
 

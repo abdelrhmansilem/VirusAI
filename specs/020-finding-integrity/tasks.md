@@ -20,7 +20,7 @@
 
 ## Phase 3: FP gate (US3)
 
-- [x] T011 `VIRUSAI_FINDING_GATE` with `off` (default), `shadow` and `enforce`, read per report so a change needs no restart; an unreadable value falls back to off with a log line rather than starting to refuse findings (`server/finding_gate.go`, `TestFindingGateMode`).
+- [x] T011 `VIRUSAI_FINDING_GATE` with `shadow` (default), `off` and `enforce`, read per report so a change needs no restart; an unreadable value falls back to shadow with a log line naming it rather than starting to refuse findings (`server/finding_gate.go`, `TestFindingGateMode`).
 - [x] T012 The gate runs inside the evidence store's write transaction, after the traffic is prepared and before the insert (`evidence.Store.Record` + `Gate` interface), so an enforce refusal leaves no row and a shadow verdict lands on the row it judged. `assessVerificationFromBindings` is the rule set, unchanged, reading bindings the caller already holds.
 - [x] T013 Enforce returns a decisive error naming the status, the reason and what the caller can do; shadow writes the finding and records the verdict with a note saying enforce would have refused it. A gate that cannot decide (unreadable evidence) is a refusal, never a pass.
 - [x] T014 The verdict is written in the same insert as the finding (`verification_status`, `verification_note`, `poe_level`), with `COALESCE(NULLIF(status,''),'unverified')` so a finding filed with no gate keeps the column's honest default.
