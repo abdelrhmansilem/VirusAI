@@ -445,6 +445,13 @@ func NewManager(dir, proxyAddr string, opts ...ManagerOption) (*Manager, error) 
 					return ok
 				})
 			}
+			// Ask un-attributed clients to identify themselves with the pace
+			// marker. A Chromium client cannot supply it any other way: it only
+			// retries a proxy request with Proxy-Authorization after a 407
+			// challenge (desktop/src/main/proxy-auth.ts answers it). The
+			// challenge admits only marked connections or exempt endpoints, so
+			// the fail-closed rule above is unchanged.
+			tr.EnableAttributionChallenge()
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
