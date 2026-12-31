@@ -47,7 +47,7 @@ The two earlier statements of it in this spec are narrower than this one: T072's
 matrix covers the layers up to staging, and the scope-before-resolve evidence covers
 the refusal-versus-lookup line. This is the whole order in one place.
 
-## Three claims broke in the path, and were fixed
+## Three claims broke in the path
 
 These are part of the record, not a footnote. Each was found on merged code, after
 the task that owned it had already been signed off.
@@ -58,10 +58,10 @@ the task that owned it had already been signed off.
 | The **laundering** the critic named | recorded by the critic; this lane's record does not identify the change |
 | The **auto row**: a review row written automatically | recorded by the critic; this lane's record does not identify the change |
 
-Two of the three are recorded by name and by the change that closed them; the other
-two are recorded as the critic named them and nothing more, because this lane cannot
-point at their fix in the tree. A line in a sign-off document that cannot be checked
-is worse than a line that is missing: a later reader would take it as covered.
+One of the three is recorded with the change that closed it; the other two are
+recorded as the critic named them and nothing more, because this lane cannot point at
+their fix in the tree. A line in a sign-off document that cannot be checked is worse
+than a line that is missing: a later reader would take it as covered.
 
 Fixed in this lane on the same review, and not among the three above:
 
