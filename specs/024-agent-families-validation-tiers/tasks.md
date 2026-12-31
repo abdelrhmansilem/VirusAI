@@ -25,7 +25,7 @@
 
 ## M3 - Validation ladder (P1)
 
-- [ ] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
+- [x] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
       Moved here from M1 on 2026-12-30: the refusal it tests is a transition into
       specialist_validated, and that tier does not exist until T030 adds it. Writing the
       rule and the state it constrains together keeps one PR from adding a column the
