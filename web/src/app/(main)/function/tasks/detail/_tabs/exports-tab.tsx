@@ -6,7 +6,7 @@ import { CheckIcon, CopyIcon, DownloadIcon, FileArchiveIcon, RefreshCwIcon } fro
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import type { TaskExportArtifact } from "@/lib/types";
@@ -169,18 +169,18 @@ export function ExportsTab({ taskId }: { taskId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <FileArchiveIcon className="size-4" /> Export set
-          </CardTitle>
-          <CardDescription className="text-xs">
-            Report, findings, SARIF, coverage and run facts. Size and SHA-256 are measured from the file on disk.
-          </CardDescription>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => load(() => true)} disabled={loading}>
-          <RefreshCwIcon /> Refresh
-        </Button>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <FileArchiveIcon className="size-4" /> Export set
+        </CardTitle>
+        <CardDescription className="text-xs">
+          Report, findings, SARIF, coverage and run facts. Size and SHA-256 are measured from the file on disk.
+        </CardDescription>
+        <CardAction>
+          <Button size="sm" variant="outline" onClick={() => load(() => true)} disabled={loading}>
+            <RefreshCwIcon /> Refresh
+          </Button>
+        </CardAction>
       </CardHeader>
       <CardContent>{body}</CardContent>
     </Card>
