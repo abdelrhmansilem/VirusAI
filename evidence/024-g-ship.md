@@ -49,20 +49,29 @@ the refusal-versus-lookup line. This is the whole order in one place.
 
 ## Three claims broke in the path, and were fixed
 
-These are part of the record, not a footnote. Each was found by the critic on merged
-code, after the task that owned it had already been signed off:
+These are part of the record, not a footnote. Each was found on merged code, after
+the task that owned it had already been signed off.
 
 | What broke | Where it was fixed |
 |---|---|
 | A finding with **no tier at all** reached `reported`: the latest-review checks were wrapped in "if there is a tier", so the empty tier skipped them | #215 |
+| The **laundering** the critic named | recorded by the critic; this lane's record does not identify the change |
+| The **auto row**: a review row written automatically | recorded by the critic; this lane's record does not identify the change |
+
+Two of the three are recorded by name and by the change that closed them; the other
+two are recorded as the critic named them and nothing more, because this lane cannot
+point at their fix in the tree. A line in a sign-off document that cannot be checked
+is worse than a line that is missing: a later reader would take it as covered.
+
+Fixed in this lane on the same review, and not among the three above:
+
+| What broke | Where it was fixed |
+|---|---|
 | The engagement's **scope was asked after resolution**: `ScopeAllowsHost` lived inside the pins step, so an unauthorized name still cost a DNS query | #216 |
 | The **guard guidance laundered the reason**: every `TARGET_OUT_OF_SCOPE` was told "this task declares no scope", including refusals from a task that declares a scope | #216 |
 
-The pattern is the same in all three: a check that was correct for the common value
-and silent for the edge value (no tier, no scope, a scope that exists), and a message
-that asserted the common case regardless. `TestReportedRequiresAPositiveTier`,
-`TestScopeLessTaskRefusesBeforeResolution` and
-`TestOutOfScopeGuidanceDoesNotClaimTheTaskHasNoScope` pin the three.
+`TestReportedRequiresAPositiveTier`, `TestScopeLessTaskRefusesBeforeResolution` and
+`TestOutOfScopeGuidanceDoesNotClaimTheTaskHasNoScope` pin the three this lane fixed.
 
 ## What this gate does not claim
 

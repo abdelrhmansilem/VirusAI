@@ -45,8 +45,10 @@ qa sign-off. One row per claim, with what proves it.
 | 5 | Batch 25 / 240s / 15s and two refusal reasons | signed | [024-T043-batch-budgets.md](../../evidence/024-T043-batch-budgets.md) |
 | 6 | The order of the scope layers | signed **on the written trade-off** in [024-scope-before-resolve.md](../../evidence/024-scope-before-resolve.md) | [024-T072-g-scope.md](../../evidence/024-T072-g-scope.md), [024-scope-before-resolve.md](../../evidence/024-scope-before-resolve.md) |
 
-Three claims broke in the path after their task was signed off, and were fixed: the
-empty tier reaching `reported` (#215), the scope asked after resolution (#216), and
-the guard guidance that told every out-of-scope refusal the task had no scope (#216).
-They are recorded in [024-g-ship.md](../../evidence/024-g-ship.md) as part of the
-record, not as a footnote.
+Three claims broke in the path after their task was signed off: the **empty tier**
+reaching `reported` (fixed in #215), the **laundering**, and the **auto row** (a review
+row written automatically). The last two are recorded as the critic named them and
+nothing more - this lane cannot point at their fix in the tree, and a line that cannot
+be checked is worse than a missing one. The scope-asked-after-resolution and
+guard-guidance fixes (#216) are recorded separately, not as part of those three. All of
+it is in [024-g-ship.md](../../evidence/024-g-ship.md), as part of the record.
