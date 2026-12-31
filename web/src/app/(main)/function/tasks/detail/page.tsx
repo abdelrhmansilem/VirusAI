@@ -43,6 +43,7 @@ import type { LLMProfile, Task } from "@/lib/types";
 import { AssetsTab } from "./_tabs/assets-tab";
 import { BroadcastTab } from "./_tabs/broadcast-tab";
 import { CoverageGraphTab } from "./_tabs/coverage-graph-tab";
+import { CoverageTab } from "./_tabs/coverage-tab";
 import { CredentialsTab } from "./_tabs/credentials-tab";
 import { ExportsTab } from "./_tabs/exports-tab";
 import { FindingsTab } from "./_tabs/findings-tab";
@@ -68,6 +69,7 @@ const TABS = [
   { value: "report", label: "Report" },
   { value: "exports", label: "Exports" },
   { value: "threat-model", label: "Threat model" },
+  { value: "coverage-ledger", label: "Coverage ledger" },
 ];
 
 function taskProfileIDs(task: Task): string[] {
@@ -466,6 +468,9 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="threat-model" className="mt-0">
           <ThreatModelTab taskId={id} />
+        </TabsContent>
+        <TabsContent value="coverage-ledger" className="mt-0">
+          <CoverageTab taskId={id} />
         </TabsContent>
       </div>
     </Tabs>
