@@ -35,10 +35,14 @@ func TestCanTransitionMatrix(t *testing.T) {
 	for _, from := range lifecycleStates {
 		for _, target := range lifecycleStates {
 			count++
+			// A positive tier, agreed by the latest review: reporting needs one
+			// (024 T035), and the matrix is about the state machine, not about the
+			// tier prerequisite - TestReportedRequiresAPositiveTier covers that.
 			f := FindingView{
 				ID: 7, TaskID: 42, FoundBy: "finder", LifecycleState: from,
 				EvidenceCount: 1, HasCritique: true, HasValidation: true,
 				HasCritiqueKill: true, HasValidationProof: true, HasReportRef: true,
+				CurrentTier: TierPocVerified, LatestReviewTier: TierPocVerified,
 			}
 			got, reason := CanTransition(f, "peer-agent", transitionRoleFor(target), target)
 			want := allowed[from][target]
@@ -449,6 +453,17 @@ func TestPrerequisiteReportRequiresReviewRef(t *testing.T) {
 	id, validationID, taskID := buildFindingToState(t, d, marker, LifecycleValidated)
 	defer d.DeleteTask(taskID) //nolint:errcheck
 
+	// 024 T035: reporting also requires a positive tier that the latest validation
+	// review agrees with. A validated finding on the real path carries one; this
+	// test is about the report reference, so give the fixture the tier it would
+	// have had. TestReportedRequiresAPositiveTier covers the missing-tier case.
+	if _, err := d.Exec(`UPDATE finding_reviews SET tier=$1 WHERE finding_id=$2 AND stage='validation'`, TierPocVerified, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`UPDATE findings SET validation_tier=$1 WHERE id=$2`, TierPocVerified, id); err != nil {
+		t.Fatal(err)
+	}
+
 	_, err = d.Exec(`UPDATE findings SET report='report body with no review id' WHERE id=$1`, id)
 	if err != nil {
 		t.Fatal(err)
@@ -512,5 +527,45 @@ func TestReviewRefCitationBoundary(t *testing.T) {
 		if got := HasReviewRef(tc.report, id); got != tc.want {
 			t.Errorf("HasReviewRef(%q, %d) = %v, want %v", tc.report, id, got, tc.want)
 		}
+	}
+}
+
+// 024 T035 regression: a finding with no validation tier at all must not be
+// reported. The critic found the hole in merged #184: the latest-review checks
+// were wrapped in "if there is a tier", so the empty tier was the one value that
+// skipped them - a finding with a PoC, a replay and a report reference, and no
+// tier, went to reported.
+func TestReportedRequiresAPositiveTier(t *testing.T) {
+	base := FindingView{
+		ID: 7, TaskID: 42, FoundBy: "finder", LifecycleState: LifecycleValidated,
+		EvidenceCount: 1, HasCritique: true, HasValidation: true,
+		HasCritiqueKill: true, HasValidationProof: true, HasReportRef: true,
+	}
+	cases := []struct {
+		name     string
+		tier     string
+		latest   string
+		want     bool
+		wantWord string
+	}{
+		{name: "no tier at all", tier: "", latest: "", want: false, wantWord: "has no tier"},
+		{name: "no tier, latest review says poc_verified", tier: "", latest: TierPocVerified, want: false, wantWord: "has no tier"},
+		{name: "no tier, latest review says not_reproduced", tier: "", latest: TierNotReproduced, want: false, wantWord: "has no tier"},
+		{name: "negative tier", tier: TierNotReproduced, latest: TierNotReproduced, want: false, wantWord: "positive tier"},
+		{name: "positive tier, superseded by a later review", tier: TierPocVerified, latest: TierNotReproduced, want: false, wantWord: "latest validation review"},
+		{name: "positive tier, set by the latest review", tier: TierPocVerified, latest: TierPocVerified, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := base
+			f.CurrentTier, f.LatestReviewTier = tc.tier, tc.latest
+			ok, reason := CanTransition(f, "reporter", transitionRoleFor(LifecycleReported), LifecycleReported)
+			if ok != tc.want {
+				t.Fatalf("allow=%v (%s), want %v", ok, reason, tc.want)
+			}
+			if !tc.want && tc.wantWord != "" && !strings.Contains(reason, tc.wantWord) {
+				t.Fatalf("the refusal does not name the problem (%q): %q", tc.wantWord, reason)
+			}
+		})
 	}
 }

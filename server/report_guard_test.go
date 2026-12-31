@@ -54,6 +54,16 @@ VALUES ($1,'validation','reproduced','validator-1','validator','[]','[{"name":"r
 	if ok, reason, err := pg.Transition(ctx, id, "validator-1", "validator", db.LifecycleValidated, "setup", "[]"); err != nil || !ok {
 		t.Fatalf("drive validated: ok=%v reason=%q err=%v", ok, reason, err)
 	}
+	// 024 T035: reporting also requires a positive tier that the latest validation
+	// review agrees with. A validated finding on the real path carries one - the
+	// validation review is what sets it - so the fixture carries it too, and these
+	// tests stay about the report guard.
+	if _, err := pg.Exec(`UPDATE finding_reviews SET tier=$1 WHERE id=$2`, db.TierPocVerified, validationID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(`UPDATE findings SET validation_tier=$1 WHERE id=$2`, db.TierPocVerified, id); err != nil {
+		t.Fatal(err)
+	}
 	return s, id, nodeID, validationID, taskID
 }
 func TestReportGuardRequiresValidatedAndCitation(t *testing.T) {

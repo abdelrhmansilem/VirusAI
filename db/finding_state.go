@@ -196,13 +196,19 @@ func evaluate(f FindingView, actor, role, target string) transitionDecision {
 		// 024 T035: the report rests on the tier the latest review carries, not on
 		// any positive review in history. A positive review that a later negative
 		// one superseded cannot carry a report.
-		if f.CurrentTier != "" {
-			if _, positive := positiveTierRank[f.CurrentTier]; !positive {
-				return transitionDecision{reason: fmt.Sprintf("reported requires a positive tier; the finding is %q", f.CurrentTier)}
+		//
+		// The requirement is unconditional. A finding with no tier at all has
+		// nothing to rest on, and wrapping these checks in "if there is a tier"
+		// made the empty tier the one value that skipped them: a finding with a PoC
+		// and a replay and no validation tier was reported.
+		if _, positive := positiveTierRank[f.CurrentTier]; !positive {
+			if f.CurrentTier == "" {
+				return transitionDecision{reason: "reported requires a positive validation tier; the finding has no tier"}
 			}
-			if f.LatestReviewTier != f.CurrentTier {
-				return transitionDecision{reason: fmt.Sprintf("reported requires the latest validation review to be the one that set the tier: the finding is %q and the latest review recorded %q", f.CurrentTier, f.LatestReviewTier)}
-			}
+			return transitionDecision{reason: fmt.Sprintf("reported requires a positive tier; the finding is %q", f.CurrentTier)}
+		}
+		if f.LatestReviewTier != f.CurrentTier {
+			return transitionDecision{reason: fmt.Sprintf("reported requires the latest validation review to be the one that set the tier: the finding is %q and the latest review recorded %q", f.CurrentTier, f.LatestReviewTier)}
 		}
 	}
 	return d
