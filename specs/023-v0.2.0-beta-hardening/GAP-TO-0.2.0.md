@@ -7,7 +7,7 @@
 ## أ. بيمنع الـtag نفسه
 
 1. **النسخة بقت في مكان واحد، بس الـrelease لسه من غير tag.** بعد #221 على main: `VERSION` = `0.2.0-beta.1`، و`web/package.json` و`desktop/package.json` وأحدث سكشن في `CHANGELOG.md` كلهم بيطابقوها، و`scripts/check-version.sh` بيفشل لو حد اختلف. الفجوة الباقية أضيق: **التاج الوحيد في الريبو لسه `v0.1.0-beta.1`**، فاللي بيتنزّل من الـtags مش هو اللي على main. عمل الـtag مالك في لحظة الإصدار، والـCHANGELOG بيفضل `unreleased` لحد ما `checklist.md` يكتمل.
-   فرع `chore/023-t070-version-bump` **متدمج بالكامل** (`git rev-list --count origin/main..origin/chore/023-t070-version-bump` = 0) ومتأخر عن main بـ313 commit (`...origin/chore/023-t070-version-bump..origin/main` = 313). ادماجه هيرجّع ملفات قديمة؛ الصح يتشال، مش يتدمج.
+   فرع `chore/023-t070-version-bump` **متدمج بالكامل** (`git rev-list --count a67dbe1..origin/chore/023-t070-version-bump` = 0) ومتأخر عن `a67dbe1` بـ315 commit (`git rev-list --count origin/chore/023-t070-version-bump..a67dbe1` = 315). ادماجه هيرجّع ملفات قديمة؛ الصح يتشال، مش يتدمج.
    الـengine (`cmd/virusai/main.go`) بيفضل `dev` بقصد لحد ما `build.sh` تحقن `VIRUSAI_BUILD_VERSION` بـ`-ldflags`، فده تصميم مش تعارض.
 2. **الـbinaries مش موقّعة** (issue 3، T051). التوقيع محتاج شهادة، ودي action مالك (O-01)، مش شغل وكيل. beta عام بأربع تحذيرات SmartScreen = أسوأ انطباع أول ممكن.
 3. **الـpackaged build عمره ما اتجرّب.** T052 وT073 لسه. `checklist.md` نفسه بيقول "not exercised in a packaged build" على issues 1 و2، و"not verified: a real Windows extraction" على 15. الـCI بيبني ويختبر الـengine والـweb، ومابيشغّلش الـinstaller.
