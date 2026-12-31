@@ -37,8 +37,10 @@
   Files: `web/src/components/ide/proxy-workbench.tsx:736`. Acceptance: numbers change after requests;
   no static "flowing freely" text remains.
 - [ ] **T016** Scope regression matrix as an automated test: in-scope attributed 200, out-of-scope 403,
-  un-attributed 403, second task disjoint scope 403. Files: `traffic/` + `server/` tests.
-  Acceptance: four cases green in CI.
+  un-attributed 407 (and nothing recorded), second task disjoint scope 403, empty marker 403 with
+  `no task attribution`. Files: `traffic/` + `server/` tests.
+  Acceptance: five cases green in CI. The un-attributed row asserts the recording count did not
+  change, not only the status: refusing the request is the point, recording nothing is the proof.
 - [ ] **T020** Export/confirm the raw request parser in `server/tools_proxy/rawhttp.go` for reuse.
   Acceptance: parser test covers request line, headers, body, absolute URL.
 - [ ] **T021** [P] `POST /api/proxy/repeater`: auth, 2 MB request cap, 30 s timeout, 10 MB response cap,
