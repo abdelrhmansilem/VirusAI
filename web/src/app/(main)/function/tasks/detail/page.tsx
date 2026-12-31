@@ -52,6 +52,7 @@ import { OverviewTab } from "./_tabs/overview-tab";
 import { ReportTab } from "./_tabs/report-tab";
 import { RetestsTab } from "./_tabs/retests-tab";
 import { SessionsTab } from "./_tabs/sessions-tab";
+import { ThreatModelTab } from "./_tabs/threat-model-tab";
 
 const TABS = [
   { value: "sessions", label: "Sessions" },
@@ -66,6 +67,7 @@ const TABS = [
   { value: "intercept", label: "Interception approval" },
   { value: "report", label: "Report" },
   { value: "exports", label: "Exports" },
+  { value: "threat-model", label: "Threat model" },
 ];
 
 function taskProfileIDs(task: Task): string[] {
@@ -461,6 +463,9 @@ function TaskDetailInner() {
         </TabsContent>
         <TabsContent value="exports" className="mt-0">
           <ExportsTab taskId={id} />
+        </TabsContent>
+        <TabsContent value="threat-model" className="mt-0">
+          <ThreatModelTab taskId={id} />
         </TabsContent>
       </div>
     </Tabs>

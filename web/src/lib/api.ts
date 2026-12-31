@@ -28,6 +28,7 @@ import { syncApi } from "./api/sync";
 import { systemApi } from "./api/system";
 import { taskInterceptApi } from "./api/task-intercept";
 import { tasksApi } from "./api/tasks";
+import { threatModelsApi } from "./api/threat-models";
 import { toolsApi } from "./api/tools";
 import { trafficApi } from "./api/traffic";
 import { visibilityApi } from "./api/visibility";
@@ -39,6 +40,7 @@ export const api = {
   ...systemApi,
   ...authApi,
   ...tasksApi,
+  ...threatModelsApi,
   ...statsApi,
   ...goalsApi,
   ...constraintsApi,
