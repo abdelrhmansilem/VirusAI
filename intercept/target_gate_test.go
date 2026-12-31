@@ -17,20 +17,22 @@ import (
 // fakeStore is the gate's store without a database. approve and revoke do what
 // the decide endpoint and the revoke route do to the pins.
 type fakeStore struct {
-	mu       sync.Mutex
-	rules    []db.AssetInterceptRule
-	pins     []*db.TargetPin
-	exempt   []db.TargetExemption
-	exact    []string         // the engagement's exact-endpoint profile
-	mutate   bool             // the engagement's mutating opt-in
-	methods  []string         // the methods that opt-in covers
-	mode     string           // the engagement's hunting mode
-	cached   int              // cached evidence items
-	staged   []db.StagedProbe // mutating requests recorded instead of sent
-	released map[string]bool  // released requests the fake will spend, keyed method+" "+url
-	fail     map[string]error // by method name
-	reads    int
-	logged   []db.TargetDecision
+	mu         sync.Mutex
+	rules      []db.AssetInterceptRule
+	pins       []*db.TargetPin
+	exempt     []db.TargetExemption
+	exact      []string         // the engagement's exact-endpoint profile
+	empty      bool             // the scope declares nothing at all
+	scopeHosts map[string]bool  // the hosts the engagement's own scope admits; nil admits every host
+	mutate     bool             // the engagement's mutating opt-in
+	methods    []string         // the methods that opt-in covers
+	mode       string           // the engagement's hunting mode
+	cached     int              // cached evidence items
+	staged     []db.StagedProbe // mutating requests recorded instead of sent
+	released   map[string]bool  // released requests the fake will spend, keyed method+" "+url
+	fail       map[string]error // by method name
+	reads      int
+	logged     []db.TargetDecision
 }
 
 func (s *fakeStore) read(method string) error {
@@ -116,7 +118,24 @@ func (s *fakeStore) ExactEndpoints(db.TargetScopeRef) ([]string, error) {
 }
 
 func (s *fakeStore) ScopeEmpty(db.TargetScopeRef) (bool, error) {
-	return false, s.read("ScopeEmpty")
+	return s.empty, s.read("ScopeEmpty")
+}
+
+// ScopeAllowsHost is the engagement's own scope for one host. Empty (nil) admits
+// every host, which is the conversation case; a map admits only what it names.
+func (s *fakeStore) ScopeAllowsHost(_ db.TargetScopeRef, host string) (bool, error) {
+	if err := s.read("ScopeAllowsHost"); err != nil {
+		return false, err
+	}
+	if s.empty {
+		// The real store admits nothing on a scope that declares nothing, and the
+		// fake has to say the same or a test proves the wrong thing.
+		return false, nil
+	}
+	if s.scopeHosts == nil {
+		return true, nil
+	}
+	return s.scopeHosts[host], nil
 }
 
 func (s *fakeStore) Exemptions() ([]db.TargetExemption, string, error) {

@@ -51,6 +51,11 @@ type targetStore interface {
 	// ActivePins returns the active pins that may cover (host, port) in scope,
 	// the pin on the exact port first.
 	ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error)
+	// ScopeAllowsHost reports whether the engagement's own scope admits this host,
+	// the same fail-closed source the proxy scope gate reads. The gate asks it
+	// before any lookup: a host the engagement does not admit must not cost a DNS
+	// query, and the run must not learn whether that name resolves.
+	ScopeAllowsHost(scope db.TargetScopeRef, host string) (bool, error)
 	// ScopeEmpty reports that the scope declares nothing at all: a task with no
 	// scope rows and no scope inherited from a source task. The proxy scope gate
 	// admits no host for it, so no approval on it could ever be honoured.
@@ -136,6 +141,16 @@ func (s dbTargetStore) ExactEndpoints(scope db.TargetScopeRef) ([]string, error)
 		return nil, nil
 	}
 	return s.d.ExactEndpoints(context.Background(), scope.TaskID)
+}
+
+// ScopeAllowsHost answers the engagement's own scope for one host. A conversation
+// scope (no task) has no task scope to consult, so it is not this gate's to
+// refuse; a task scope with nothing declared admits nothing.
+func (s dbTargetStore) ScopeAllowsHost(scope db.TargetScopeRef, host string) (bool, error) {
+	if scope.TaskID <= 0 || s.d == nil || s.d.Assets() == nil {
+		return true, nil
+	}
+	return s.d.Assets().ScopeAllowsHost(scope.TaskID, host)
 }
 
 func (s dbTargetStore) ActivePins(scope db.TargetScopeRef, host string, port int) ([]*db.TargetPin, error) {
@@ -273,12 +288,65 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		}
 		return c.block(TargetCachedOnly, "cached_only", first, reason)
 	}
+	ex, err := i.loadExemptions()
+	if err != nil {
+		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exemption list could not be read: "+err.Error())
+	}
+
+	// Then the engagement's own scope, per target, before anything that costs a
+	// lookup. A host the scope does not admit is refused here, so no DNS query for
+	// it ever leaves the process and the run cannot learn whether the name resolves.
+	//
+	// Two things authorize a lookup without the scope admitting the host, and both
+	// are keyed on the host alone, so asking them costs nothing: an exemption (the
+	// operator listed this host for exactly this) and an approved pin for this
+	// host:port (a human approved reaching it). Everything else waits for the scope.
+	for _, t := range targets {
+		key := db.TargetKey(t.Host, t.Port)
+		if ex.derived[key] || ex.stored[key] {
+			continue
+		}
+		allowed, aerr := i.targets.ScopeAllowsHost(c.ref, t.Host)
+		if aerr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the task scope could not be read: "+aerr.Error())
+		}
+		if allowed {
+			continue
+		}
+		// Not admitted by the scope: an approved pin for this host:port is still an
+		// authorization to reach it, and it is keyed on the host, so asking costs no
+		// lookup. A global scope has no pins to ask about.
+		if c.ref.TaskID > 0 {
+			pins, perr := i.targets.ActivePins(c.ref, t.Host, t.Port)
+			if perr != nil {
+				return c.block(TargetGateUnavailable, "gate_unavailable", first, "the pins could not be read: "+perr.Error())
+			}
+			if len(pins) > 0 {
+				continue
+			}
+		}
+		// A scope that declares nothing is worth saying in its own words: the fix is
+		// to declare a scope, not to approve this host.
+		empty, eerr := c.scopeEmpty()
+		if eerr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the task scope could not be read: "+eerr.Error())
+		}
+		if empty {
+			return c.block(TargetOutOfScope, "out_of_scope", &checkedTarget{Target: t}, fmt.Sprintf(
+				"%s: %s declares no scope, so nothing is in scope and no approval can cover this target. Declare it in the task scope first (add_task_scope), then approve it.",
+				t, c.scope.scopeName()))
+		}
+		return c.block(TargetOutOfScope, "out_of_scope", &checkedTarget{Target: t}, fmt.Sprintf(
+			"%s is not in the task scope: %s does not admit this host, so no request to it is made and its name is not resolved.",
+			t, c.scope.scopeName()))
+	}
+
 	// The order of the layers is the cheapest refusal first: the engagement's own
-	// scope, then its exact-endpoint profile, then the mutating opt-in (which may
-	// stage), then the block rules, the pins and resolution. A mutating request to
-	// an endpoint off the profile is refused here, as a scope refusal, instead of
-	// being staged: a staged probe that can never be released teaches an operator
-	// to ignore the staged list.
+	// scope (empty, then per host), its exact-endpoint profile, the mutating opt-in
+	// (which may stage), the block rules, resolution, then the pins. A mutating
+	// request to an endpoint off the profile is refused here, as a scope refusal,
+	// instead of being staged: a staged probe that can never be released teaches an
+	// operator to ignore the staged list.
 	if rules, err := i.targets.ExactEndpoints(c.ref); err != nil {
 		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exact-endpoint scope could not be read: "+err.Error())
 	} else if len(rules) > 0 {
@@ -357,11 +425,6 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 	if err != nil {
 		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the asset rules could not be read: "+err.Error())
 	}
-	ex, err := i.loadExemptions()
-	if err != nil {
-		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the exemption list could not be read: "+err.Error())
-	}
-
 	// Block rules come first, and an exempt or pinned host that matches one is
 	// blocked. They are matched on what the call declares before anything is
 	// resolved: a hit there costs no lookup, for any target of the call.
@@ -467,7 +530,8 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		// that declares no scope at all nothing is in scope, so no approval could
 		// ever cover the target (ActivePins admits nothing there, and the proxy
 		// gate carries nothing there): refuse in plain words instead of opening a
-		// request that can never be honoured.
+		// request that can never be honoured. An exemption is asked before this,
+		// and an exempt target is not refused here.
 		empty, err := c.scopeEmpty()
 		if err != nil {
 			return c.block(TargetGateUnavailable, "gate_unavailable", ct, "the task scope could not be read: "+err.Error())
