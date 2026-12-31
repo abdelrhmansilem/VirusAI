@@ -24,6 +24,8 @@ type fakeStore struct {
 	exact    []string         // the engagement's exact-endpoint profile
 	mutate   bool             // the engagement's mutating opt-in
 	methods  []string         // the methods that opt-in covers
+	mode     string           // the engagement's hunting mode
+	cached   int              // cached evidence items
 	staged   []db.StagedProbe // mutating requests recorded instead of sent
 	released map[string]bool  // released requests the fake will spend, keyed method+" "+url
 	fail     map[string]error // by method name
@@ -80,6 +82,19 @@ func (s *fakeStore) TakeReleasedProbe(_ db.TargetScopeRef, method, url string) (
 		return true, nil
 	}
 	return false, nil
+}
+
+func (s *fakeStore) HuntingPolicy(db.TargetScopeRef) (string, int, error) {
+	if err := s.read("HuntingPolicy"); err != nil {
+		return "", 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	mode := s.mode
+	if mode == "" {
+		mode = db.HuntingLive
+	}
+	return mode, s.cached, nil
 }
 
 func (s *fakeStore) MutatingPolicy(db.TargetScopeRef) (bool, []string, error) {

@@ -30,6 +30,9 @@ const (
 	// TargetMutatingStaged is a mutating verb on an engagement that opted in: the
 	// request was recorded instead of sent (024 T051b).
 	TargetMutatingStaged = "TARGET_MUTATING_STAGED"
+	// TargetCachedOnly is any outbound target on an engagement in misconfig mode,
+	// which reads cached evidence only (024 T052).
+	TargetCachedOnly = "TARGET_CACHED_ONLY"
 )
 
 // maxUnpinnedTargets is how many distinct targets without a covering pin one
@@ -57,6 +60,9 @@ type targetStore interface {
 	// (024 T051b).
 	StageProbe(scope db.TargetScopeRef, p db.StagedProbe) (int64, error)
 	TakeReleasedProbe(scope db.TargetScopeRef, method, url string) (bool, error)
+	// HuntingPolicy returns the engagement's hunting mode and how much evidence it
+	// already captured (024 T052).
+	HuntingPolicy(scope db.TargetScopeRef) (mode string, cached int, err error)
 	// MutatingPolicy returns whether the engagement opted into mutating probes and
 	// which methods the opt-in covers (024 T051). Both are needed: the flag alone
 	// allows nothing.
@@ -93,6 +99,25 @@ func (s dbTargetStore) StageProbe(scope db.TargetScopeRef, p db.StagedProbe) (in
 // TakeReleasedProbe spends a released request of this engagement, if one matches.
 func (s dbTargetStore) TakeReleasedProbe(scope db.TargetScopeRef, method, url string) (bool, error) {
 	return s.d.TakeReleasedProbe(context.Background(), scope.TaskID, method, url)
+}
+
+// HuntingPolicy reads the engagement's mode and its cached evidence count.
+func (s dbTargetStore) HuntingPolicy(scope db.TargetScopeRef) (string, int, error) {
+	if scope.TaskID == 0 {
+		return db.HuntingLive, 0, nil
+	}
+	mode, err := s.d.HuntingMode(context.Background(), scope.TaskID)
+	if err != nil {
+		return "", 0, err
+	}
+	if mode != db.HuntingMisconfigCached {
+		return mode, 0, nil
+	}
+	cached, err := s.d.CachedEvidenceCount(context.Background(), scope.TaskID)
+	if err != nil {
+		return "", 0, err
+	}
+	return mode, cached, nil
 }
 
 // MutatingPolicy reads the engagement's opt-in. A conversation has no mutating
@@ -235,6 +260,19 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 		return nil, TargetResult{Code: TargetGateUnavailable, Host: targets[0].Host, Port: targets[0].Port, Reason: err.Error()}
 	}
 	first := &checkedTarget{Target: targets[0]}
+	// 024 T052 / FR-012: a misconfig-mode engagement reads cached evidence only, so
+	// any declared target is refused here - before the block rules, the pins, DNS
+	// and TLS. The refusal carries the cached-evidence count, because "no cached
+	// evidence" is a different answer from "we looked and found nothing".
+	if mode, cached, perr := i.targets.HuntingPolicy(c.ref); perr != nil {
+		return c.block(TargetGateUnavailable, "gate_unavailable", first, "the hunting mode could not be read: "+perr.Error())
+	} else if mode == db.HuntingMisconfigCached {
+		reason := fmt.Sprintf("%s is in misconfig mode, which reads cached evidence only and makes no outbound request. This engagement has %d cached evidence item(s); analyse those instead of probing.", c.scope.scopeName(), cached)
+		if cached == 0 {
+			reason = fmt.Sprintf("%s is in misconfig mode, which reads cached evidence only and makes no outbound request. It has no cached evidence, so there is nothing to analyse: no cached evidence.", c.scope.scopeName())
+		}
+		return c.block(TargetCachedOnly, "cached_only", first, reason)
+	}
 	// 024 T051 / FR-011: a mutating verb is refused here, before any lookup, DNS or
 	// TLS work - the request never gets far enough to reach a target. Both halves of
 	// the opt-in must be present: the flag and the method.
