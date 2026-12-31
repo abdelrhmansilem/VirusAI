@@ -294,28 +294,26 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 	}
 
 	// Then the engagement's own scope, per target, before anything that costs a
-	// lookup. A host the scope does not admit is refused here, so no DNS query for
-	// it ever leaves the process and the run cannot learn whether the name resolves.
-	//
-	// Two things authorize a lookup without the scope admitting the host, and both
-	// are keyed on the host alone, so asking them costs nothing: an exemption (the
-	// operator listed this host for exactly this) and an approved pin for this
-	// host:port (a human approved reaching it). Everything else waits for the scope.
+	// lookup. The line is what a lookup could still achieve. On a task that declares
+	// no scope, nothing can ever authorize the target - no approval could be honoured
+	// - so the name is refused here and never resolved. On a task that declares a
+	// scope, an unadmitted host is still resolved, because that is how a new target
+	// becomes approvable: the request a human reads carries the addresses. Refusing
+	// there would make a host that is not in the scope yet unreachable forever.
 	for _, t := range targets {
 		key := db.TargetKey(t.Host, t.Port)
 		if ex.derived[key] || ex.stored[key] {
 			continue
 		}
-		allowed, aerr := i.targets.ScopeAllowsHost(c.ref, t.Host)
-		if aerr != nil {
-			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the task scope could not be read: "+aerr.Error())
+		empty, eerr := c.scopeEmpty()
+		if eerr != nil {
+			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the task scope could not be read: "+eerr.Error())
 		}
-		if allowed {
+		if !empty {
 			continue
 		}
-		// Not admitted by the scope: an approved pin for this host:port is still an
-		// authorization to reach it, and it is keyed on the host, so asking costs no
-		// lookup. A global scope has no pins to ask about.
+		// A scope-less task: an approved pin for this host:port is still an
+		// authorization to reach it, keyed on the host, so asking costs no lookup.
 		if c.ref.TaskID > 0 {
 			pins, perr := i.targets.ActivePins(c.ref, t.Host, t.Port)
 			if perr != nil {
@@ -325,19 +323,8 @@ func (c *targetCheck) run(targets []Target) ([]TargetRequest, TargetResult) {
 				continue
 			}
 		}
-		// A scope that declares nothing is worth saying in its own words: the fix is
-		// to declare a scope, not to approve this host.
-		empty, eerr := c.scopeEmpty()
-		if eerr != nil {
-			return c.block(TargetGateUnavailable, "gate_unavailable", first, "the task scope could not be read: "+eerr.Error())
-		}
-		if empty {
-			return c.block(TargetOutOfScope, "out_of_scope", &checkedTarget{Target: t}, fmt.Sprintf(
-				"%s: %s declares no scope, so nothing is in scope and no approval can cover this target. Declare it in the task scope first (add_task_scope), then approve it.",
-				t, c.scope.scopeName()))
-		}
 		return c.block(TargetOutOfScope, "out_of_scope", &checkedTarget{Target: t}, fmt.Sprintf(
-			"%s is not in the task scope: %s does not admit this host, so no request to it is made and its name is not resolved.",
+			"%s: %s declares no scope, so nothing is in scope and no approval can cover this target. Declare it in the task scope first (add_task_scope), then approve it.",
 			t, c.scope.scopeName()))
 	}
 
