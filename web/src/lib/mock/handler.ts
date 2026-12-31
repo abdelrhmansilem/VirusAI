@@ -2241,6 +2241,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/traffic/exchange") return D.trafficDetail;
   if (path === "/settings" && m === "GET") return D.settings;
   if (path === "/settings" && m === "PUT") return { ...D.settings, ...b };
+  // 024 T061: the execution budgets and an engagement's scope profile.
+  if (path === "/settings/noise" && m === "GET") return D.noiseStatus;
+  if (path === "/settings/budgets" && m === "GET") return D.budgets;
+  if (path === "/settings/budgets" && m === "PUT") return { ...D.budgets, ...b };
+  if (seg[0] === "tasks" && seg[2] === "scope-profile" && m === "GET") return D.scopeProfile;
+  if (seg[0] === "tasks" && seg[2] === "scope-profile" && m === "PUT")
+    return { ...D.scopeProfile, ...b, cached_evidence: D.scopeProfile.cached_evidence };
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
   if (path === "/chat")
@@ -2641,6 +2648,41 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       cache_write_tokens: 0,
       daily: [],
     };
+
+  // ── 020b T022: the task export set (demo) ──
+  if (seg[0] === "tasks" && seg[2] === "exports" && seg.length === 3 && m === "GET") {
+    return {
+      task_id: seg[1],
+      artifacts: [
+        {
+          path: "penetration_test_report.md",
+          bytes: 8214,
+          sha256: "9f2c1d4e8a7b3c5d6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+        },
+        {
+          path: "vulnerabilities.json",
+          bytes: 5120,
+          sha256: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+        },
+        {
+          path: "vulnerabilities.csv",
+          bytes: 2048,
+          sha256: "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+        },
+        {
+          path: "findings.sarif",
+          bytes: 6144,
+          sha256: "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+        },
+        {
+          path: "coverage.json",
+          bytes: 1024,
+          sha256: "708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+        },
+        { path: "run.json", bytes: 512, sha256: "92a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081" },
+      ],
+    };
+  }
 
   // ── Side questions (/btw): no side-question sessions in the demo ──
   // Must match explicitly: a path ending in s is treated as a collection by the read fallback below and returns [], leaving items undefined.

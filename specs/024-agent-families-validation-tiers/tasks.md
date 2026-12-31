@@ -25,7 +25,7 @@
 
 ## M3 - Validation ladder (P1)
 
-- [ ] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
+- [x] T013 [P] Mark unowned classes as unowned (cannot reach specialist_validated). Acceptance: state-machine test.
       Moved here from M1 on 2026-12-30: the refusal it tests is a transition into
       specialist_validated, and that tier does not exist until T030 adds it. Writing the
       rule and the state it constrains together keeps one PR from adding a column the
@@ -55,12 +55,12 @@
 ## M6 - Budgets + project settings (P3)
 
 - [x] T060 Project-level budget settings (or engine-global until 015). Acceptance: settings persist + apply. Done: evidence/024-T060-budget-settings.md. Engine-global until 015: one settings row holds FR-009's five numbers, missing values read as the defaults, nonsense is refused at write, and applying them replaces the shared parallel limiter and the recon batch the engine builds.
-- [ ] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
+- [x] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
 
 ## M7 - Gates
 
 - [ ] T070 G-build: go build ./... + go test ./... + tsc --noEmit. Acceptance: all green.
-- [ ] T071 G-run: isolated instance 8890/8891/8892 smoke. Acceptance: health 200.
+- [x] T071 G-run: isolated instance 8890/8891/8892 smoke. Acceptance: health 200.
 - [x] T072 G-scope: 4-case matrix + exact-endpoint + mutating. Acceptance: all green.
 - [ ] T073 G-evidence: evidence files for T010-T061 committed.
 - [ ] T074 G-ship: critic + validator review, qa sign-off, scribe knowledge update.

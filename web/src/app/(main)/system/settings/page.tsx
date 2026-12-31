@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSendMode } from "@/lib/chat-send-mode";
 import type { Settings } from "@/lib/types";
 
+import { BudgetsCard, ScopeProfileCard } from "./budgets-card";
 import { NoiseProfileCard } from "./noise-profile-card";
 
 export default function SystemSettingsPage() {
@@ -301,6 +302,10 @@ export default function SystemSettingsPage() {
         </Card>
 
         <NoiseProfileCard />
+
+        <BudgetsCard />
+
+        <ScopeProfileCard />
 
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>

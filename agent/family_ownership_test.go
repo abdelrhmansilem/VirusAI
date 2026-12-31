@@ -117,3 +117,104 @@ func TestCheckCandidateClassOwnershipFailsClosed(t *testing.T) {
 		t.Fatalf("a generic finder should not be blocked by the manifest: %v", err)
 	}
 }
+
+// 024 T013: the specialist_validated claim. A class no family owns is unowned,
+// and every family role's answer for it is "not mine" - which is what keeps an
+// unowned class out of specialist_validated until a family owns it.
+func TestClassOwnershipForUnownedClass(t *testing.T) {
+	manifest, err := families.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const unowned = "unowned-class-xyz"
+	if owner, ok := manifest.FamilyFor(unowned); ok {
+		t.Fatalf("the fixture class is owned by %q; pick one the manifest does not list", owner)
+	}
+	for _, f := range manifest.Families {
+		owns, err := ClassOwnershipFor(f.Role, unowned)
+		if err != nil {
+			t.Fatalf("role %q: %v", f.Role, err)
+		}
+		if owns {
+			t.Fatalf("role %q claims the unowned class %q", f.Role, unowned)
+		}
+	}
+	// An owned class still answers yes for its own family, so the refusal above is
+	// about ownership and not about the check being broken.
+	first := manifest.Families[0]
+	if owns, err := ClassOwnershipFor(first.Role, first.Classes[0]); err != nil || !owns {
+		t.Fatalf("role %q does not own its own class %q: owns=%v err=%v", first.Role, first.Classes[0], owns, err)
+	}
+}
+
+// A family role reaching for another family's class is refused and recorded, and
+// the refusal names the family that does own it.
+func TestRequireTierClassOwnershipRefusesAndRecords(t *testing.T) {
+	manifest, err := families.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := manifest.Families[0], manifest.Families[1]
+	class := first.Classes[0]
+	store := &recordingStore{}
+	err = RequireTierClassOwnership(roleCtx(second.Role), store, 42, "hunter-a", class)
+	if err == nil {
+		t.Fatalf("role %q was allowed to assert specialist_validated for %q, owned by %q", second.Role, class, first.Role)
+	}
+	if !strings.Contains(err.Error(), first.Role) {
+		t.Fatalf("the refusal does not name the owning family: %v", err)
+	}
+	if len(store.violations) != 1 || store.violations[0].Tool != "specialist_validated" {
+		t.Fatalf("the attempt was not recorded: %+v", store.violations)
+	}
+}
+
+// An unowned class is refused for every role, and the refusal says why.
+func TestRequireTierClassOwnershipRefusesUnowned(t *testing.T) {
+	manifest, err := families.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &recordingStore{}
+	err = RequireTierClassOwnership(roleCtx(manifest.Families[0].Role), store, 42, "hunter-a", "unowned-class-xyz")
+	if err == nil || !strings.Contains(err.Error(), "no owning family") {
+		t.Fatalf("an unowned class was allowed: %v", err)
+	}
+	if len(store.violations) != 1 {
+		t.Fatalf("an unowned claim recorded %d violations", len(store.violations))
+	}
+}
+
+// The claim is allowed for the class the caller's own family owns.
+func TestRequireTierClassOwnershipAllowsOwned(t *testing.T) {
+	manifest, err := families.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := manifest.Families[0]
+	store := &recordingStore{}
+	if err := RequireTierClassOwnership(roleCtx(first.Role), store, 42, "hunter-a", first.Classes[0]); err != nil {
+		t.Fatalf("the gate refused an owned class: %v", err)
+	}
+	if len(store.violations) != 0 {
+		t.Fatalf("an allowed claim recorded %d violations", len(store.violations))
+	}
+}
+
+// Without a manifest the tier gate fails closed: nothing can be shown to be owned.
+func TestClassOwnershipForFailsClosed(t *testing.T) {
+	saved := loadFamilyManifest
+	loadFamilyManifest = func() (*families.Manifest, error) { return nil, errors.New("manifest unreadable") }
+	defer func() { loadFamilyManifest = saved }()
+
+	if owns, err := ClassOwnershipFor("family-injection", "sqli"); err == nil || owns {
+		t.Fatalf("with no manifest: owns=%v err=%v, want a refusal", owns, err)
+	}
+	store := &recordingStore{}
+	if err := RequireTierClassOwnership(roleCtx("family-injection"), store, 42, "hunter-a", "sqli"); err == nil {
+		t.Fatal("the tier gate allowed a claim with no manifest")
+	}
+	if len(store.violations) != 1 {
+		t.Fatalf("the refusal was not recorded: %+v", store.violations)
+	}
+}
