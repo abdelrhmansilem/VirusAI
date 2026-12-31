@@ -106,6 +106,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "DELETE /api/task-archives/{id}", s.queueTaskArchiveDelete)
 	handleRoute(mux, "POST /api/task-archives/delete/batch", s.deleteTaskArchivesBatch)
 	handleRoute(mux, "GET /api/tasks/{id}/coverage", s.taskCoverage)
+	// 019 T025: the run's threat models, read-only for the operator view.
+	handleRoute(mux, "GET /api/tasks/{id}/threat-models", s.taskThreatModels)
+	handleRoute(mux, "GET /api/tasks/{id}/threat-models/{key...}", s.taskThreatModel)
 	handleRoute(mux, "GET /api/tasks/{id}/coverage-graph", s.taskCoverageGraph)
 	// Phase 016 review + coverage (dual-mounted by handleRoute).
 	handleRoute(mux, "POST /api/findings/{id}/critique", s.findingCritique)
