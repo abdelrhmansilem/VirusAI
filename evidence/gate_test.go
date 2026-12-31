@@ -148,7 +148,12 @@ func TestNoGateWritesUnassessed(t *testing.T) {
 	if err != nil || f == nil {
 		t.Fatal(err)
 	}
-	if f.VerificationStatus != db.VerificationUnverified && f.VerificationStatus != "" {
-		t.Fatalf("off mode wrote a verdict: %q", f.VerificationStatus)
+	// T025 fix 1: a row nobody judged says so. It is not "unverified" (a verdict
+	// someone reached) and not "not_assessed" (the gate tried and could not decide).
+	if f.VerificationStatus != db.VerificationUnjudged {
+		t.Fatalf("off mode wrote %q, want %q", f.VerificationStatus, db.VerificationUnjudged)
+	}
+	if !strings.Contains(f.VerificationNote, "gate was off") {
+		t.Fatalf("off mode note does not say the gate was off: %q", f.VerificationNote)
 	}
 }

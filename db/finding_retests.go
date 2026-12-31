@@ -253,14 +253,19 @@ func (d *DB) FinishFindingRetest(id int64, status, reason string) error {
 		return err
 	}
 	// A completed reproduced/fixed retest is an independent proof: it upgrades the
-	// machine verification state, but only from unverified / not_assessed / blocked.
-	// A verified finding keeps its POE level and note. An inconclusive, failed or
+	// machine verification state, but only from unverified / not_assessed / blocked
+	// / unjudged. A verified finding keeps its POE level and note.
+	//
+	// unjudged belongs in that list because a retest IS a judgement: someone ran
+	// the thing and looked. A finding recorded while the gate was off used to stay
+	// "unjudged" forever even after a successful retest, which read as "nobody
+	// ever looked" when somebody had. An inconclusive, failed or
 	// stopped retest never downgrades anything; its verdict stays in finding_retests.
 	// The human disposition (status) is not touched here.
 	if finalStatus == "completed" && (verdict == "reproduced" || verdict == "fixed") {
 		note := fmt.Sprintf("retest #%d: %s — %s", id, verdict, truncateRunes(summary, retestNoteSummaryRunes))
 		if _, err := tx.Exec(`UPDATE findings SET verification_status='verified', verification_note=$2
-			WHERE id=$1 AND verification_status IN ('unverified','not_assessed','blocked')`, findingID, note); err != nil {
+			WHERE id=$1 AND verification_status IN ('unverified','not_assessed','blocked','unjudged')`, findingID, note); err != nil {
 			return err
 		}
 	}

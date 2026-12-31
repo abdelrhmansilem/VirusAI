@@ -483,7 +483,11 @@ export type FindingStatus =
 
 // Verification status (S1): the automated proof-of-exploitation outcome, distinct from the
 // human triage status above. "blocked" is produced by no path yet but is displayed when present.
-export type VerificationStatus = "verified" | "unverified" | "blocked" | "not_assessed" | "false_positive";
+// "unjudged" means the gate was off: nobody judged this evidence. It is kept
+// apart from "unverified" (a verdict someone reached) and "not_assessed" (the
+// gate tried and could not decide), so a row nobody looked at cannot read as a
+// row the gate refused.
+export type VerificationStatus = "verified" | "unverified" | "blocked" | "not_assessed" | "false_positive" | "unjudged";
 
 // FindingAsset is an asset bound to a vulnerability (label pre-rendered by the backend).
 export interface FindingAsset {
