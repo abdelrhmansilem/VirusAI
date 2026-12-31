@@ -44,30 +44,65 @@ func (s HuntStage) Capability() (string, error) {
 	return "", fmt.Errorf("unknown hunting stage %q", string(s))
 }
 
-// stageTools maps the chain's own tools to their stage. A tool that is not here
-// is not a chain step: reading traffic or writing a note is not discovery,
-// validation or reporting, and gating it on a stage capability would refuse work
-// the run needs.
-var stageTools = map[string]HuntStage{
-	// Discovery produces candidates.
-	"add_finding":     StageDiscovery,
-	"insert_assets":   StageDiscovery,
-	"record_coverage": StageDiscovery,
-	"update_coverage": StageDiscovery,
-	"list_coverage":   StageDiscovery,
-	// Validation proves them.
-	"critique_finding": StageValidation,
-	"validate_finding": StageValidation,
-	"attach_evidence":  StageValidation,
-	// Reporting files them.
-	"report_finding":        StageReporting,
-	"update_finding_report": StageReporting,
+// stageToolRules is the chain's tool-to-stage table, and the capabilities each
+// tool actually requires. One tool per line, because the rule is not always the
+// stage's single capability: record_coverage belongs to discovery and is
+// explicitly open to a reviewer as well (plan.md section 6, FR-009), so a
+// finder-only rule here would refuse the critic the manifest lets through.
+//
+// Only tools whose access the role manifest states as a capability rule belong
+// here. Four chain-adjacent tools deliberately do not, because the manifest
+// gives them a different rule and a stage rule would contradict it:
+//
+//   - attach_evidence: 016's contract is that any role that can see the finding
+//     may attach (server/review_tools.go, doAttachEvidence). A finder attaching
+//     the traffic it saw is the candidate's evidence, not a validation.
+//   - list_coverage, update_coverage: the manifest grants these through the
+//     hunting family, not through find, so a manager carries them.
+//   - insert_assets: unclassified in the manifest, so every role receives it.
+//
+// Adding one back means deciding its capability rule in server/role_manifest.go
+// first; TestStageMapMatchesManifest fails the build otherwise.
+var stageToolRules = map[string]struct {
+	stage        HuntStage
+	capabilities []string
+}{
+	"add_finding":           {StageDiscovery, []string{db.CapabilityFind}},
+	"record_coverage":       {StageDiscovery, []string{db.CapabilityFind, db.CapabilityValidate}},
+	"critique_finding":      {StageValidation, []string{db.CapabilityValidate}},
+	"validate_finding":      {StageValidation, []string{db.CapabilityValidate}},
+	"report_finding":        {StageReporting, []string{db.CapabilityReport}},
+	"update_finding_report": {StageReporting, []string{db.CapabilityReport}},
+}
+
+// StageTools returns every tool the call-time gate covers, with the stage it
+// belongs to. Exported for the manifest test, which asserts that each of these
+// tools is gated by the same capability rule the role manifest uses.
+func StageTools() map[string]HuntStage {
+	out := make(map[string]HuntStage, len(stageToolRules))
+	for tool, rule := range stageToolRules {
+		out[tool] = rule.stage
+	}
+	return out
+}
+
+// ToolCapabilities returns the capabilities a chain tool requires, any one of
+// which grants it, and whether the tool is a chain step at all.
+func ToolCapabilities(tool string) ([]string, bool) {
+	rule, ok := stageToolRules[strings.TrimSpace(tool)]
+	if !ok {
+		return nil, false
+	}
+	return rule.capabilities, true
 }
 
 // StageOfTool reports the chain stage a tool belongs to, if any.
 func StageOfTool(tool string) (HuntStage, bool) {
-	stage, ok := stageTools[strings.TrimSpace(tool)]
-	return stage, ok
+	rule, ok := stageToolRules[strings.TrimSpace(tool)]
+	if !ok {
+		return "", false
+	}
+	return rule.stage, true
 }
 
 // CheckStageCapability refuses a role that cannot act at this stage, naming the
@@ -85,14 +120,27 @@ func CheckStageCapability(role string, stage HuntStage) error {
 	return fmt.Errorf("role %q cannot act at the %s stage: it needs the %q capability", role, stage, capability)
 }
 
-// CheckToolForRole is the tool-level form: it refuses a chain tool whose stage
-// the role cannot act at, and allows every tool that is not a chain step.
+// CheckToolForRole is the tool-level form: it refuses a chain tool the role
+// carries no capability for, and allows every tool that is not a chain step.
+// Where a tool has more than one qualifying capability, any one of them grants
+// it, and the refusal names all of them so the caller knows what to hand over.
 func CheckToolForRole(role, tool string) error {
-	stage, ok := StageOfTool(tool)
+	caps, ok := ToolCapabilities(tool)
 	if !ok {
 		return nil
 	}
-	return CheckStageCapability(role, stage)
+	role = strings.TrimSpace(role)
+	for _, capability := range caps {
+		if db.RoleCarriesCapability(role, capability) {
+			return nil
+		}
+	}
+	stage, _ := StageOfTool(tool)
+	quoted := make([]string, 0, len(caps))
+	for _, capability := range caps {
+		quoted = append(quoted, fmt.Sprintf("%q", capability))
+	}
+	return fmt.Errorf("role %q cannot act at the %s stage: it needs the %s capability", role, stage, strings.Join(quoted, " or "))
 }
 
 // ViolationRecorder is the one write a refused chain step needs.
