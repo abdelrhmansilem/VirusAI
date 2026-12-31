@@ -20,8 +20,8 @@
 
 ## Phase 3: CI (US2)
 
-- [x] T011 Add `.github/workflows/virusai-scan.yml` with full checkout, budget and artifact upload.
-- [x] T012 Add diff mode invocation using 019.
+- [ ] T011 Add `.github/workflows/virusai-scan.yml` with full checkout, budget and artifact upload. Blocked: `.github/workflows/virusai-scan.yml` is not in the tree. The token used here cannot push workflow files (missing `workflow` scope). Unticked 31 Dec 2026 so the list reflects the tree.
+- [ ] T012 Add diff mode invocation using 019. Blocked: `.github/workflows/virusai-scan.yml` is not in the tree. The token used here cannot push workflow files (missing `workflow` scope). Unticked 31 Dec 2026 so the list reflects the tree.
 - [x] T013 Add shallow-clone refusal path and fixture test.
 - [x] T014 Add `docs/headless-ci.md` with exit codes and the meaning of exit 0.
 - [x] T015 Write `verify/G-*.md` and run the critic gate on the no-bypass-flag claim.
