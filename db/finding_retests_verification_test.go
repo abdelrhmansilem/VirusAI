@@ -105,3 +105,35 @@ func TestRetestUpgradesFromNotAssessedAndBlocked(t *testing.T) {
 		})
 	}
 }
+
+// T025: a finding recorded while the gate was off is "unjudged", not "unproven
+// forever". A successful retest is a judgement and must land as verified.
+func TestRetestUpgradesUnjudgedToVerified(t *testing.T) {
+	for _, verdict := range []string{"reproduced", "fixed"} {
+		t.Run(verdict, func(t *testing.T) {
+			d, fid := retestDB(t)
+			if err := d.SetFindingVerification(fid, VerificationUnjudged, 0, "the false-positive gate was off; no one judged this evidence"); err != nil {
+				t.Fatal(err)
+			}
+			runRetest(t, d, fid, verdict, "the retest session reproduced it", "completed")
+			status, _, note := verificationOf(t, d, fid)
+			if status != VerificationVerified || !strings.Contains(note, "retest") {
+				t.Fatalf("after a successful %s retest: status=%s note=%q", verdict, status, note)
+			}
+		})
+	}
+}
+
+// A retest that does not conclude leaves the state alone, the same as it does
+// for every other status: it neither verifies nor downgrades.
+func TestRetestFailedKeepsUnjudged(t *testing.T) {
+	d, fid := retestDB(t)
+	if err := d.SetFindingVerification(fid, VerificationUnjudged, 0, "the false-positive gate was off; no one judged this evidence"); err != nil {
+		t.Fatal(err)
+	}
+	runRetest(t, d, fid, "inconclusive", "could not reach the target", "completed")
+	status, _, note := verificationOf(t, d, fid)
+	if status != VerificationUnjudged || !strings.Contains(note, "gate was off") {
+		t.Fatalf("after an inconclusive retest: status=%s note=%q", status, note)
+	}
+}

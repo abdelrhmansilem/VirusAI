@@ -107,6 +107,25 @@ error refuses with `traffic_attribution_unavailable`; and a server without a
 traffic store refuses with the same reason rather than vouching for nothing.
 `TestCriticAttributionUnavailableIsRefused`, `TestCriticMissingExchangeIsNotSkipped`.
 
+**What those branches actually cover, corrected by the second validator pass.**
+They are not what a finding normally hits. The store's `prepare` step resolves
+every traffic id before the gate is called, so a missing row or an unreachable
+store fails there first, and the attribution branches are reachable only in the
+window between that read and the attribution query (the row is removed in
+between), or when the server is built without a traffic store. The code is right
+and the refusals are right; an earlier draft of this file described the three
+cases as ordinary paths, which they are not. Corrected here rather than left to
+read as coverage it does not have.
+
+**4. A successful retest could not lift `unjudged`.** The retest upgrade list in
+`db/finding_retests.go` named `unverified`, `not_assessed` and `blocked` only, so a
+finding recorded while the gate was off stayed `unjudged` forever even after a
+retest reproduced it - "nobody ever looked" printed on a row somebody had looked
+at. `unjudged` is now in that list: a completed reproduced/fixed retest lands as
+`verified` with its retest note. A retest that does not conclude leaves the state
+alone, which is what it does for every other status.
+`TestRetestUpgradesUnjudgedToVerified`, `TestRetestFailedKeepsUnjudged`.
+
 ## Independence — not satisfied, and this is the open part of T-025
 
 The pass above was run by the lane that wrote the gate, the store wiring and the
@@ -127,5 +146,6 @@ wrote the thing under review is not an independent reviewer.
 | The quote binds to the stored body | PASS (provisional) | `quote_binds_to_body` | 4 attempts, same file |
 | Proof is scoped to the task that captured it | PASS (provisional) | `traffic_belongs_to_another_task` | `TestCriticCrossTaskTrafficBinding`, `TestCriticUnattributedTrafficIsRefused`, `TestCriticSupportingEvidenceFromAnotherTaskRefused` |
 | A row nobody judged is distinguishable | PASS (provisional) | `gate_off_is_unjudged` | `TestCriticOffWritesWithNoVerdict`, `TestVerificationColumnsExistWithHonestDefaults` |
-| An attribution check that cannot run refuses | PASS (provisional) | `traffic_attribution_unavailable` | `TestCriticAttributionUnavailableIsRefused`, `TestCriticMissingExchangeIsNotSkipped` |
+| An attribution check that cannot run refuses | PASS (provisional) | `traffic_attribution_unavailable` | `TestCriticAttributionUnavailableIsRefused`, `TestCriticMissingExchangeIsNotSkipped`; reachable only in the prepare-to-attribution window, as noted above |
+| A retest is a judgement, including on an unjudged finding | PASS | `retest_upgrades_unjudged` | `TestRetestUpgradesUnjudgedToVerified`, `TestRetestFailedKeepsUnjudged` |
 | Independence of this pass | REJECT | `not_independent` | same lane wrote gate and tests; validator pass not run |
