@@ -1888,3 +1888,41 @@ export interface TaskExportArtifact {
   bytes: number;
   sha256: string;
 }
+
+// 019 T025: one row of a task's threat model list. The body is not in the list;
+// it is fetched per model.
+export interface ThreatModelSummary {
+  id: number;
+  target_key: string;
+  mode: string;
+  body_bytes: number;
+  amendments: number;
+  unfolded: number;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface ThreatModelAmendment {
+  id: number;
+  model_id: number;
+  agent_id: string;
+  body: string;
+  accepted_at?: string;
+  accepted_reason?: string;
+  created_at: string;
+}
+
+export interface ThreatModelView {
+  target_key: string;
+  body: string;
+  amendments: ThreatModelAmendment[];
+  unfolded: number;
+  mode?: string;
+}
+
+export interface ThreatModelDetail {
+  task_id: string;
+  model: ThreatModelView;
+  updated_at: string;
+  created_at: string;
+}

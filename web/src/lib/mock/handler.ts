@@ -2649,6 +2649,60 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       daily: [],
     };
 
+  // ── 019 T025: threat models (demo) ──
+  if (seg[0] === "tasks" && seg[2] === "threat-models" && seg.length === 3 && m === "GET") {
+    return {
+      task_id: seg[1],
+      models: [
+        {
+          id: 1,
+          target_key: "acme.example",
+          mode: "standard",
+          body_bytes: 412,
+          amendments: 2,
+          unfolded: 1,
+          updated_at: "2026-12-30T21:10:00Z",
+          created_at: "2026-12-30T20:02:00Z",
+        },
+      ],
+    };
+  }
+  if (seg[0] === "tasks" && seg[2] === "threat-models" && seg.length > 3 && m === "GET") {
+    const key = seg.slice(3).map(decodeURIComponent).join("/");
+    if (key !== "acme.example") {
+      return { error: "no threat model for this target", reason: "not_found", target_key: key };
+    }
+    return {
+      task_id: seg[1],
+      model: {
+        target_key: "acme.example",
+        mode: "standard",
+        unfolded: 1,
+        body: "# acme.example\n\n## Surface\n\n- `POST /login` (form, no CSRF token)\n- `GET /api/invoices/{id}` (tenant id in the path)\n- `POST /api/upload` (multipart, extension checked)\n\n## Hypotheses\n\n1. Invoice ids are sequential, so a neighbour id may be readable.\n2. The upload check trusts the client's filename.\n",
+        amendments: [
+          {
+            id: 1,
+            model_id: 1,
+            agent_id: "hunter-1",
+            body: "The login form also posts to /api/session on success; the session cookie is set there, not on /login.",
+            created_at: "2026-12-30T20:40:00Z",
+          },
+          {
+            id: 2,
+            model_id: 1,
+            agent_id: "hunter-2",
+            body: "Invoices 1001-1010 belong to the demo tenant, so an out-of-range id proves nothing on its own.",
+            accepted_at: "2026-12-30T21:05:00Z",
+            accepted_reason: "folded into the surface list",
+            created_at: "2026-12-30T20:55:00Z",
+          },
+        ],
+      },
+      updated_at: "2026-12-30T21:10:00Z",
+      created_at: "2026-12-30T20:02:00Z",
+    };
+  }
+
   // ── 020b T022: the task export set (demo) ──
   if (seg[0] === "tasks" && seg[2] === "exports" && seg.length === 3 && m === "GET") {
     return {
