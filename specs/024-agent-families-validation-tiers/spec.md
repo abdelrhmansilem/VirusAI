@@ -2,7 +2,7 @@
 
 **Feature Branch**: `024-agent-families-validation-tiers`
 **Created**: 2026-11-27
-**Status**: Draft - planning baseline, no code written
+**Status**: Implemented (2026-12-31). 37 of 37 tasks ticked, with the evidence files under `evidence/024-*.md`: family roles and the manifest (`server/role_manifest.go`), the candidate ledger (`db/ledger.go`, `db/ledger_query.go`), the tier machine, the report gate and the replay label.
 **Input**: AgntX-Hunter (MIT) agent roster + VirusAI 016/018/019/020 (all planning-only, no code)
 
 ## Why this phase exists

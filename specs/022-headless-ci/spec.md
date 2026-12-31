@@ -2,7 +2,7 @@
 
 **Feature Branch**: `022-headless-ci`
 **Created**: 2026-11-22
-**Status**: Spec complete - implementation not started, no code written
+**Status**: Implemented (2026-12-31). 15 of 15 tasks ticked: the scope parser and its refusal path, the runner over the existing engine entry point, diff mode, the shallow-clone refusal and the exit-code contract in `docs/headless-ci.md` (`internal/headless/`). No workflow job runs the runner yet: it is exercised by its tests, not by CI, and this line says that instead of implying otherwise.
 **Input**: Port Strix's non-interactive run contract and PR gating to VirusAI.
 
 ## Why this phase exists

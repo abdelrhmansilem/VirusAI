@@ -2,7 +2,7 @@
 
 **Feature Branch**: `020-finding-integrity`
 **Created**: 2026-11-22
-**Status**: Spec complete - implementation not started, no code written
+**Status**: Implemented (2026-12-31), with its gates recorded. All 25 tasks are done: the CVSS/report layer (`report/cvss.go`, migration `0012_finding_integrity.sql`), the false-positive gate in front of the write (`server/finding_gate.go`), the duplicate judge (`db/finding_dedupe.go`), the export set with a manifest measured from disk (`server/finding_exports.go`), and the critic and validator passes in `verify/G-critic.md`. The T025 record carries one honest limit: the verdicts rest on two passes, and the second one signed before the three fixes it raised were applied, so those fixes rest on their tests.
 **Input**: Port Strix v1.7.1 finding schema, server-side CVSS, dedupe and artifact writers into VirusAI.
 
 ## Why this phase exists

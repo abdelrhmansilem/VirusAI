@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
+**Status**: In progress (2026-12-31). 8 of 8 tasks ticked, but the indexer is not wired into the server: `internal/context/` builds and is tested, and the CHANGELOG records it as complementary to the DB-layer work and not yet wired. The tick list says done; the wiring does not exist, and this line says so rather than repeating the tick list.
 
 **Input**: the dashboard must follow the active project; the AI must see the project files; the Workspace page must move into the IDE.
 

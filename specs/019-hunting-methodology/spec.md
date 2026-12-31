@@ -2,7 +2,7 @@
 
 **Feature Branch**: `019-hunting-methodology`
 **Created**: 2026-11-22
-**Status**: Spec complete - implementation not started, no code written
+**Status**: In progress (2026-12-31). The tick list understates it: 3 of 27 tasks are ticked, but the code behind most of Phase 1-4 is on main - scan modes (`agent/scan_modes.go`), chain enforcement (`agent/hunting_gate.go`), the threat model store and tools (`db/threat_model.go`, `server/threat_model_tools.go`) with its read API (`server/threat_model_api.go`) and Threat model tab, notes and todos (`server/notes_tools.go`), and the prompt port (`agent/root_directive.go`). What is genuinely open: `Coverage.tsx` (T025 second half), the T026 gate, and the tick list itself, which was never updated as the work landed.
 **Input**: Port Strix v1.7.1's hunting method (threat model, scan modes, role discipline, coverage reconciliation) into VirusAI prompts and tools.
 
 ## Why this phase exists

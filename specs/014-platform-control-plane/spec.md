@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
+**Status**: In progress (2026-12-31). 9 of 10 tasks ticked and on main: the tool audit sink and budget (`server/toolaudit/`), the sandboxed filesystem tools (`server/tools_fs/`), the proxy tools (`server/tools_proxy/`) and the workspace root API (`server/workspace_root.go`). Open: T-10, the chief+qa verification note.
 
 **Input**: the AI must see and control everything in the platform - browser, terminal, IDE, proxy - not only the Workspace files.
 

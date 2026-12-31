@@ -2,7 +2,7 @@
 
 **Feature Branch**: `021-external-strix-engine`
 **Created**: 2026-11-22
-**Status**: Spec complete - implementation not started, no code written
+**Status**: Not started (2026-12-31), verified: there is no Strix engine integration in the tree. What exists under `cmd/skillimport/` is the skill-pack importer, which is 005B's slice, not this one.
 **Input**: Run upstream Strix as an optional external scanner, import its findings, and never let it escape the scope gate.
 
 ## Why this phase exists

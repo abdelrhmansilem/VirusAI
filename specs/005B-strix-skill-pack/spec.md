@@ -2,7 +2,7 @@
 
 **Feature Branch**: `005B-strix-skill-pack`
 **Created**: 2026-11-22
-**Status**: Spec complete - implementation not started, no code written
+**Status**: Implemented (2026-12-31). 18 of 18 tasks ticked: the inventory (`docs/strix-skill-inventory.md`), the importer (`cmd/skillimport/strixpack.go`, `strix_tokens.go`) and the imported packs under `skills/`. The pack is imported as data; the Strix engine itself is 021 and is not built.
 **Input**: Import the Strix internal skill library into VirusAI with provenance and a hard per-agent cap.
 
 ## Why this phase exists

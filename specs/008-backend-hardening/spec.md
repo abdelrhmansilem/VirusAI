@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Specified — not started
+**Status**: Implemented (2026-12-31). 10 of 10 tasks ticked, each naming the fix it made (for example the notify transport no longer honouring a proxy env, and the cluster stop path no longer returning early on `c.adopted`).
 
 **Input**: The backend review engagement `virusai-backend-review-2026-11-17` (13 candidates →
 0 confirmed, 4 `needs_validation`, 9 rejected). This phase closes only the `needs_validation`
