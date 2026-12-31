@@ -2,7 +2,7 @@
 
 **Feature Branch**: `020-finding-integrity`
 **Created**: 2026-11-22
-**Status**: Implemented (2026-12-31), with its gates recorded. All 25 tasks are done: the CVSS/report layer (`report/cvss.go`, migration `0012_finding_integrity.sql`), the false-positive gate in front of the write (`server/finding_gate.go`), the duplicate judge (`db/finding_dedupe.go`), the export set with a manifest measured from disk (`server/finding_exports.go`), and the critic and validator passes in `verify/G-critic.md`. The T025 record carries one honest limit: the verdicts rest on two passes, and the second one signed before the three fixes it raised were applied, so those fixes rest on their tests.
+**Status**: Implemented (2026-12-31), with its gates recorded. All 25 tasks are done: the CVSS/report layer (`report/cvss.go`, migration `0012_finding_integrity.sql`), the false-positive gate in front of the write (`server/finding_gate.go`), the duplicate judge (`db/finding_dedupe.go`), the export set with a manifest measured from disk (`server/finding_exports.go`), and the critic and validator passes in `verify/G-critic.md`. The T025 record carries one honest limit: the verdicts rest on two passes, and the second one signed before the three fixes it raised were applied, so those fixes rest on their tests. The gate now defaults to `shadow` (023, decided 2026-12-31): every finding is judged and the verdict stored, nothing is refused, and `enforce` is an opt-in decision made on that data - the reason is written in the header of `server/finding_gate.go`.
 **Input**: Port Strix v1.7.1 finding schema, server-side CVSS, dedupe and artifact writers into VirusAI.
 
 ## Why this phase exists

@@ -184,10 +184,11 @@ func TestVerificationColumnsExistWithHonestDefaults(t *testing.T) {
 	if n != 3 {
 		t.Fatalf("expected 3 verification columns, found %d", n)
 	}
-	// T025 fix 1: with the gate off, the row says nobody judged it. It used to
-	// carry "unverified", which reads as a verdict someone reached.
+	// 023: the gate defaults to shadow, so a new row carries the verdict enforce
+	// would have reached - not "unjudged", which is what off mode writes, and not
+	// "verified", which nothing established.
 	status, poe, note, _ := storedVerification(t, s, f.FindingID)
-	if status != db.VerificationUnjudged || poe != 0 || !strings.Contains(note, "gate was off") {
+	if status != db.VerificationUnverified || poe != 0 || !strings.Contains(note, "shadow") {
 		t.Fatalf("new row: status=%s poe=%d note=%q", status, poe, note)
 	}
 }
