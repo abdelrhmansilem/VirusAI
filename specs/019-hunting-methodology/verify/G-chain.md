@@ -15,9 +15,9 @@ VIRUSAI_PG_HOME=/workspace/pgsql16
 
 | Claim | Where it lives | What verifies it | Verdict |
 |---|---|---|---|
-| A role without the `report` capability is refused when it reaches `report_finding`, and the attempt is recorded | `agent/tools.go:1489` (call), `agent/hunting_workflow.go:112` (`RequireStageForTool`), `agent/hunting_workflow.go:122` (violation write) | `agent/hunting_workflow_test.go:40` `TestFinderCannotFile`; `db/hunting_violations_test.go:11` `TestRecordHuntViolation` | PASS |
-| A finder keeps its own stage: discovery is allowed, validation is not | `agent/hunting_workflow.go:90` `CheckToolForRole`, stage table `agent/hunting_workflow.go:36` | same test, four assertions (report refused, add allowed, validate refused, reporter mirrored) | PASS |
-| A tool outside the chain is never gated | `agent/hunting_workflow.go:91-95` (unknown tool returns nil) | `TestFinderCannotFile`, last case (`traffic_search`) | PASS |
+| A role without the `report` capability is refused when it reaches `report_finding`, and the attempt is recorded | `agent/tools.go:1491` (`RequireStageForTool` call in `report_finding`; `:1489-1490` is the comment above it), `agent/hunting_workflow.go:160` (`RequireStageForTool`), `agent/hunting_workflow.go:172-175` (violation write) | `agent/hunting_workflow_test.go:42` `TestFinderCannotFile`; `db/hunting_violations_test.go:11` `TestRecordHuntViolation` | PASS |
+| A finder keeps its own stage: discovery is allowed, validation is not | `agent/hunting_workflow.go:127` `CheckToolForRole`, stage table `agent/hunting_workflow.go:66` (`stageToolRules`, read through `StageTools` `:81` and `ToolCapabilities` `:91`) | same test, four assertions (report refused, add allowed, validate refused, reporter mirrored) | PASS |
+| A tool outside the chain is never gated | `agent/hunting_workflow.go:128-131` (`CheckToolForRole` returns nil for a tool that is not a chain step) | `TestFinderCannotFile`, last case (`traffic_search`) | PASS |
 | A validation review must carry a proof of concept **and** a clean-session replay before the finding counts as proven | `db/finding_artifacts_test.go:12` `TestReporterNeedsReplay`, driving the lifecycle through `db.Transition` | that test: a replay alone is refused, PoC + replay passes | PASS |
 | Filing without a task context is refused with a hand-off instruction instead of a silent write | `agent/tools.go:1487` | `agent/report_without_task_test.go` `TestReportFindingWithoutTaskContextIsRefused` (PR #234) | PASS |
 
@@ -46,7 +46,7 @@ Each row is an attempt to get work through the chain that should not pass.
 | A finder validates its own candidate | Refused | same test |
 | A reporter records a new candidate | Refused: the mirror case, so the gate is not one-directional | same test |
 | A validator records a replay but no PoC | Refused | `TestReporterNeedsReplay` |
-| A role header is absent (chat, legacy run) | **Not gated by this call-time check**, by design: those runs carry no role and their tools are filtered by the role manifest instead (`agent/hunting_workflow.go:107-110`). The claim is "a role that lacks the capability is refused", not "every caller is refused" | the comment and the test's last case |
+| A role header is absent (chat, legacy run) | **Not gated by this call-time check**, by design: those runs carry no role and their tools are filtered by the role manifest instead (`agent/hunting_workflow.go:156-159` comment, `:163-165` code). The claim is "a role that lacks the capability is refused", not "every caller is refused" | the comment and the test's last case |
 | A tool outside the chain (e.g. `traffic_search`) reached by a finder | Allowed: the gate covers chain tools only | `TestFinderCannotFile` |
 
 The row that matters for reading the claim correctly is the absent role header. This gate is the second line, not the only one: it stops a find-only role that reaches the reporting tool some other way, and it does not stop a deployment that removes the role header entirely. That is a deliberate scope, not an oversight, and the claim above is worded to match it.
@@ -61,4 +61,8 @@ The row that matters for reading the claim correctly is the absent role header. 
 
 ## Ticks corrected in this PR
 
-T012, T013 and T015 are ticked here because their artifacts exist and are named above: the call-time gate and its violation record (`agent/tools.go`, `agent/hunting_workflow.go`), the replay+PoC requirement (`db/finding_artifacts_test.go`), and `TestFinderCannotFile` (`agent/hunting_workflow_test.go`). T011 and T014 stay open: T011's end-to-end shape is question 3, T014 is question 2.
+T012, T013 and T015 are ticked here because their artifacts exist and are named above: the call-time gate and its violation record (`agent/tools.go`, `agent/hunting_workflow.go`), the replay+PoC requirement (`db/finding_artifacts_test.go`), and `TestFinderCannotFile` (`agent/hunting_workflow_test.go`). T014 stays open (question 2). T011 is ticked in #235, which also corrected the stage table: it claimed a rule for four tools the role manifest does not have, and `TestStageMapMatchesManifest` (`server/hunting_stage_manifest_test.go`) plus `TestStageCapabilitiesMatchStateMachine` (`agent/hunting_workflow_test.go`) now hold the three statements of the rule together. Question 3 still stands: the gates are tested in isolation, not in one run.
+
+## References corrected in #235
+
+#235 changes `agent/hunting_workflow.go`, which moved the lines cited above: the stage table grew a comment naming the four tools whose rule belongs to the role manifest instead, and `CheckToolForRole` gained the two-capability form `record_coverage` needs. Every citation was re-pointed at the code as it stands after that change, and the function or symbol name is kept beside each number so the next move has an anchor that is not a line count. `agent/hunting_workflow_test.go:42` moved for the same reason: the file gained one import and three tests, and `TestFinderCannotFile` was below the import block.
