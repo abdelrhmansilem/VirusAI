@@ -2241,6 +2241,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/traffic/exchange") return D.trafficDetail;
   if (path === "/settings" && m === "GET") return D.settings;
   if (path === "/settings" && m === "PUT") return { ...D.settings, ...b };
+  // 024 T061: the execution budgets and an engagement's scope profile.
+  if (path === "/settings/noise" && m === "GET") return D.noiseStatus;
+  if (path === "/settings/budgets" && m === "GET") return D.budgets;
+  if (path === "/settings/budgets" && m === "PUT") return { ...D.budgets, ...b };
+  if (seg[0] === "tasks" && seg[2] === "scope-profile" && m === "GET") return D.scopeProfile;
+  if (seg[0] === "tasks" && seg[2] === "scope-profile" && m === "PUT")
+    return { ...D.scopeProfile, ...b, cached_evidence: D.scopeProfile.cached_evidence };
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
   if (path === "/chat")

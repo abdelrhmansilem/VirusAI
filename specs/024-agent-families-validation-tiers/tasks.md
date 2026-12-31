@@ -55,7 +55,7 @@
 ## M6 - Budgets + project settings (P3)
 
 - [x] T060 Project-level budget settings (or engine-global until 015). Acceptance: settings persist + apply. Done: evidence/024-T060-budget-settings.md. Engine-global until 015: one settings row holds FR-009's five numbers, missing values read as the defaults, nonsense is refused at write, and applying them replaces the shared parallel limiter and the recon batch the engine builds.
-- [ ] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
+- [x] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
 
 ## M7 - Gates
 
