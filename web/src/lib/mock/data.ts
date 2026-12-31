@@ -3974,6 +3974,76 @@ export const coverage = {
     { type: "endpoint", total: 8, tested: 2 },
     { type: "ip", total: 3, tested: 1 },
   ],
+  entries: [
+    {
+      surface: "https://acme.example/login",
+      risk_area: "auth_bypass",
+      outcome: "reported",
+      evidence: "POST /login accepts a session cookie minted for another tenant",
+      reason: "",
+      worker: "hunter-1",
+      updated_at: "2026-12-30T21:02:00Z",
+    },
+    {
+      surface: "https://acme.example/api/invoices",
+      risk_area: "idor",
+      outcome: "reported",
+      evidence: "id 1002 returned tenant B's invoice",
+      reason: "",
+      worker: "hunter-1",
+      updated_at: "2026-12-30T21:20:00Z",
+    },
+    {
+      surface: "https://acme.example/api/upload",
+      risk_area: "file_upload",
+      outcome: "no_issue_found",
+      evidence: "12 payloads: extension and magic byte both checked server-side",
+      reason: "",
+      worker: "hunter-2",
+      updated_at: "2026-12-30T21:31:00Z",
+    },
+    {
+      surface: "https://acme.example/api/session",
+      risk_area: "csrf",
+      outcome: "ruled_out",
+      evidence: "SameSite=Strict on the session cookie; no state change on GET",
+      reason: "no token needed for the flows reachable without credentials",
+      worker: "hunter-2",
+      updated_at: "2026-12-30T21:44:00Z",
+    },
+    {
+      surface: "https://acme.example/graphql",
+      risk_area: "injection",
+      outcome: "needs_follow_up",
+      evidence: "introspection allowed; query depth limit not probed yet",
+      reason: "",
+      worker: "hunter-1",
+      updated_at: "2026-12-30T21:50:00Z",
+    },
+    // Malformed payload: the store cannot produce this row. coverage_ledger.outcome
+    // is NOT NULL with a CHECK over the five outcomes, and normalizeCoverageEntry
+    // refuses anything else, empty included (db/coverage_ledger.go). It is here so
+    // the Coverage ledger tab's defensive branch is visible - what that tab shows
+    // when a payload arrives without an outcome - and its surface says so, so a
+    // screenshot of this table cannot be read as a shape the API returns.
+    {
+      surface: "malformed payload (unreachable from the store)",
+      risk_area: "directory_listing",
+      outcome: "",
+      evidence: "no outcome in the payload; the ledger cannot store this row",
+      reason: "",
+      worker: "hunter-2",
+      updated_at: "2026-12-30T21:55:00Z",
+    },
+  ],
+  gaps: [{ kind: "needs_follow_up", surface: "https://acme.example/graphql", risk_area: "injection" }],
+  unexamined: ["ssrf", "xxe"],
+  findings_by_class: { auth_bypass: 1, idor: 1 },
+  completeness: {
+    complete: false,
+    state: "in_progress",
+    caveat: "run is still active: 2 mandatory classes have no row yet, so the scan is not complete",
+  },
 };
 
 // ── Asset coverage graph (/tasks/{id}/coverage-graph) ──

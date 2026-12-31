@@ -24,6 +24,21 @@ export const statsApi = {
       by_type: { type: string; total: number; tested: number }[];
       // coverage ledger (absent when the feature is off): gaps = open items; an unexamined class is never clean
       gaps?: { kind: string; surface?: string; risk_area: string }[];
+      // The rows the ledger holds, as recorded. The page shows them verbatim and
+      // never derives an outcome of its own: a class with no row is unexamined,
+      // and the server is the only thing that decides what a row means.
+      entries?: {
+        surface: string;
+        risk_area: string;
+        outcome: string;
+        evidence: string;
+        reason: string;
+        worker?: string;
+        intent_id?: number;
+        updated_at: string;
+      }[];
+      unexamined?: string[];
+      findings_by_class?: Record<string, number>;
       completeness?: { complete: boolean; state: string; caveat: string };
     }>(`/tasks/${id}/coverage`),
   // Asset coverage graph: every in-scope asset + root-domain/company nodes used for connection, with tested/in_scope.
