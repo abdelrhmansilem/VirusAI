@@ -2642,6 +2642,41 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       daily: [],
     };
 
+  // ── 020b T022: the task export set (demo) ──
+  if (seg[0] === "tasks" && seg[2] === "exports" && seg.length === 3 && m === "GET") {
+    return {
+      task_id: seg[1],
+      artifacts: [
+        {
+          path: "penetration_test_report.md",
+          bytes: 8214,
+          sha256: "9f2c1d4e8a7b3c5d6e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+        },
+        {
+          path: "vulnerabilities.json",
+          bytes: 5120,
+          sha256: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809",
+        },
+        {
+          path: "vulnerabilities.csv",
+          bytes: 2048,
+          sha256: "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+        },
+        {
+          path: "findings.sarif",
+          bytes: 6144,
+          sha256: "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+        },
+        {
+          path: "coverage.json",
+          bytes: 1024,
+          sha256: "708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+        },
+        { path: "run.json", bytes: 512, sha256: "92a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081" },
+      ],
+    };
+  }
+
   // ── Side questions (/btw): no side-question sessions in the demo ──
   // Must match explicitly: a path ending in s is treated as a collection by the read fallback below and returns [], leaving items undefined.
   if (seg.at(-1) === "side-questions") {

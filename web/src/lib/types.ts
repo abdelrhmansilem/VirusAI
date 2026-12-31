@@ -1853,3 +1853,11 @@ export type FamilyRoster = {
   families: FamilyRosterEntry[];
   shared: { class: string; families: string[]; reason: string }[];
 };
+
+// 020b T022: one file of a task's export set. bytes and sha256 are measured by
+// the server from the file on disk, not from the writer that produced it.
+export interface TaskExportArtifact {
+  path: string;
+  bytes: number;
+  sha256: string;
+}
