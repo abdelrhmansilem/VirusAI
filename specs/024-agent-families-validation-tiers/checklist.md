@@ -29,4 +29,24 @@ or skipped, never as green.
 | G-auth | role header cannot be widened by a model at run start | [024-g-auth.md](../../evidence/024-g-auth.md) | Done |
 | G-scope | 4-case matrix + exact-endpoint + mutating opt-in | [024-T072-g-scope.md](../../evidence/024-T072-g-scope.md) | Done |
 | G-evidence | evidence files for T010-T061 committed | [024-T073-g-evidence.md](../../evidence/024-T073-g-evidence.md) | Done |
-| G-ship | critic + validator review, qa sign-off, scribe knowledge update | | Open |
+| G-ship | critic + validator review, qa sign-off, scribe knowledge update | [024-g-ship.md](../../evidence/024-g-ship.md) | Done |
+
+### G-ship claims
+
+Six of six signed by the critic's independent review on `main` at `6440244`, with the
+qa sign-off. One row per claim, with what proves it.
+
+| # | Claim | Verdict | Evidence |
+|---|---|---|---|
+| 1 | No automated path to `approved` | signed | [024-T035-report-gate.md](../../evidence/024-T035-report-gate.md), [024-T030-tier-machine.md](../../evidence/024-T030-tier-machine.md) |
+| 2 | Reporting requires the latest positive review | signed | [024-T035-report-gate.md](../../evidence/024-T035-report-gate.md), and the empty-tier hole closed in #215 |
+| 3 | A negative tier does not move the lifecycle | signed | [024-T034-negative-paths.md](../../evidence/024-T034-negative-paths.md) |
+| 4 | per-host 1, global 2, browser on the same counter | signed **as a default, not an invariant** - a stored `budgets.execution` row changes it at startup | [024-T042-parallelism.md](../../evidence/024-T042-parallelism.md), [024-T060-budget-settings.md](../../evidence/024-T060-budget-settings.md) |
+| 5 | Batch 25 / 240s / 15s and two refusal reasons | signed | [024-T043-batch-budgets.md](../../evidence/024-T043-batch-budgets.md) |
+| 6 | The order of the scope layers | signed **on the written trade-off** in [024-scope-before-resolve.md](../../evidence/024-scope-before-resolve.md) | [024-T072-g-scope.md](../../evidence/024-T072-g-scope.md), [024-scope-before-resolve.md](../../evidence/024-scope-before-resolve.md) |
+
+Three claims broke in the path after their task was signed off, and were fixed: the
+empty tier reaching `reported` (#215), the scope asked after resolution (#216), and
+the guard guidance that told every out-of-scope refusal the task had no scope (#216).
+They are recorded in [024-g-ship.md](../../evidence/024-g-ship.md) as part of the
+record, not as a footnote.
