@@ -258,6 +258,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "GET /api/settings", s.getSettings)
 	handleRoute(mux, "PUT /api/settings", s.putSettings)
 	handleRoute(mux, "GET /api/settings/noise", s.noiseStatus) // current noise profile + per-host counters (no reset)
+	// 024 T061: the execution budgets (FR-009) and one engagement's scope profile, as the settings screen edits them.
+	handleRoute(mux, "GET /api/settings/budgets", s.getBudgets)
+	handleRoute(mux, "PUT /api/settings/budgets", s.putBudgets)
+	handleRoute(mux, "GET /api/tasks/{id}/scope-profile", s.getTaskScopeProfile)
+	handleRoute(mux, "PUT /api/tasks/{id}/scope-profile", s.putTaskScopeProfile)
 	// Vulnerability IM push. Channels are "multi-instance + per-instance filter rules" resources, so they get their own group of
 	// REST endpoints instead of being stuffed into the flat /api/settings key-value store.
 	handleRoute(mux, "GET /api/notify/meta", s.notifyMeta)
