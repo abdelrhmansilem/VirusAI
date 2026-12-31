@@ -14,6 +14,7 @@ import type {
   ConvTokenSummary,
   DailyTokenBucket,
   Edge,
+  ExecutionBudgets,
   Finding,
   FindingAsset,
   InterceptApprovalRow,
@@ -26,8 +27,10 @@ import type {
   MCPServer,
   MCPTool,
   MissingSkill,
+  NoiseStatus,
   PromptVar,
   PromptVersion,
+  ScopeProfile,
   SessionTokenUsage,
   Settings,
   SkillCall,
@@ -3433,6 +3436,39 @@ export const tools: Tool[] = [
 ];
 
 // ── Settings ─────────────────────────────────────────────────────────────────
+// 024 T061: GET /api/settings/budgets and GET /api/tasks/{id}/scope-profile, so
+// the settings page renders with real values in the mock build.
+// GET /api/settings/noise: the noise card reads hosts.length, so the mock has to
+// answer it or the settings page throws while rendering.
+export const noiseStatus: NoiseStatus = {
+  profile: "balanced",
+  hosts: [
+    { host: "app.acme.test", rpm: 42, peak_rpm: 58, inflight: 1, peak_inflight: 2, duplicates_avoided: 3 },
+    { host: "api.acme.test", rpm: 18, peak_rpm: 24, inflight: 1, peak_inflight: 1, duplicates_avoided: 0 },
+  ],
+};
+
+export const budgets: ExecutionBudgets = {
+  per_host_parallel: 1,
+  global_parallel: 2,
+  per_host_rate_per_second: 1,
+  recon_batch_targets: 25,
+  strict_per_target_seconds: 15,
+  batch_window_seconds: 240,
+};
+
+export const scopeProfile: ScopeProfile = {
+  exact_endpoints: [
+    "https://app.acme.test/api/orders?id=7",
+    "https://app.acme.test/api/orders?id=8",
+    "https://app.acme.test/api/session",
+  ],
+  hunting_mode: "misconfig_cached",
+  allow_mutating_probes: false,
+  mutating_probe_methods: ["POST"],
+  cached_evidence: 128,
+};
+
 export const settings: Settings = {
   traffic_capture: true,
   agent_traffic_binding: false,

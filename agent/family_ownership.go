@@ -81,3 +81,54 @@ func RequireCandidateClassOwnership(ctx context.Context, store ViolationRecorder
 	}
 	return err
 }
+
+// Phase 024 T013: class ownership at the tier claim.
+//
+// T012 keeps a family role from recording another family's class as a candidate.
+// This is the other end: the specialist_validated claim itself. A class no family
+// owns is unowned, and FR-003 keeps an unowned class out of specialist_validated
+// until a family owns it. The answer comes from the manifest, never from the
+// caller, so a run cannot assert ownership it does not have.
+
+// ClassOwnershipFor answers FR-003 for a tier claim: may role assert
+// specialist_validated for class?
+//
+// Fail closed: without a readable manifest nothing is owned, because a gate that
+// cannot read its rules must not wave a claim through.
+func ClassOwnershipFor(role, class string) (bool, error) {
+	manifest, err := loadFamilyManifest()
+	if err != nil {
+		return false, fmt.Errorf("cannot check class ownership for role %q: %w", role, err)
+	}
+	return manifest.Owns(strings.TrimSpace(role), strings.TrimSpace(class)), nil
+}
+
+// RequireTierClassOwnership is the call-time gate for a specialist_validated
+// claim. It refuses a class the caller's family does not own, which includes
+// every unowned class, and records the attempt: a run claiming a class no family
+// owns is the thing an operator needs to see, and a tool error alone leaves no
+// trace of it.
+func RequireTierClassOwnership(ctx context.Context, store ViolationRecorder, taskID int64, agentID, class string) error {
+	role := strings.TrimSpace(RunInfoFrom(ctx).Role)
+	class = strings.TrimSpace(class)
+	manifest, err := loadFamilyManifest()
+	if err == nil {
+		if manifest.Owns(role, class) {
+			return nil
+		}
+		if owner, owned := manifest.FamilyFor(class); owned {
+			err = fmt.Errorf("role %q does not own class %q: it belongs to %q", role, class, owner)
+		} else {
+			err = fmt.Errorf("class %q has no owning family, so it cannot reach specialist_validated until a family owns it", class)
+		}
+	} else {
+		err = fmt.Errorf("cannot check class ownership for role %q: %w", role, err)
+	}
+	if store != nil {
+		_ = store.RecordHuntViolation(ctx, db.HuntViolation{
+			TaskID: taskID, AgentID: agentID, Role: role, Tool: "specialist_validated",
+			Stage: string(StageValidation), Reason: err.Error(),
+		})
+	}
+	return err
+}
