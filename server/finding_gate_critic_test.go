@@ -71,10 +71,22 @@ func criticRows(t *testing.T, s *Server, tid int64) int {
 
 const criticProof = "3 of 20 payload variants returned other-tenant invoice rows"
 
-func seedCriticTraffic(t *testing.T, s *Server) {
+// seedTaskTraffic seeds an exchange attributed to a task, the way the proxy
+// records it when a task routes its traffic through it.
+func seedTaskTraffic(t *testing.T, s *Server, id string, body []byte, taskID int64) {
 	t.Helper()
-	seedServerEvidenceFlow(t, s, "critic-proof", []byte(`{"note":"baseline ok"}`+"\n"+criticProof+"\n"+`{"end":true}`))
-	seedServerEvidenceFlow(t, s, "critic-decoy", []byte(`{"note":"a different response entirely"}`))
+	if _, err := s.m.traffic.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id) VALUES(?,1,'critic.local','POST','/','http://critic.local/',200,'application/octet-stream',0,?,'',?)`, id, len(body), taskID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.m.traffic.DB().Exec(`INSERT INTO exchange_bodies(id,req_head,resp_head,req_body,resp_body) VALUES(?,'POST / HTTP/1.1','HTTP/1.1 200 OK',?,?)`, id, []byte{}, body); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func seedCriticTraffic(t *testing.T, s *Server, taskID int64) {
+	t.Helper()
+	seedTaskTraffic(t, s, "critic-proof", []byte(`{"note":"baseline ok"}`+"\n"+criticProof+"\n"+`{"end":true}`), taskID)
+	seedTaskTraffic(t, s, "critic-decoy", []byte(`{"note":"a different response entirely"}`), taskID)
 }
 
 // Claim A, attempt 1: file a finding with a quote that appears nowhere in the
@@ -82,7 +94,7 @@ func seedCriticTraffic(t *testing.T, s *Server) {
 func TestCriticEnforceRefusesAQuoteNotInTheBody(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 	in := criticInput(tid, expID, 3, "this sentence was never in any captured response")
 	_, err := s.evidenceStore().Record(context.Background(), in, []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}})
 	if err == nil {
@@ -101,7 +113,7 @@ func TestCriticEnforceRefusesAQuoteNotInTheBody(t *testing.T) {
 func TestCriticEnforceRefusesAQuoteFromAnotherExchange(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 	in := criticInput(tid, expID, 3, criticProof)
 	_, err := s.evidenceStore().Record(context.Background(), in, []db.TrafficRef{{TrafficID: "critic-decoy", Role: "proof"}})
 	if err == nil {
@@ -117,7 +129,7 @@ func TestCriticEnforceRefusesAQuoteFromAnotherExchange(t *testing.T) {
 func TestCriticEnforceFilesABoundQuote(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 	in := criticInput(tid, expID, 3, criticProof)
 	out, err := s.evidenceStore().Record(context.Background(), in, []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}})
 	if err != nil {
@@ -137,7 +149,7 @@ func TestCriticEnforceFilesABoundQuote(t *testing.T) {
 func TestCriticShadowWritesAndSaysEnforceWouldRefuse(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "shadow")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 	in := criticInput(tid, expID, 3, "not in the body either")
 	out, err := s.evidenceStore().Record(context.Background(), in, []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}})
 	if err != nil {
@@ -157,7 +169,7 @@ func TestCriticShadowWritesAndSaysEnforceWouldRefuse(t *testing.T) {
 func TestCriticOffWritesWithNoVerdict(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "off")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 	in := criticInput(tid, expID, 3, "not in the body")
 	out, err := s.evidenceStore().Record(context.Background(), in, []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}})
 	if err != nil {
@@ -177,7 +189,7 @@ func TestCriticOffWritesWithNoVerdict(t *testing.T) {
 func TestCriticEnforceRefusesNoProofAndLowPOE(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
+	seedCriticTraffic(t, s, tid)
 
 	// A baseline binding is not a proof binding.
 	if _, err := s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-proof", Role: "baseline"}}); err == nil {
@@ -197,7 +209,7 @@ func TestCriticEnforceRefusesNoProofAndLowPOE(t *testing.T) {
 func TestCriticEnforceRefusesAShortQuote(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedServerEvidenceFlow(t, s, "critic-short", []byte(`{"a":1}`))
+	seedTaskTraffic(t, s, "critic-short", []byte(`{"a":1}`), tid)
 	if _, err := s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, `{"a":1}`), []db.TrafficRef{{TrafficID: "critic-short", Role: "proof"}}); err == nil {
 		t.Fatal("a quote below the minimum length was accepted as proof")
 	}
@@ -206,29 +218,52 @@ func TestCriticEnforceRefusesAShortQuote(t *testing.T) {
 	}
 }
 
-// Claim B, attempt 3: bind a real exchange captured while another task was
-// running. If the store scopes traffic by task this is refused; if it is not,
-// the gate verifies a finding against bytes the task never captured, and that
-// limit belongs in the verdict record.
+// Claim B, attempt 3: bind an exchange captured for another task. The quote is
+// real and it is in the body - what is wrong is whose evidence it is - so this
+// must be refused for that reason and not because the quote failed to bind.
 func TestCriticCrossTaskTrafficBinding(t *testing.T) {
 	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
 	s, tid, expID := criticServer(t)
-	seedCriticTraffic(t, s)
-	// A second task, whose finding the exchange was really captured for.
 	other, err := s.m.CreateTask("critic other task "+t.Name(), "local", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	otherID, _ := strconv.ParseInt(other.ID, 10, 64)
 	t.Cleanup(func() { s.m.pg.DeleteFindingsByTask(otherID); s.m.pg.DeleteTask(otherID) })
-	base := s.evidenceStore()
-	if _, err := base.Record(context.Background(), criticInput(otherID, other.ExpID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}}); err != nil {
-		t.Fatal(err)
+	seedTaskTraffic(t, s, "critic-foreign", []byte(`{"note":"captured elsewhere"}`+"\n"+criticProof), otherID)
+
+	// The owning task can file it.
+	if _, err := s.evidenceStore().Record(context.Background(), criticInput(otherID, other.ExpID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-foreign", Role: "proof"}}); err != nil {
+		t.Fatalf("the owning task could not file its own evidence: %v", err)
 	}
 
-	out, err := s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-proof", Role: "proof"}})
+	// This task cannot, with the same quote and the same bytes.
+	_, err = s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-foreign", Role: "proof"}})
 	if err == nil {
-		// Not refused: record the limit rather than pretending the claim holds.
-		t.Logf("LIMIT: task %d filed a finding on traffic bound first by task %d (finding %d); the evidence store scopes traffic by id, not by task", tid, otherID, out.FindingID)
+		t.Fatal("a finding filed another task's captured exchange as its own proof")
+	}
+	if !strings.Contains(err.Error(), "traffic_belongs_to_another_task") {
+		t.Fatalf("refused, but not for the attribution reason: %v", err)
+	}
+	if n := criticRows(t, s, tid); n != 0 {
+		t.Fatalf("%d rows written for another task's evidence", n)
+	}
+}
+
+// Claim B, attempt 4: an exchange with no task attribution is engine-global
+// history. Nothing shows it was captured for this task, so it cannot verify it.
+func TestCriticUnattributedTrafficIsRefused(t *testing.T) {
+	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
+	s, tid, expID := criticServer(t)
+	seedServerEvidenceFlow(t, s, "critic-unattributed", []byte(`{"note":"no task"}`+"\n"+criticProof))
+	_, err := s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, criticProof), []db.TrafficRef{{TrafficID: "critic-unattributed", Role: "proof"}})
+	if err == nil {
+		t.Fatal("unattributed traffic verified a task-scoped finding")
+	}
+	if !strings.Contains(err.Error(), "traffic_not_attributed") {
+		t.Fatalf("refused, but not for the attribution reason: %v", err)
+	}
+	if n := criticRows(t, s, tid); n != 0 {
+		t.Fatalf("%d rows written for unattributed evidence", n)
 	}
 }

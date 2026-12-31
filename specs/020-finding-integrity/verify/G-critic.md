@@ -50,22 +50,32 @@ captured, so a quote cannot be invented, borrowed, or truncated into proof.
 |---|---|---|
 | Quote the proof, bind a different exchange of the same task | Refused, zero rows | `TestCriticEnforceRefusesAQuoteFromAnotherExchange` |
 | Quote something short enough to be a coincidence, in the real body | Refused, zero rows | `TestCriticEnforceRefusesAShortQuote` |
-| Bind an exchange that another task had already bound | **Accepted** | `TestCriticCrossTaskTrafficBinding` |
+| Bind an exchange captured for another task | Refused, `traffic_belongs_to_another_task`, zero rows | `TestCriticCrossTaskTrafficBinding` |
+| Bind an exchange with no task attribution | Refused, `traffic_not_attributed`, zero rows | `TestCriticUnattributedTrafficIsRefused` |
 
-**Verdict: PASS for the binding itself, with one limit found.**
+**Verdict: PASS.**
 
-**Limit found by this pass (`traffic_not_task_scoped`).** The evidence store
-addresses traffic by id, not by task. A finding in task A can bind an exchange
-that was captured while task B was running, and if the quote really is in that
-body the gate verifies it. The bytes are real and the quote is in them, so the
-claim "the quote binds to a stored body" holds; what does not hold is "the proof
-was captured for this task". The test logs the pair of task ids rather than
-failing, so the current behaviour is pinned and a later tightening is a
-deliberate change.
+**The gap this pass found, and what closed it.** On the first run, the third
+attempt was **accepted**: the evidence store addresses traffic by id, not by
+task, so a finding in task A could bind an exchange captured while task B was
+running and the gate verified it. The bytes were real and the quote was in them,
+so "the quote binds to a stored body" held; "the proof is this finding's" did
+not, and that is the claim the gate is actually making.
 
-This is the same shape as the CIDR containment limit recorded in
-`specs/018-agent-squad-runtime/verify/G-critic.md`: the refusal that does happen
-is conservative, and the gap is named instead of being papered over.
+Closed by one check in the gate, not by rebuilding the store:
+`evidenceAttribution` runs before the verdict is accepted and refuses on two
+named facts - `traffic_belongs_to_another_task` when the exchange names another
+task, and `traffic_not_attributed` when it names none. The second is the
+stricter reading and is deliberate: an unattributed row is engine-global
+history, so nothing shows it was captured for this task, and a claim about this
+finding's evidence cannot rest on it. If that reading is ever too strict for
+legacy captures, relaxing it is a one-line change in `evidenceAttribution` with
+the reason code already in place.
+
+The cross-task test now proves both halves: the owning task files the same
+exchange with the same quote and is written, and the other task is refused with
+the attribution reason - so the refusal is about whose evidence it is, not about
+the quote failing to bind.
 
 ## Independence — not satisfied, and this is the open part of T-025
 
@@ -83,6 +93,6 @@ wrote the thing under review is not an independent reviewer.
 | Claim | Verdict | Reason code | Evidence |
 |---|---|---|---|
 | Enforce refuses before the row exists | PASS (provisional) | `enforce_refuses_before_write` | 5 attempts, `server/finding_gate_critic_test.go` |
-| The quote binds to the stored body | PASS (provisional) | `quote_binds_to_body` | 3 attempts, same file |
-| Proof is scoped to the task that captured it | REJECT | `traffic_not_task_scoped` | `TestCriticCrossTaskTrafficBinding` |
+| The quote binds to the stored body | PASS (provisional) | `quote_binds_to_body` | 4 attempts, same file |
+| Proof is scoped to the task that captured it | PASS (provisional) | `traffic_belongs_to_another_task` | `TestCriticCrossTaskTrafficBinding`, `TestCriticUnattributedTrafficIsRefused` |
 | Independence of this pass | REJECT | `not_independent` | same lane wrote gate and tests; validator pass not run |
