@@ -12,11 +12,12 @@ import type {
   TaskCategory,
   TaskCredential,
   TaskCredentialInput,
+  TaskExportArtifact,
   TaskLLMResolutions,
   TaskTemplate,
 } from "@/lib/types";
 
-import { arr, del, get, patch, post, put } from "./core";
+import { arr, del, get, getToken, patch, post, put } from "./core";
 
 export const tasksApi = {
   // ---- tasks ----
@@ -27,6 +28,33 @@ export const tasksApi = {
       `/tasks${project !== undefined && project !== "" ? `?project=${encodeURIComponent(String(project))}` : ""}`,
     ).then((r) => ({ tasks: arr(r.tasks), active: r.active ?? "" })),
   task: (id: string) => get<Task>(`/tasks/${encodeURIComponent(id)}`),
+  // 020b T022: the export set. The server renders it on read and answers with the
+  // manifest it measured from the files on disk.
+  taskExports: (id: string) =>
+    get<{ task_id: string; artifacts: TaskExportArtifact[] }>(`/tasks/${encodeURIComponent(id)}/exports`).then((r) => ({
+      taskId: r.task_id,
+      artifacts: arr(r.artifacts),
+    })),
+  // Downloads go through fetch rather than a plain link: the endpoint wants the
+  // bearer token, and the name is encoded per segment so a name can never turn
+  // into a path.
+  downloadTaskExport: async (id: string, name: string) => {
+    const token = getToken();
+    const encoded = name.split("/").map(encodeURIComponent).join("/");
+    const r = await fetch(`/api/tasks/${encodeURIComponent(id)}/exports/${encoded}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!r.ok) throw new Error(`download: ${r.status}`);
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name.split("/").pop() || "artifact";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
   createTask: (input: {
     name?: string;
     categoryId?: number;

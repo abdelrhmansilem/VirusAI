@@ -1021,6 +1021,29 @@ export interface Settings {
 }
 
 export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";
+// GET/PUT /api/settings/budgets: the execution budgets of FR-009 (024 T060/T061).
+// The engine applies a saved change immediately; the CLI writes the same values.
+export interface ExecutionBudgets {
+  per_host_parallel: number;
+  global_parallel: number;
+  recon_batch_targets: number;
+  per_host_rate_per_second: number;
+  strict_per_target_seconds: number;
+  batch_window_seconds: number;
+}
+
+// GET/PUT /api/tasks/{id}/scope-profile: how far one engagement may go (024 T050-T052).
+// exact_endpoints empty = the engagement did not opt in; hunting_mode live = real
+// requests, misconfig_cached = analyse traffic already captured.
+export type HuntingMode = "live" | "misconfig_cached";
+
+export interface ScopeProfile {
+  exact_endpoints: string[];
+  hunting_mode: HuntingMode;
+  allow_mutating_probes: boolean;
+  mutating_probe_methods: string[];
+  cached_evidence: number;
+}
 
 // GET /api/settings/noise: the current profile and its per-host counters (current minute, no reset).
 export interface NoiseStatus {
@@ -1853,3 +1876,11 @@ export type FamilyRoster = {
   families: FamilyRosterEntry[];
   shared: { class: string; families: string[]; reason: string }[];
 };
+
+// 020b T022: one file of a task's export set. bytes and sha256 are measured by
+// the server from the file on disk, not from the writer that produced it.
+export interface TaskExportArtifact {
+  path: string;
+  bytes: number;
+  sha256: string;
+}
