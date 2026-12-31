@@ -1085,3 +1085,27 @@ func TestTargetGateConversationScope(t *testing.T) {
 		t.Fatalf("the task passed on the conversation's pin: block=%v msg=%q", block, msg)
 	}
 }
+
+// 024: the out-of-scope guidance must not invent a reason. A task can be refused
+// because it declares no scope at all, or because its scope does not admit this
+// target - two different facts with the same code. Saying "this task declares no
+// scope" on both made a scoped task read as scope-less, which sent a reader looking
+// for the wrong problem (and made one CI failure read as a task with no scope).
+func TestOutOfScopeGuidanceDoesNotClaimTheTaskHasNoScope(t *testing.T) {
+	scoped := intercept.TargetResult{
+		Code:   intercept.TargetOutOfScope,
+		Host:   "api.example.com",
+		Port:   443,
+		Reason: "https://api.example.com/v1/x is not in the task scope: task 15 declares a scope that does not admit this host",
+	}
+	msg := TargetBlockMessage(scoped)
+	if strings.Contains(msg, "declares no scope") {
+		t.Fatalf("the guidance claims the task has no scope: %q", msg)
+	}
+	if !strings.Contains(msg, "add_task_scope") {
+		t.Fatalf("the guidance does not say how to declare the target: %q", msg)
+	}
+	if !strings.Contains(msg, "api.example.com") {
+		t.Fatalf("the message does not name the target: %q", msg)
+	}
+}
