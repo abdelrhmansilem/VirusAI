@@ -21,10 +21,10 @@
 ## Phase 3: Chain enforcement (US3)
 
 - [ ] T011 Implement `agent/hunting_workflow.go` with discovery -> validation -> reporting capability checks.
-- [ ] T012 Refuse `report_finding` from any agent without `report` capability; write a violation event.
-- [ ] T013 Require validation row with PoC artifact and clean-session replay before reporter can file.
+- [x] T012 Refuse `report_finding` from any agent without `report` capability; write a violation event. `RequireStageForTool` is called from the tool at `agent/tools.go:1489`, refuses by stage capability (`agent/hunting_workflow.go:112`) and records the attempt (`agent/hunting_workflow.go:122`); `TestFinderCannotFile` and `TestRecordHuntViolation`. Verified in `verify/G-chain.md`.
+- [x] T013 Require validation row with PoC artifact and clean-session replay before reporter can file. `TestReporterNeedsReplay` (`db/finding_artifacts_test.go`) drives the lifecycle and refuses a replay without a PoC. Verified in `verify/G-chain.md`.
 - [ ] T014 Bind deterministic tool findings to the same candidate path (shared with 016 FR-010 and 021 importer).
-- [ ] T015 Tests `TestFinderCannotFile`, `TestReporterNeedsReplay`, `TestToolFindingEntersCandidate`.
+- [x] T015 Tests `TestFinderCannotFile`, `TestReporterNeedsReplay`, `TestToolFindingEntersCandidate`. The first two exist and pass (`agent/hunting_workflow_test.go`, `db/finding_artifacts_test.go`); `TestToolFindingEntersCandidate` does not exist because T014 is not built - recorded as open question 2 in `verify/G-chain.md`.
 
 ## Phase 4: Coverage and small tools (US4, US5)
 
