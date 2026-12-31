@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-17
 
-**Status**: Not started
+**Status**: In progress (2026-12-31). 11 tasks ticked, and the provider pool is on main (`llmpool/`: pool, health, health policy), with the skill library beside it (`skills/`, `server/skill_library.go`). The task list was written before the work landed, so read it as a record, not as a to-do.
 
 **Input**: "Configure my AI providers, load only the skills that matter, and connect MCP servers — all
 from the app, with keys encrypted and nothing leaving the machine except the provider call."

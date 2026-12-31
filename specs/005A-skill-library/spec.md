@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: Approved 2026-11-19 as a planning baseline - implementation not started, no code written
+**Status**: Implemented (2026-12-31). 8 of 8 tasks ticked: the library on disk (`skills/`, `skills/library.json`), the loader (`skill.LoadDir`) and the importer (`cmd/skillimport/`).
 
 **Input**: bring the useful skills from `D:\skills` into VirusAI, with a proper system, not a folder copy.
 
