@@ -218,3 +218,35 @@ func TestClassOwnershipForFailsClosed(t *testing.T) {
 		t.Fatalf("the refusal was not recorded: %+v", store.violations)
 	}
 }
+
+// 024 G-auth: the family gates read the role from the run header, which the server
+// fills from the task row, and they take no role argument - so a model cannot name
+// a role to widen what it may claim. These are the two cases a model could try to
+// talk its way into: a role that does not own the class, and no role at all.
+func TestFamilyGatesUseTheRunHeaderNotToolInput(t *testing.T) {
+	manifest, err := families.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned := manifest.Families[0]
+
+	// A non-family run (the 016 finders) is allowed to record a candidate, but it
+	// cannot assert specialist_validated for a class it does not own.
+	store := &recordingStore{}
+	if err := RequireCandidateClassOwnership(roleCtx("webapp"), store, 42, "hunter-a", owned.Classes[0]); err != nil {
+		t.Fatalf("a non-family finder should still record the candidate: %v", err)
+	}
+	if err := RequireTierClassOwnership(roleCtx("webapp"), store, 42, "hunter-a", owned.Classes[0]); err == nil {
+		t.Fatalf("a non-family run asserted specialist_validated for %q", owned.Classes[0])
+	}
+
+	// role_missing: no role header means no ownership, so the tier claim is refused
+	// rather than falling back to the old permissive behavior.
+	if err := RequireTierClassOwnership(context.Background(), store, 42, "hunter-a", owned.Classes[0]); err == nil {
+		t.Fatal("a run with no role header asserted specialist_validated")
+	}
+	// A family run still passes, so the refusals above are about the header.
+	if err := RequireTierClassOwnership(roleCtx(owned.Role), store, 42, "hunter-a", owned.Classes[0]); err != nil {
+		t.Fatalf("the owning family was refused its own class: %v", err)
+	}
+}
