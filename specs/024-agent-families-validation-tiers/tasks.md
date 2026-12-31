@@ -61,7 +61,7 @@
 
 - [x] T070 G-build: go build ./... + go test ./... + tsc --noEmit. Acceptance: all green.
 - [x] T071 G-run: isolated instance 8890/8891/8892 smoke. Acceptance: health 200.
-- [ ] T072 G-scope: 4-case matrix + exact-endpoint + mutating. Acceptance: all green.
+- [x] T072 G-scope: 4-case matrix + exact-endpoint + mutating. Acceptance: all green.
 - [ ] T073 G-evidence: evidence files for T010-T061 committed.
 - [ ] T074 G-ship: critic + validator review, qa sign-off, scribe knowledge update.
 
