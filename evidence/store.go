@@ -205,6 +205,14 @@ func (s *Store) Record(ctx context.Context, in db.RecordFindingInput, refs []db.
 			}
 			in.Dedupe = verdict
 		}
+		if s.gate == nil {
+			// No gate: nothing judged this evidence. Say so, rather than leaving
+			// the row looking the same as one the gate refused (T025 fix 1).
+			in.Verification = db.Verification{
+				Status: db.VerificationUnjudged,
+				Note:   "the false-positive gate was off; no one judged this evidence",
+			}
+		}
 		if s.gate != nil {
 			verdict, err := s.gate.Verdict(ctx, prepared, in)
 			if err != nil {

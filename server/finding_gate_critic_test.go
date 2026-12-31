@@ -179,8 +179,13 @@ func TestCriticOffWritesWithNoVerdict(t *testing.T) {
 	if err != nil || f == nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(f.VerificationNote, "shadow") || f.VerificationStatus == db.VerificationVerified {
-		t.Fatalf("off mode wrote a verdict: status=%q note=%q", f.VerificationStatus, f.VerificationNote)
+	// T025 fix 1: the row says nobody judged it, so it cannot be read as a row
+	// the gate refused, or as a row it passed.
+	if f.VerificationStatus != db.VerificationUnjudged {
+		t.Fatalf("off mode wrote %q, want %q", f.VerificationStatus, db.VerificationUnjudged)
+	}
+	if strings.Contains(f.VerificationNote, "shadow") || strings.Contains(f.VerificationNote, "refused") {
+		t.Fatalf("off mode note reads like a verdict: %q", f.VerificationNote)
 	}
 }
 
@@ -265,5 +270,61 @@ func TestCriticUnattributedTrafficIsRefused(t *testing.T) {
 	}
 	if n := criticRows(t, s, tid); n != 0 {
 		t.Fatalf("%d rows written for unattributed evidence", n)
+	}
+}
+
+// T025 fix 2: evidence from another engagement is not background for this one,
+// not even as a supporting binding. Context that is needed goes in the notes.
+func TestCriticSupportingEvidenceFromAnotherTaskRefused(t *testing.T) {
+	t.Setenv("VIRUSAI_FINDING_GATE", "enforce")
+	s, tid, expID := criticServer(t)
+	other, err := s.m.CreateTask("critic supporting "+t.Name(), "local", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherID, _ := strconv.ParseInt(other.ID, 10, 64)
+	t.Cleanup(func() { s.m.pg.DeleteFindingsByTask(otherID); s.m.pg.DeleteTask(otherID) })
+	seedTaskTraffic(t, s, "critic-foreign-baseline", []byte(`{"note":"another engagement"}`), otherID)
+	seedCriticTraffic(t, s, tid)
+
+	// A proof of our own, plus a baseline captured for the other task.
+	_, err = s.evidenceStore().Record(context.Background(), criticInput(tid, expID, 3, criticProof), []db.TrafficRef{
+		{TrafficID: "critic-proof", Role: "proof"},
+		{TrafficID: "critic-foreign-baseline", Role: "baseline"},
+	})
+	if err == nil {
+		t.Fatal("another task's capture was accepted as supporting evidence")
+	}
+	if !strings.Contains(err.Error(), "traffic_belongs_to_another_task") {
+		t.Fatalf("refused, but not for the attribution reason: %v", err)
+	}
+	if n := criticRows(t, s, tid); n != 0 {
+		t.Fatalf("%d rows written with another engagement's evidence", n)
+	}
+}
+
+// T025 fix 3: "cannot check" is a refusal with its own reason, never a pass.
+func TestCriticAttributionUnavailableIsRefused(t *testing.T) {
+	s, tid, _ := criticServer(t)
+	s.m.traffic = nil
+	status, note := s.evidenceAttribution(tid, []db.PreparedTrafficEvidence{{Ref: db.TrafficRef{TrafficID: "critic-proof", Role: "proof"}}})
+	if status != db.VerificationUnverified {
+		t.Fatalf("status = %q, want unverified", status)
+	}
+	if !strings.Contains(note, "traffic_attribution_unavailable") {
+		t.Fatalf("note does not name the reason: %q", note)
+	}
+}
+
+// A row that is not in the store has unknown attribution, which is a refusal and
+// not the same fact as a row attributed to no task.
+func TestCriticMissingExchangeIsNotSkipped(t *testing.T) {
+	s, tid, _ := criticServer(t)
+	status, note := s.evidenceAttribution(tid, []db.PreparedTrafficEvidence{{Ref: db.TrafficRef{TrafficID: "never-captured", Role: "proof"}}})
+	if status != db.VerificationUnverified {
+		t.Fatalf("status = %q, want unverified", status)
+	}
+	if !strings.Contains(note, "traffic_not_attributed") {
+		t.Fatalf("note does not name the reason: %q", note)
 	}
 }

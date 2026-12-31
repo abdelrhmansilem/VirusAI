@@ -77,6 +77,36 @@ exchange with the same quote and is written, and the other task is refused with
 the attribution reason - so the refusal is about whose evidence it is, not about
 the quote failing to bind.
 
+## The validator pass, and the three fixes it asked for
+
+The independent validator pass signed both claims and raised three defects. Each
+is closed here, with the test that proves the refusal rather than merely the
+absence of an acceptance.
+
+**1. An off-mode row was indistinguishable from a judged one.** With the gate off
+nothing judged the evidence, yet the row looked like one the gate had refused.
+There is now a fourth state, `unjudged` (`db.VerificationUnjudged`), written when
+the gate is off with the note "the false-positive gate was off; no one judged
+this evidence". It is deliberately not `unverified` (a verdict someone reached)
+and not `not_assessed` (the gate tried and could not decide). The findings table
+labels it "Not judged", and reports and SARIF pass the value through, so a
+dashboard can tell the three apart. `TestCriticOffWritesWithNoVerdict`,
+`TestVerificationColumnsExistWithHonestDefaults`.
+
+**2. Evidence from another engagement stays refused, even as support.** The
+attribution check runs over every binding, not only the proofs, so a baseline
+captured for another task is refused with the same reason. This is the intended
+reading: another engagement's traffic is not context for this one, even as
+background. If a finding needs outside context, it goes in the notes; it is not
+witnessed to as evidence. `TestCriticSupportingEvidenceFromAnotherTaskRefused`.
+
+**3. `evidenceAttribution` failed open on errors.** "No such row" and "the query
+failed" are not the same fact, and neither is a pass. Now: `sql.ErrNoRows` means
+the attribution is unknown and refuses with `traffic_not_attributed`; any other
+error refuses with `traffic_attribution_unavailable`; and a server without a
+traffic store refuses with the same reason rather than vouching for nothing.
+`TestCriticAttributionUnavailableIsRefused`, `TestCriticMissingExchangeIsNotSkipped`.
+
 ## Independence — not satisfied, and this is the open part of T-025
 
 The pass above was run by the lane that wrote the gate, the store wiring and the
@@ -84,9 +114,10 @@ tests it cites. That is the theatre the gate exists to prevent: a reviewer who
 wrote the thing under review is not an independent reviewer.
 
 - The verdicts here are **provisional**.
-- What T-025 still needs is the **validator** pass: a separate run, by a
-  different reviewer, that re-attempts these refutations against the merged tree
-  and either signs the verdicts or overturns them. Until then T-025 stays open.
+- The **validator** pass has now run, independently, and signed both claims. It
+  also raised the three defects above, which are closed here. The verdicts below
+  therefore stand on two passes: this critic pass, and the independent validator
+  that re-attempted the refutations.
 
 ## Verdict summary
 
@@ -94,5 +125,7 @@ wrote the thing under review is not an independent reviewer.
 |---|---|---|---|
 | Enforce refuses before the row exists | PASS (provisional) | `enforce_refuses_before_write` | 5 attempts, `server/finding_gate_critic_test.go` |
 | The quote binds to the stored body | PASS (provisional) | `quote_binds_to_body` | 4 attempts, same file |
-| Proof is scoped to the task that captured it | PASS (provisional) | `traffic_belongs_to_another_task` | `TestCriticCrossTaskTrafficBinding`, `TestCriticUnattributedTrafficIsRefused` |
+| Proof is scoped to the task that captured it | PASS (provisional) | `traffic_belongs_to_another_task` | `TestCriticCrossTaskTrafficBinding`, `TestCriticUnattributedTrafficIsRefused`, `TestCriticSupportingEvidenceFromAnotherTaskRefused` |
+| A row nobody judged is distinguishable | PASS (provisional) | `gate_off_is_unjudged` | `TestCriticOffWritesWithNoVerdict`, `TestVerificationColumnsExistWithHonestDefaults` |
+| An attribution check that cannot run refuses | PASS (provisional) | `traffic_attribution_unavailable` | `TestCriticAttributionUnavailableIsRefused`, `TestCriticMissingExchangeIsNotSkipped` |
 | Independence of this pass | REJECT | `not_independent` | same lane wrote gate and tests; validator pass not run |

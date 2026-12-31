@@ -60,6 +60,7 @@ export const VERIFICATION_STATUSES: VerificationStatus[] = [
   "blocked",
   "not_assessed",
   "false_positive",
+  "unjudged",
 ];
 
 // Verification outcome → label/tone, on the same tone tokens StatusBadge uses.
@@ -69,6 +70,7 @@ export const VERIFICATION_META: Record<VerificationStatus, { label: string; tone
   blocked: { label: "Blocked", tone: "amber" },
   not_assessed: { label: "Not assessed", tone: "red" },
   false_positive: { label: "False positive", tone: "neutral" },
+  unjudged: { label: "Not judged", tone: "slate" },
 };
 
 // VerificationBadge shows the automated verification outcome ("Verified L3" when a

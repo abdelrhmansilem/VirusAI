@@ -19,6 +19,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -58,7 +59,9 @@ func findingGateMode() string {
 // fails closed on it.
 func (s *Server) evidenceAttribution(taskID int64, prepared []db.PreparedTrafficEvidence) (status, note string) {
 	if s.m == nil || s.m.traffic == nil {
-		return "", ""
+		// Without the traffic store nothing can be attributed, so nothing can be
+		// vouched for. This is a refusal, not a pass.
+		return db.VerificationUnverified, "the traffic store is not reachable, so no evidence could be attributed (traffic_attribution_unavailable)"
 	}
 	seen := make(map[string]bool, len(prepared))
 	for _, p := range prepared {
@@ -68,8 +71,14 @@ func (s *Server) evidenceAttribution(taskID int64, prepared []db.PreparedTraffic
 		}
 		seen[id] = true
 		var owner sql.NullInt64
-		if err := s.m.traffic.DB().QueryRow(`SELECT task_id FROM exchanges WHERE id=?`, id).Scan(&owner); err != nil {
-			continue
+		err := s.m.traffic.DB().QueryRow(`SELECT task_id FROM exchanges WHERE id=?`, id).Scan(&owner)
+		if errors.Is(err, sql.ErrNoRows) {
+			// The row is gone or was never there: its attribution is unknown, which
+			// is not the same fact as "attributed to no task" and not a pass either.
+			return db.VerificationUnverified, "traffic " + id + " is not in the traffic store, so its attribution is unknown (traffic_not_attributed)"
+		}
+		if err != nil {
+			return db.VerificationUnverified, "the attribution of traffic " + id + " could not be checked: " + err.Error() + " (traffic_attribution_unavailable)"
 		}
 		if !owner.Valid {
 			return db.VerificationUnverified, "traffic " + id + " carries no task attribution (traffic_not_attributed)"
