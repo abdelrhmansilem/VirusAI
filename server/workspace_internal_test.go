@@ -4,8 +4,11 @@ package server
 // directory. Listing hid those entries; every other surface served them by path.
 
 import (
+	"bytes"
 	"fmt"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,5 +115,49 @@ func TestWorkspaceProjectRootIsNotFiltered(t *testing.T) {
 	code, out := request(http.MethodGet, fmt.Sprintf("/api/workspace/read?path=%s", "keys/my-notes.txt"), "")
 	if code != http.StatusOK {
 		t.Fatalf("a project's own keys/ folder was refused: code=%d out=%v", code, out)
+	}
+}
+
+// The upload guard has two branches: the target directory, and each
+// destination name. A file named bridge.json uploaded into the root would land
+// on the bridge file itself, so the per-name branch is checked here on its own.
+func TestWorkspaceUploadRefusesAnInternalDestinationName(t *testing.T) {
+	s, root, _ := engineInternalFixture(t)
+	token, err := signJWT(s.jwtKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upload := func(name string) (int, string) {
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		part, err := w.CreateFormFile("file", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte("overwritten")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/api/workspace/upload?path=", &body)
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", w.FormDataContentType())
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+
+	// A normal name still uploads.
+	if code, out := upload("report.md"); code != http.StatusOK || !strings.Contains(out, `"uploaded":1`) {
+		t.Fatalf("a normal upload failed: code=%d out=%s", code, out)
+	}
+	// An internal name is skipped, and the bridge file keeps its bytes.
+	if code, out := upload("bridge.json"); code != http.StatusOK || !strings.Contains(out, `"uploaded":0`) {
+		t.Fatalf("bridge.json upload: code=%d out=%s", code, out)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "bridge.json"))
+	if err != nil || string(got) != "secret" {
+		t.Fatalf("the bridge file was overwritten: %q err=%v", got, err)
 	}
 }

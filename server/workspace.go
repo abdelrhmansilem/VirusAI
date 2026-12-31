@@ -74,6 +74,13 @@ const WorkspaceInternalMessage = "this path is inside the engine's own directory
 // It only applies when the resolved root IS the engine directory: a project root
 // is the user's own folder, where a directory called "keys" is their business,
 // not ours to hide.
+//
+// Known limitation, recorded rather than fixed: the check reads the first path
+// segment after resolution, so it does not see through a symlink sitting in the
+// engine root - the segment is the link's own name. Nothing in this API creates
+// symlinks, and the Bash tool can read the same bytes from that directory
+// anyway, so it is the same class of gap as the agent tools being unfiltered:
+// the real answer is a decision about what a run may see, not a longer list.
 func (s *Server) wsRefuseInternal(abs string) bool {
 	root := s.workspaceRootFor("")
 	if root.Source != SourceEngine {
