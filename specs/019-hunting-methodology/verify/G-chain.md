@@ -19,7 +19,7 @@ VIRUSAI_PG_HOME=/workspace/pgsql16
 | A finder keeps its own stage: discovery is allowed, validation is not | `agent/hunting_workflow.go:90` `CheckToolForRole`, stage table `agent/hunting_workflow.go:36` | same test, four assertions (report refused, add allowed, validate refused, reporter mirrored) | PASS |
 | A tool outside the chain is never gated | `agent/hunting_workflow.go:91-95` (unknown tool returns nil) | `TestFinderCannotFile`, last case (`traffic_search`) | PASS |
 | A validation review must carry a proof of concept **and** a clean-session replay before the finding counts as proven | `db/finding_artifacts_test.go:12` `TestReporterNeedsReplay`, driving the lifecycle through `db.Transition` | that test: a replay alone is refused, PoC + replay passes | PASS |
-| Filing without a task context is refused with a hand-off instruction instead of a silent write | `agent/tools.go:1487` | read in the tree; **no test found** | NOT VERIFIED (open question 1) |
+| Filing without a task context is refused with a hand-off instruction instead of a silent write | `agent/tools.go:1487` | `agent/report_without_task_test.go` `TestReportFindingWithoutTaskContextIsRefused` (PR #234) | PASS |
 
 ### Commands and output
 
@@ -53,7 +53,7 @@ The row that matters for reading the claim correctly is the absent role header. 
 
 ## Open questions
 
-1. **The no-task-context refusal at `agent/tools.go:1487` has no test.** The branch returns a hand-off instruction when `report_finding` is called outside a task run. It is a refusal on a path a chat caller can reach and nothing exercises it. Dated 2026-12-31: found while writing this gate; not fixed here because the test needs the server tool harness, which is its own slice. Recorded rather than dropped.
+1. ~~**The no-task-context refusal at `agent/tools.go:1487` has no test.**~~ **Closed 2026-12-31 in PR #234.** `TestReportFindingWithoutTaskContextIsRefused` calls the tool with no exploration store and a payload that satisfies every required field, so the missing task context is the only thing between it and a write; it asserts the refusal names the cause and points at `add_task_hint` and `bind_finding_traffic`. Checked by mutation: with the `t.ts == nil` guard disabled the test fails, so it tests the guard rather than the message alone.
 
 2. **T014 (a deterministic tool finding enters the same candidate path) has no artifact I can point at.** The task asks tool findings to bind to the candidate path shared with 016 FR-010 and the 021 importer; there is no test named for it and no function I can name that implements it. Dated 2026-12-31: this is why T014 stays unticked and why that claim is not in the table above.
 
