@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-19
 
-**Status**: In progress (2026-12-31). 8 of 8 tasks ticked, but the indexer is not wired into the server: `internal/context/` builds and is tested, and the CHANGELOG records it as complementary to the DB-layer work and not yet wired. The tick list says done; the wiring does not exist, and this line says so rather than repeating the tick list.
+**Status**: In progress (2026-12-31). 8 of 8 tasks ticked, but the indexer is neither wired into the server nor implemented: `internal/context/` holds a package doc, type declarations and a test helper, with no loader, index or query function, no `Test` functions (one benchmark file only), and nothing in the repository imports it - CI reports the package as "no tests to run". The CHANGELOG records it as complementary to the DB-layer work and not yet wired. The tick list says done; the code does not exist, and this line says so rather than repeating the tick list.
 
 **Input**: the dashboard must follow the active project; the AI must see the project files; the Workspace page must move into the IDE.
 
