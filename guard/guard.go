@@ -250,8 +250,13 @@ var targetGuidance = map[string]string{
 	intercept.TargetRuleBlocked: "The call was not executed and no approval was requested. " +
 		"The operator's rules exclude this target: do not reach it another way.",
 	intercept.TargetTooMany: "The call was not executed and no approval was requested. Name fewer new targets per call.",
-	intercept.TargetOutOfScope: "The call was not executed and no approval was requested. This task declares no scope, so nothing is in scope: " +
-		"declare the target in the task scope first, then approve it.",
+	// The gate's own reason above this line already says which case it is: the task
+	// declares no scope at all, or it declares one that does not admit this target.
+	// Repeating "declares no scope" here made every out-of-scope refusal read as if
+	// the task had no scope, which is a different fact and the wrong next step.
+	intercept.TargetOutOfScope: "The call was not executed and no approval was requested. " +
+		"The reason above names the cause: a task with no scope at all, or a scope that does not admit this target. " +
+		"Declare the target in the task scope first (add_task_scope), then approve it, and do not reach it another way.",
 	intercept.TargetGateUnavailable: "The call was not executed. This is a failure on the platform side, not a block by the target. " +
 		"Retry the same call later, or report the failure.",
 }
