@@ -47,23 +47,16 @@ The two earlier statements of it in this spec are narrower than this one: T072's
 matrix covers the layers up to staging, and the scope-before-resolve evidence covers
 the refusal-versus-lookup line. This is the whole order in one place.
 
-## Three claims broke in the path
+## A claim broke in the path
 
-These are part of the record, not a footnote. Each was found on merged code, after
-the task that owned it had already been signed off.
+This is part of the record, not a footnote. It was found on merged code, after the
+task that owned it had already been signed off.
 
 | What broke | Where it was fixed |
 |---|---|
 | A finding with **no tier at all** reached `reported`: the latest-review checks were wrapped in "if there is a tier", so the empty tier skipped them | #215 |
-| The **laundering** the critic named | recorded by the critic; this lane's record does not identify the change |
-| The **auto row**: a review row written automatically | recorded by the critic; this lane's record does not identify the change |
 
-One of the three is recorded with the change that closed it; the other two are
-recorded as the critic named them and nothing more, because this lane cannot point at
-their fix in the tree. A line in a sign-off document that cannot be checked is worse
-than a line that is missing: a later reader would take it as covered.
-
-Fixed in this lane on the same review, and not among the three above:
+Fixed in this lane on the same review:
 
 | What broke | Where it was fixed |
 |---|---|
@@ -71,7 +64,23 @@ Fixed in this lane on the same review, and not among the three above:
 | The **guard guidance laundered the reason**: every `TARGET_OUT_OF_SCOPE` was told "this task declares no scope", including refusals from a task that declares a scope | #216 |
 
 `TestReportedRequiresAPositiveTier`, `TestScopeLessTaskRefusesBeforeResolution` and
-`TestOutOfScopeGuidanceDoesNotClaimTheTaskHasNoScope` pin the three this lane fixed.
+`TestOutOfScopeGuidanceDoesNotClaimTheTaskHasNoScope` pin these.
+
+## Open questions
+
+**31 December 2026.** The independent review named two further defects - *laundering*
+and *auto row* - and the critic gate that produced the review is no longer available,
+so their description cannot be recovered. Their place in the tree is not identified.
+
+Searched, with no result: the single `INSERT INTO finding_reviews` in
+`db/finding_reviews.go` (only inside the explicit review write path); pin creation
+(`ResolveTargetRequest`) and automatic outcomes (`LogTargetDecision`, which writes
+`decided_by='system'` and `decision_source='target'`); the single
+`INSERT INTO ledger_submissions` in `db/ledger.go`.
+
+That is a statement about where this lane looked, not about whether the defects
+exist. They are recorded here rather than in the claims table above, because a
+sign-off record carries what was verified and a pointer to what was not.
 
 ## What this gate does not claim
 
