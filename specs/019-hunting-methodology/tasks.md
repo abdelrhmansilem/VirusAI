@@ -4,19 +4,19 @@
 
 ## Phase 1: Data and modes
 
-- [ ] T001 Create `db/migrations/0011_threat_models.sql` with threat_models, threat_model_amendments, run_notes, run_todos.
-- [ ] T002 Add `db/threat_model.go` with model/amendment/note/todo store methods.
-- [ ] T003 Add `agent/scan_modes.go` with quick, standard, deep, diff definitions: phases, time box, classes, skip list.
-- [ ] T004 Test `TestModeValidation`, `TestDiffRequiresHistory`, `TestModelStoreRoundTrip`.
+- [x] T001 Create `db/migrations/0011_threat_models.sql` with threat_models, threat_model_amendments, run_notes, run_todos. `db/migrations/0013_threat_models.sql` - the four tables at `:10` (`threat_models`), `:28` (`threat_model_amendments`), `:40` (`run_notes`), `:50` (`run_todos`). The line named `0011`; the migration that exists is `0013`, because `0011` is the agent graph.
+- [x] T002 Add `db/threat_model.go` with model/amendment/note/todo store methods. `db/threat_model.go`: `SaveThreatModel` `:74`, `GetThreatModel` `:96`, `ListThreatModels` `:112`, `AddAmendment` `:133`, `ListAmendments` `:150`, `AddNote` `:213`, `ListNotes` `:228`, `AddTodo` `:247`, `ListTodos` `:281`.
+- [x] T003 Add `agent/scan_modes.go` with quick, standard, deep, diff definitions: phases, time box, classes, skip list. `agent/scan_modes.go`: four modes (`ScanQuick` `:27`, `ScanStandard`, `ScanDeep`, `ScanDiff`), each a `ScanPlan` with `Phases`, `TimeBox`, `PriorityClasses` and `Skip`, and the four boxes as one const block (`QuickTimeBox` `:71` through `DiffTimeBox` `:74`).
+- [x] T004 Test `TestModeValidation`, `TestDiffRequiresHistory`, `TestModelStoreRoundTrip`. `agent/scan_modes_test.go`: `TestModeValidation` `:11`, `TestDiffRequiresHistory` `:35`, plus `TestPhaseOrdering` `:61` and `TestQuickSkipsExhaustiveWork` `:111`.
 
 ## Phase 2: Threat model tools (US1)
 
-- [ ] T005 Implement `get_threat_model` returning body plus amendments and a named not_found result.
-- [ ] T006 Implement `save_threat_model` with required sections and target-key normalisation through workspaceRootFor.
-- [ ] T007 Implement `amend_threat_model` append-only with agent attribution.
-- [ ] T008 Implement `hunterPrompt` interpolation of model body, amendments, mode and single job.
-- [ ] T009 Implement `finish_scan` model check: refuse while amendments are unfolded, allow explicit acceptance reason.
-- [ ] T010 Tests `TestAmendDoesNotOverwrite`, `TestHunterSpawnRequiresModel`, `TestFoldAmendments`.
+- [x] T005 Implement `get_threat_model` returning body plus amendments and a named not_found result. `server/threat_model_tools.go:40` (`get_threat_model`), backed by `db.GetThreatModel` (`db/threat_model.go:96`), which returns the named `not_found` result rather than creating a model - the tool text says so and the body never calls the save path.
+- [x] T006 Implement `save_threat_model` with required sections and target-key normalisation through workspaceRootFor. `server/threat_model_tools.go:75` (`save_threat_model`), backed by `db.SaveThreatModel` (`db/threat_model.go:74`); the required sections are validated first by `agent.ValidateThreatModelBody`, so a body without them never reaches the store; the target key is normalised by `threatModelTargetKey` (`server/threat_model_tools.go:89`), which resolves the workspace root through `workspaceRootFor` (`:31`).
+- [x] T007 Implement `amend_threat_model` append-only with agent attribution. `server/threat_model_tools.go:113` (`amend_threat_model`), backed by `db.AddAmendment` (`db/threat_model.go:133`), which inserts with the caller's agent id and never touches the body.
+- [x] T008 Implement `hunterPrompt` interpolation of model body, amendments, mode and single job. `agent/hunter_prompt.go`: `HunterModelBlock` `:52` renders the body and the unfolded amendments, `HunterSystemPrompt` `:91` composes them with the mode and the agent's single job.
+- [x] T009 Implement `finish_scan` model check: refuse while amendments are unfolded, allow explicit acceptance reason. `server/finish_scan_tool.go:36` (`finish_scan`): refuses while an amendment is unfolded and while a `needs_follow_up` cell has no acceptance, and takes `accept_follow_ups` with a per-cell reason.
+- [x] T010 Tests `TestAmendDoesNotOverwrite`, `TestHunterSpawnRequiresModel`, `TestFoldAmendments`. `agent/threat_model_tools_test.go`: `TestAmendDoesNotOverwrite` `:245`, `TestFoldAmendments` `:89`; `agent/hunting_gate_test.go:35` `TestHunterSpawnRequiresModel`.
 
 ## Phase 3: Chain enforcement (US3)
 
@@ -29,11 +29,11 @@
 
 ## Phase 4: Coverage and small tools (US4, US5)
 
-- [ ] T016 Implement `list_coverage`, `update_coverage` over the existing ledger with update-in-place semantics.
-- [ ] T017 Implement finish reconciliation of `needs_follow_up` rows with explicit acceptance reasons.
-- [ ] T018 Implement notes tools with attributed edits and run scope.
-- [ ] T019 Implement todo tools with owner, state and target surface.
-- [ ] T020 Implement private `think` tool.
+- [x] T016 Implement `list_coverage`, `update_coverage` over the existing ledger with update-in-place semantics. `server/coverage_tools.go`: `list_coverage` `:29`, `update_coverage` `:46`. Update-in-place is `db.RecordCoverage` (`db/coverage_ledger.go:154`), which writes the history row and then `ON CONFLICT (task_id, surface, risk_area) DO UPDATE`, so a second row for the same cell cannot exist; `update_coverage` additionally refuses a cell that was never recorded.
+- [x] T017 Implement finish reconciliation of `needs_follow_up` rows with explicit acceptance reasons. `server/finish_scan_tool.go`: the `accept_follow_ups` argument with its per-cell reason, checked against `db.UnacceptedFollowUps` (`db/coverage_ledger.go:395`) and written by `AcceptCoverageFollowUp` (`:367`). `TestFinishBlockedByFollowUp` (`server/finish_scan_test.go:15`) covers the refusal.
+- [x] T018 Implement notes tools with attributed edits and run scope. `server/notes_tools.go`: `note_add` `:43`, `note_list` `:69`, over `db.AddNote` (`db/threat_model.go:213`) and `db.ListNotes` (`:228`). Attribution is `callerAgentID` (`server/notes_tools.go:32`): the squad vertex, else the role, never empty. Append-only by construction: there is no edit tool. The task said "attributed edits"; FR-017 asks for append-only on edit, and what was built is the append-only half with the author on every note - a correction is a second note, not a rewrite. Covered by `TestNotesAndTodos` (`server/notes_tools_test.go:14`).
+- [x] T019 Implement todo tools with owner, state and target surface. `server/notes_tools.go`: `todo_add` `:86`, `todo_list` `:122`, `todo_update` `:139`, over `db.AddTodo` (`db/threat_model.go:247`) and `db.ListTodos` (`:281`). Owner and surface are required arguments, and the state is checked against a closed set. Covered by `TestNotesAndTodos`.
+- [x] T020 Implement private `think` tool. `server/notes_tools.go:195` (`think`), which writes nothing: no note, no event, no report line. `TestThinkWritesNothing` (`server/notes_tools_test.go:106`) asserts the run's notes are unchanged after a think call.
 - [ ] T021 Implement web search through the existing egress controller with an audit row.
   **Deliberately not built (2026-12-30).** The plumbing exists and the tool does
   not: `egress.New`/`egress.Do` give a governed request path, `db.Config` carries a
@@ -46,7 +46,7 @@
   and rejected: it puts his account behind someone else's terms for a feature he
   is not paying for. Until a backend is chosen, the flag and the switch read as a
   capability the product does not have - treat them as plumbing, not a feature.
-- [ ] T022 Tests `TestNoDuplicateCoverage`, `TestFinishBlockedByFollowUp`, `TestNoteAttribution`, `TestWebSearchAudited`.
+- [ ] T022 Tests `TestNoDuplicateCoverage`, `TestFinishBlockedByFollowUp`, `TestNoteAttribution`, `TestWebSearchAudited`. **Three of the four exist under other names, and the fourth cannot exist yet (2026-12-31).** No-duplicate coverage is `TestRecordCoverageUpsertHistory` (`db/coverage_ledger_test.go:100`): it records the same cell twice and asserts one current row, two history rows and the case-folded risk class. The finish refusal is `TestFinishBlockedByFollowUp` (`server/finish_scan_test.go:15`). Note attribution is `TestNotesAndTodos` (`server/notes_tools_test.go:14`, and the store-level `db/threat_model_test.go:138`): an empty body is refused, the note carries its author, and neither notes nor todos cross into another run. `TestWebSearchAudited` is blocked on T021, which is deliberately not built - there is no web search tool to audit, so a test named for it would be a test of nothing. The task stays unticked for that one line.
 
 ## Phase 5: Prompt port and gates
 
