@@ -153,3 +153,76 @@ func TestStageGateAgreesWithSeedRoles(t *testing.T) {
 		}
 	}
 }
+
+// T011: the stage map is the second statement of a rule the finding state
+// machine already makes, and the two have to agree about which capability each
+// transition needs. This pins that agreement per transition rather than trusting
+// the comment that says they match.
+//
+// Where they may legitimately differ, the test asks for the weaker thing: at
+// least one of the two lines refuses a role that lacks the capability. The
+// candidate transition is that case - db.decide has no capability check for it
+// because a deterministic tool finding enters at candidate through
+// db/findings.go with no role at all (019 T014's path) - so the tool layer is
+// what refuses a role without find. If the state machine grows the check, this
+// test keeps passing.
+func TestStageCapabilitiesMatchStateMachine(t *testing.T) {
+	// A finding that satisfies every prerequisite, so the only variable in each
+	// decision is the capability.
+	view := func(state string) db.FindingView {
+		return db.FindingView{
+			ID: 7, TaskID: 1, FoundBy: "hunter-a", LifecycleState: state,
+			EvidenceCount: 1, HasCritique: true, HasCritiqueKill: true,
+			HasValidation: true, HasValidationProof: true, HasReportRef: true,
+			CurrentTier: db.TierPocVerified, LatestReviewTier: db.TierPocVerified,
+		}
+	}
+	carrier := map[string]string{
+		db.CapabilityFind:     "recon",
+		db.CapabilityValidate: "critic",
+		db.CapabilityReport:   "reporter",
+	}
+	cases := []struct{ tool, from, target, capability string }{
+		{"add_finding", db.LifecycleDraft, db.LifecycleCandidate, db.CapabilityFind},
+		{"critique_finding", db.LifecycleCandidate, db.LifecycleCritiqued, db.CapabilityValidate},
+		{"validate_finding", db.LifecycleCritiqued, db.LifecycleValidated, db.CapabilityValidate},
+		{"report_finding", db.LifecycleValidated, db.LifecycleReported, db.CapabilityReport},
+	}
+	for _, c := range cases {
+		// The stage map and the manifest agree on the tool (TestStageMapMatchesManifest
+		// asserts that half); here the question is the state machine.
+		caps, ok := ToolCapabilities(c.tool)
+		if !ok {
+			t.Fatalf("%s is not a stage step", c.tool)
+		}
+		found := false
+		for _, cap := range caps {
+			if cap == c.capability {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: stage rule %v does not include %q", c.tool, caps, c.capability)
+		}
+
+		// A role that carries the capability must not be refused by either line.
+		role := carrier[c.capability]
+		if ok, reason := db.CanTransition(view(c.from), "someone-else", role, c.target); !ok {
+			t.Fatalf("%s -> %s: %s carries %q but the state machine refused: %s", c.from, c.target, role, c.capability, reason)
+		}
+		if err := CheckToolForRole(role, c.tool); err != nil {
+			t.Fatalf("%s: %s carries %q but the tool gate refused: %v", c.tool, role, c.capability, err)
+		}
+
+		// A role that carries nothing must be refused by at least one of them.
+		const stranger = "role-with-no-capabilities"
+		stateOK, stateReason := db.CanTransition(view(c.from), "someone-else", stranger, c.target)
+		toolOK := CheckToolForRole(stranger, c.tool) == nil
+		if stateOK && toolOK {
+			t.Fatalf("%s: a role with no capabilities was allowed to reach %s by both the state machine and the tool gate", c.tool, c.target)
+		}
+		if !stateOK && !strings.Contains(stateReason, c.capability) {
+			t.Fatalf("%s: the state machine refused without naming %q: %s", c.tool, c.capability, stateReason)
+		}
+	}
+}
