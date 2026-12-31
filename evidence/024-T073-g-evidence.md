@@ -52,11 +52,14 @@ evidence files are listed above because the code they prove is part of the spec.
 
 ## Gates
 
-The gates table in `checklist.md` now names the evidence path for every gate whose
-evidence is on `main`. G-evidence is this file. G-build, G-run, G-scope and G-auth
-stay **Open** there until their own PRs merge, even though their evidence files
-already exist on their branches - a table that cites a path not on `main` is a claim
-without a source.
+The gates table in `checklist.md` names the evidence path and **Done** for every gate
+whose evidence is on `main`: G-build (#210), G-run (#211), G-auth (#213), G-scope
+(#212) and G-evidence (this file). Each row was flipped only after its PR merged, so
+no row cites a path that is not on `main` - a table that does is a claim without a
+source.
+
+G-ship stays **Open**: critic review, validator review, qa sign-off and the scribe
+update are not the lane's to sign.
 
 ## Verification
 

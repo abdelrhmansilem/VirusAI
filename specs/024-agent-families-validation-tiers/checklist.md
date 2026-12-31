@@ -24,9 +24,9 @@ or skipped, never as green.
 
 | Gate | Command | Evidence | State |
 |---|---|---|---|
-| G-build | `go build ./...`, `go vet ./...`, `go test ./...`, web `npm ci && npm run check && npm run build` | [024-T070-g-build.md](../../evidence/024-T070-g-build.md) - Open until its PR merges | Open |
+| G-build | `go build ./...`, `go vet ./...`, `go test ./...`, web `npm ci && npm run check && npm run build` | [024-T070-g-build.md](../../evidence/024-T070-g-build.md) | Done |
 | G-run | isolated instance 8890/8891/8892 smoke, health 200 | [024-T071-g-run.md](../../evidence/024-T071-g-run.md) | Done |
-| G-auth | role header cannot be widened by a model at run start | [024-g-auth.md](../../evidence/024-g-auth.md) - Open until its PR merges | Open |
-| G-scope | 4-case matrix + exact-endpoint + mutating opt-in | [024-T072-g-scope.md](../../evidence/024-T072-g-scope.md) - Open until its PR merges | Open |
+| G-auth | role header cannot be widened by a model at run start | [024-g-auth.md](../../evidence/024-g-auth.md) | Done |
+| G-scope | 4-case matrix + exact-endpoint + mutating opt-in | [024-T072-g-scope.md](../../evidence/024-T072-g-scope.md) | Done |
 | G-evidence | evidence files for T010-T061 committed | [024-T073-g-evidence.md](../../evidence/024-T073-g-evidence.md) | Done |
 | G-ship | critic + validator review, qa sign-off, scribe knowledge update | | Open |

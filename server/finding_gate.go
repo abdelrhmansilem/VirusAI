@@ -18,6 +18,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"strings"
@@ -42,6 +45,51 @@ func findingGateMode() string {
 	}
 }
 
+// evidenceAttribution checks that every piece of evidence was captured for the
+// finding's own task. An empty status means every row agrees.
+//
+// Two refusals, named separately because they are different facts:
+//
+//	traffic_belongs_to_another_task  the exchange names a different task
+//	traffic_not_attributed           the exchange names no task at all
+//
+// The second one is the stricter reading: a row with no attribution is
+// engine-global history, so nothing shows it was captured for this task. An
+// exchange id that is not in the store at all is left to the body check, which
+// fails closed on it.
+func (s *Server) evidenceAttribution(taskID int64, prepared []db.PreparedTrafficEvidence) (status, note string) {
+	if s.m == nil || s.m.traffic == nil {
+		// Without the traffic store nothing can be attributed, so nothing can be
+		// vouched for. This is a refusal, not a pass.
+		return db.VerificationUnverified, "the traffic store is not reachable, so no evidence could be attributed (traffic_attribution_unavailable)"
+	}
+	seen := make(map[string]bool, len(prepared))
+	for _, p := range prepared {
+		id := p.Ref.TrafficID
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		var owner sql.NullInt64
+		err := s.m.traffic.DB().QueryRow(`SELECT task_id FROM exchanges WHERE id=?`, id).Scan(&owner)
+		if errors.Is(err, sql.ErrNoRows) {
+			// The row is gone or was never there: its attribution is unknown, which
+			// is not the same fact as "attributed to no task" and not a pass either.
+			return db.VerificationUnverified, "traffic " + id + " is not in the traffic store, so its attribution is unknown (traffic_not_attributed)"
+		}
+		if err != nil {
+			return db.VerificationUnverified, "the attribution of traffic " + id + " could not be checked: " + err.Error() + " (traffic_attribution_unavailable)"
+		}
+		if !owner.Valid {
+			return db.VerificationUnverified, "traffic " + id + " carries no task attribution (traffic_not_attributed)"
+		}
+		if owner.Int64 != taskID {
+			return db.VerificationUnverified, fmt.Sprintf("traffic %s was captured for task %d, not for this task (traffic_belongs_to_another_task)", id, owner.Int64)
+		}
+	}
+	return "", ""
+}
+
 // findingGate is the evidence.Gate implementation the store calls before writing.
 type findingGate struct {
 	s    *Server
@@ -58,6 +106,13 @@ func (g findingGate) Verdict(ctx context.Context, prepared []db.PreparedTrafficE
 		bindings = append(bindings, db.FindingTrafficBinding{Role: p.Ref.Role, Note: p.Ref.Note, Snapshot: p.Snapshot})
 	}
 	status, note := g.s.assessVerificationFromBindings(ctx, bindings, in.PoELevel, in.EvidenceQuotes)
+	// T025 critic gate: a quote in a real body is not proof that the body belongs
+	// to this finding. Attribution is checked before the verdict is accepted, so
+	// evidence captured for another task cannot verify this one even when the
+	// quote is genuinely in it.
+	if st, why := g.s.evidenceAttribution(in.TaskID, prepared); st != "" {
+		status, note = st, why
+	}
 	if status == db.VerificationVerified {
 		return evidence.Verdict{Status: status, Note: note}, nil
 	}

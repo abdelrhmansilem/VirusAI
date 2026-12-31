@@ -13,13 +13,18 @@ const (
 	VerificationBlocked       = "blocked"
 	VerificationNotAssessed   = "not_assessed"
 	VerificationFalsePositive = "false_positive"
+	// VerificationUnjudged means no one judged this evidence: the gate was off.
+	// It is deliberately not "unverified" (a verdict someone reached) and not
+	// "not_assessed" (the gate tried and could not decide). A row nobody judged
+	// must not read like a row the gate refused.
+	VerificationUnjudged = "unjudged"
 )
 
 // ValidVerificationStatus reports whether s is a known verification state.
 func ValidVerificationStatus(s string) bool {
 	switch s {
 	case VerificationVerified, VerificationUnverified, VerificationBlocked,
-		VerificationNotAssessed, VerificationFalsePositive:
+		VerificationNotAssessed, VerificationFalsePositive, VerificationUnjudged:
 		return true
 	}
 	return false
