@@ -63,6 +63,37 @@ func (s *Server) wsRel(abs string) string {
 	return filepath.ToSlash(rel)
 }
 
+// WorkspaceInternalMessage is the refusal for a path inside the engine's own
+// directory. Listing hid those entries (issue 7); read, download, write, mkdir,
+// delete and upload still served them by path, which is the hole this closes:
+// the database, the traffic store, the bridge file and the key directory are not
+// part of the workspace a user browses.
+const WorkspaceInternalMessage = "this path is inside the engine's own directory and is not exposed through the workspace API"
+
+// wsRefuseInternal reports whether abs points into an engine-internal entry.
+// It only applies when the resolved root IS the engine directory: a project root
+// is the user's own folder, where a directory called "keys" is their business,
+// not ours to hide.
+//
+// Known limitation, recorded rather than fixed: the check reads the first path
+// segment after resolution, so it does not see through a symlink sitting in the
+// engine root - the segment is the link's own name. Nothing in this API creates
+// symlinks, and the Bash tool can read the same bytes from that directory
+// anyway, so it is the same class of gap as the agent tools being unfiltered:
+// the real answer is a decision about what a run may see, not a longer list.
+func (s *Server) wsRefuseInternal(abs string) bool {
+	root := s.workspaceRootFor("")
+	if root.Source != SourceEngine {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(root.Path), abs)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return false
+	}
+	first := strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
+	return isHiddenWorkspaceEntry(first)
+}
+
 type wsEntry struct {
 	Name  string `json:"name"`
 	Path  string `json:"path"`
@@ -76,6 +107,10 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 	abs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
 		writeErr(w, 400, WorkspaceEscapeMessage)
+		return
+	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
 		return
 	}
 	fi, err := os.Stat(abs)
@@ -127,6 +162,10 @@ func (s *Server) wsRead(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
+		return
+	}
 	fi, err := os.Stat(abs)
 	if err != nil {
 		writeErr(w, 404, "file does not exist")
@@ -167,6 +206,10 @@ func (s *Server) wsWrite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
+		return
+	}
 	if fi, err := os.Stat(abs); err == nil && fi.IsDir() {
 		writeErr(w, 400, "target is a directory")
 		return
@@ -196,6 +239,10 @@ func (s *Server) wsMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
+		return
+	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -213,6 +260,10 @@ func (s *Server) wsDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if abs == s.wsRootDir() {
 		writeErr(w, 400, "cannot delete the workspace root directory")
+		return
+	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
 		return
 	}
 	if _, err := os.Stat(abs); err != nil {
@@ -233,6 +284,10 @@ func (s *Server) wsDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, WorkspaceEscapeMessage)
 		return
 	}
+	if s.wsRefuseInternal(abs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
+		return
+	}
 	fi, err := os.Stat(abs)
 	if err != nil || fi.IsDir() {
 		writeErr(w, 404, "file does not exist")
@@ -249,6 +304,10 @@ func (s *Server) wsUpload(w http.ResponseWriter, r *http.Request) {
 	dirAbs, ok := s.wsResolve(r.URL.Query().Get("path"))
 	if !ok {
 		writeErr(w, 400, WorkspaceEscapeMessage)
+		return
+	}
+	if s.wsRefuseInternal(dirAbs) {
+		writeErr(w, 403, WorkspaceInternalMessage)
 		return
 	}
 	if fi, err := os.Stat(dirAbs); err != nil || !fi.IsDir() {
@@ -272,7 +331,7 @@ func (s *Server) wsUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		destAbs, okd := s.wsResolve(filepath.Join(s.wsRel(dirAbs), name))
-		if !okd {
+		if !okd || s.wsRefuseInternal(destAbs) {
 			continue
 		}
 		if err := saveUpload(hdr, destAbs); err != nil {
