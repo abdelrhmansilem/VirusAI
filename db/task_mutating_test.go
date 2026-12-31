@@ -53,3 +53,21 @@ func TestMutatingProbesRoundTrip(t *testing.T) {
 		t.Fatal("the opt-in could not be turned off")
 	}
 }
+
+// A task the database has no row for has not opted in, which is the default. It
+// is not a read failure: the engagements this column did not exist for have no
+// row either.
+func TestMutatingProbesOfAMissingTaskIsOff(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	t.Cleanup(func() { d.Close() })
+	allow, methods, err := d.MutatingProbes(context.Background(), 987654321)
+	if err != nil {
+		t.Fatalf("a missing task must read as not opted in, got %v", err)
+	}
+	if allow || len(methods) != 0 {
+		t.Fatalf("allow=%v methods=%v, want off", allow, methods)
+	}
+}

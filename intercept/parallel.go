@@ -37,6 +37,11 @@ const (
 	// DefaultStrictPerTarget is the deadline a single target's work gets inside a
 	// batch. A deadline on the context, never a sleep.
 	DefaultStrictPerTarget = 15 * time.Second
+	// DefaultPerHostRate is how many requests one host may receive per second. A
+	// scanner that opens a connection and fires as fast as the target answers is
+	// a load test the target did not agree to, and "we were polite" has to be a
+	// property of the code rather than of the connection.
+	DefaultPerHostRate = 1
 	// DefaultBatchWindow is how long a batch may keep starting new work. When it
 	// passes nothing new starts and whatever is still running is cancelled; a
 	// request is never pulled out of the middle of its exchange.
@@ -74,9 +79,17 @@ func TargetBudgetFromContext(ctx context.Context) TargetBudget {
 type ParallelLimits struct {
 	perHost int
 	global  chan struct{}
+	// interval is the minimum time between two requests to one host, measured
+	// start to start. Zero means no pacing.
+	interval time.Duration
 
 	mu    sync.Mutex
 	hosts map[string]chan struct{}
+	// next is when the next request to a host may start. It is reserved when a
+	// request starts, so a fast response does not buy the next one an earlier slot:
+	// end-to-start spacing would double the rate whenever the target answers in
+	// half the interval.
+	next map[string]time.Time
 }
 
 // NewParallelLimits builds a limiter. A value below 1 falls back to the default
@@ -88,7 +101,49 @@ func NewParallelLimits(perHost, global int) *ParallelLimits {
 	if global < 1 {
 		global = DefaultGlobalParallel
 	}
-	return &ParallelLimits{perHost: perHost, global: make(chan struct{}, global), hosts: map[string]chan struct{}{}}
+	return &ParallelLimits{perHost: perHost, global: make(chan struct{}, global),
+		interval: hostInterval(DefaultPerHostRate), hosts: map[string]chan struct{}{}, next: map[string]time.Time{}}
+}
+
+// hostInterval turns a per-second rate into the spacing between two starts. A
+// rate of zero or less means no pacing at all.
+func hostInterval(perSecond int) time.Duration {
+	if perSecond <= 0 {
+		return 0
+	}
+	return time.Second / time.Duration(perSecond)
+}
+
+// WithHostRate sets the per-host spacing from a per-second rate, and returns the
+// limiter. It is how the persisted budgets reach the pacer.
+func (l *ParallelLimits) WithHostRate(perSecond int) *ParallelLimits {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.interval = hostInterval(perSecond)
+	return l
+}
+
+// HostInterval is the spacing the pacer enforces between two starts at one host.
+func (l *ParallelLimits) HostInterval() time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.interval
+}
+
+// reserveStart claims the moment this request may start at host and returns how
+// long to wait for it. The reservation happens under the lock and is start-to-start:
+// the next caller is spaced from this start, not from this response.
+func (l *ParallelLimits) reserveStart(host string, now time.Time) time.Time {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	start := now
+	if l.interval > 0 {
+		if next, ok := l.next[host]; ok && next.After(start) {
+			start = next
+		}
+		l.next[host] = start.Add(l.interval)
+	}
+	return start
 }
 
 func (l *ParallelLimits) hostSlot(host string) chan struct{} {
@@ -118,6 +173,21 @@ func (l *ParallelLimits) Acquire(ctx context.Context, host string) (func(), erro
 		<-hostSlot
 		return nil, ctx.Err()
 	}
+	// Pacing last, so the wait happens while this request already holds its slots:
+	// a request that is waiting its turn at a host is not also blocking another
+	// host's slot.
+	if start := l.reserveStart(host, time.Now()); start.After(time.Now()) {
+		wait := time.Until(start)
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			<-l.global
+			<-hostSlot
+			return nil, ctx.Err()
+		}
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -143,6 +213,14 @@ var defaultParallelLimits = NewParallelLimits(DefaultPerHostParallel, DefaultGlo
 
 // DefaultParallelLimits exposes the shared limiter (tests and settings readers).
 func DefaultParallelLimits() *ParallelLimits { return defaultParallelLimits }
+
+// SetDefaultParallelLimits replaces the shared limiter with one built from the
+// given caps (024 T060: the persisted budgets). Call it at startup, before any
+// request runs: a limiter swapped while requests are in flight would release
+// slots on the wrong counter set.
+func SetDefaultParallelLimits(perHost, global int) {
+	defaultParallelLimits = NewParallelLimits(perHost, global)
+}
 
 // LimitedTransport wraps base so every round trip takes a slot from limits.
 func (l *ParallelLimits) LimitedTransport(base http.RoundTripper) http.RoundTripper {

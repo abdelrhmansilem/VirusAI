@@ -358,6 +358,12 @@ func TestTermTaskScoping(t *testing.T) {
 
 // --- output cap ------------------------------------------------------------
 
+// termPumpDeadline bounds how long the output-cap test waits for the asynchronous
+// pump. It is deliberately far above the work (70KB through an in-process
+// channel): the test asserts a cap, not a speed, and a tight deadline turns a busy
+// machine into a failure of the wrong thing.
+const termPumpDeadline = 30 * time.Second
+
 func TestTermOutputCap(t *testing.T) {
 	h := newTermHarness(t)
 	sess, err := h.mgr.Open("99", h.root, "model", pty.Spec{Command: "fake"})
@@ -372,7 +378,14 @@ func TestTermOutputCap(t *testing.T) {
 		}
 		h.shell(0).Emit(big[i:end])
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	// The pump is a goroutine: Emit hands the bytes to the fake shell's channel and
+	// the session reads them asynchronously, so this waits on the condition that
+	// matters (the buffer is full and truncated) rather than on a stopwatch. The
+	// deadline is a hang guard, not a performance assertion: 70KB through an
+	// in-process channel lands in milliseconds on an idle box, and the 3s this used
+	// to allow went red whenever the suite ran under load. A red test that means
+	// "the machine was busy" is a red test nobody can act on.
+	deadline := time.Now().Add(termPumpDeadline)
 	var res ptysession.ReadResult
 	for {
 		res, err = h.mgr.Read(sess.ID, "99", "0")

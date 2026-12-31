@@ -44,16 +44,17 @@
 - [x] T041 Ephemeral fence + fence-death requeue. Acceptance: SC-006 (requeue). Done: evidence/024-T041-fence-death.md and evidence/024-T041b-intent-fence-gate.md. The fence is the intent claim token the worker renews every 15s; a dead one refuses the tool call before it runs and puts the intent back in the pool, unless another worker already holds it.
 - [x] T042 [P] Per-host parallelism enforcement (default 1). Acceptance: concurrency test. Done: evidence/024-T042-parallelism.md. Enforced on the request, not the connection (keep-alive makes a dial hook useless): a round-tripper takes a per-host slot (1) and a global slot (2) from one shared limiter, and the browser pane uses the same counter.
 - [x] T043 [P] Budget knobs enforcement (batch size, strict time, batch window). Acceptance: SC-009. Done: evidence/024-T043-batch-budgets.md. A batch is one run's work, counted from the targets it actually reached at the transport; 25 targets, 15s deadline per target, 240s window that stops new work and cancels the run. The two stops are different, named reasons.
+- [x] T044 [P] Per-host rate pacer (<= 1 req/s). Acceptance: measured start-to-start spacing. Done: evidence/024-T044-host-rate-pacer.md. The pacer reserves the next start per host under a lock, so a fast target does not set the rate; the wait is ctx-aware and different hosts do not wait for each other.
 
 ## M5 - Scope profiles + mutating (P2)
 
 - [x] T050 Exact-endpoint scope profile (opt-in, fail-closed, malformed rejects whole scope). Acceptance: SC-007 (3 cases). Done: evidence/024-T050-exact-endpoint-scope.md. The profile compares scheme, host, effective port, exact path and exact query as a layer inside the target gate; no rules means no restriction, and a rule that does not parse refuses the call instead of being dropped. SC-007's mutating case is T051.
-- [ ] T051 [P] Mutating-verb opt-in + staged execution. Acceptance: POST without opt-in -> 403 before DNS/TLS.
+- [x] T051 [P] Mutating-verb opt-in + staged execution. Acceptance: POST without opt-in -> 403 before DNS/TLS. Done: evidence/024-T051-mutating-optin.md and evidence/024-T051b-staged-execution.md. The opt-in is a flag plus the methods it covers (a flag with no methods allows nothing); an opted-in mutating request is staged, not sent, and only an operator CLI releases it, once.
 - [x] T052 [P] Misconfig hunter cached-evidence mode. Acceptance: SC-008 (zero outbound). Done: evidence/024-T052-misconfig-cached.md. A mode on the engagement, not a new agent: the gate refuses every declared target before DNS/TLS, so no path reaches out, and the refusal says whether the cache is empty ("no cached evidence") or how much it holds.
 
 ## M6 - Budgets + project settings (P3)
 
-- [ ] T060 Project-level budget settings (or engine-global until 015). Acceptance: settings persist + apply.
+- [x] T060 Project-level budget settings (or engine-global until 015). Acceptance: settings persist + apply. Done: evidence/024-T060-budget-settings.md. Engine-global until 015: one settings row holds FR-009's five numbers, missing values read as the defaults, nonsense is refused at write, and applying them replaces the shared parallel limiter and the recon batch the engine builds.
 - [ ] T061 [P] Web UI for budgets + scope profile editor. Acceptance: screenshot evidence.
 
 ## M7 - Gates

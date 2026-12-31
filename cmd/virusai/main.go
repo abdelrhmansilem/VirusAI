@@ -42,6 +42,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "scan" {
 		os.Exit(scanCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	// `virusai staged-probes` is the operator's path to the mutating requests a
+	// run staged instead of sending (024 T051b). Not an agent tool: a run that
+	// could release its own staged request would be staging nothing.
+	if len(os.Args) > 1 && os.Args[1] == "staged-probes" {
+		os.Exit(stagedProbesCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	// `virusai exact-endpoints` is the operator's path to an engagement's
 	// exact-endpoint scope profile (024 T050). It is deliberately not a tool the
 	// agent can call: a run must not be able to widen the scope it is held to.
@@ -53,6 +59,10 @@ func main() {
 	// which evidence it is judged on.
 	if len(os.Args) > 1 && os.Args[1] == "hunting-mode" {
 		os.Exit(huntingModeCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	// `virusai budgets` is the operator's path to the execution budgets (024 T060).
+	if len(os.Args) > 1 && os.Args[1] == "budgets" {
+		os.Exit(budgetsCommand(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	os.Exit(run())
 }
