@@ -6,9 +6,15 @@ package strix
 
 import (
 	"os/exec"
-	"strings"
+	"regexp"
+	"strconv"
 	"testing"
 )
+
+// scopeTestCount is how many cases scope_test.py has. A collection that breaks,
+// or a file replaced with an empty class, still exits 0 and prints "Ran 0 tests" -
+// so the count is checked, not just the exit code.
+const scopeTestCount = 19
 
 func TestBridgeScopePythonTests(t *testing.T) {
 	python, err := exec.LookPath("python3")
@@ -20,8 +26,15 @@ func TestBridgeScopePythonTests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scope_test failed: %v\n%s", err, out)
 	}
-	// A run that collected nothing would also exit 0; say how many ran.
-	if !strings.Contains(string(out), "Ran ") {
-		t.Fatalf("scope_test produced no summary:\n%s", out)
+	ran := regexp.MustCompile(`Ran (\d+) test`).FindStringSubmatch(string(out))
+	if ran == nil {
+		t.Fatalf("scope_test produced no test count:\n%s", out)
+	}
+	count, err := strconv.Atoi(ran[1])
+	if err != nil {
+		t.Fatalf("unreadable test count %q: %v", ran[1], err)
+	}
+	if count < scopeTestCount {
+		t.Fatalf("scope_test ran %d cases, want at least %d - a suite that collected nothing still exits 0:\n%s", count, scopeTestCount, out)
 	}
 }

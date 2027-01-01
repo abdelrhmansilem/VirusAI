@@ -79,6 +79,13 @@ class AllowlistTest(unittest.TestCase):
                 reason = allow.refusal_reason(addr)
                 self.assertIn("private or reserved", reason)
 
+    def test_ipv4_mapped_literal_refused(self):
+        # ::ffff:10.20.3.4 is 10.20.3.4, which this list covers by CIDR. The Go
+        # matcher unmaps it and would accept; python keeps the mapped form and
+        # refuses - the second difference written in the module docstring.
+        allow = scope.Allowlist.parse(["10.20.0.0/16"])
+        self.assertFalse(allow.allows("::ffff:10.20.3.4"))
+
     def test_private_allowed_only_when_listed(self):
         allow = scope.Allowlist.parse(["10.20.3.4"])
         self.assertTrue(allow.allows("10.20.3.4"))
@@ -116,6 +123,14 @@ class CheckTest(unittest.TestCase):
         exc = refusal(scope.check, ["10.99.0.1"], self.assertion, "lab-only", self.allow)
         self.assertEqual(exc.check, "allowlist")
         self.assertIn("private or reserved", exc.reason)
+
+    def test_empty_policy_refused(self):
+        # The Go side fills "" with the lab-only default; the bridge has no
+        # defaults of its own and refuses, which is the difference written in the
+        # module docstring.
+        exc = refusal(scope.check, self.targets, self.assertion, "", self.allow)
+        self.assertEqual(exc.check, "policy")
+        self.assertIn("unknown policy", exc.reason)
 
     def test_one_bad_target_is_enough(self):
         exc = refusal(scope.check, ["lab.example.test", "public.example.com"], self.assertion, "lab-only", self.allow)

@@ -16,16 +16,28 @@ Rules mirrored from `server/strix_allowlist.go` and `db/host_validate.go`:
   * a name matches only an exact entry - a CIDR authorizes addresses, not
     whatever a name happens to resolve to (this module never resolves DNS).
 
-Differences from the Go side, deliberately:
+Differences from the Go side, all of them deliberate and all of them in the
+refusing direction:
 
   * `is_private_or_reserved` uses `ipaddress.is_global` rather than the Go
     product's curated set (`IsPrivate` plus an explicit loopback/link-local/
-    metadata list). `is_global` is stricter for some ranges the Go set does not
-    name, such as carrier-grade NAT 100.64.0.0/10, so the bridge refuses more
-    than the product does - the safe direction for a second fence;
+    metadata list). `is_global` is stricter for ranges the Go set does not name,
+    such as carrier-grade NAT 100.64.0.0/10, so the bridge refuses more than the
+    product does;
+  * an **empty policy** is refused here as unknown. The Go side fills `""` with
+    the `lab-only` default (`StrixConfig.normalize`); the bridge has no defaults
+    of its own and will not invent one, so a caller must pass the policy it means;
+  * an **IPv4-mapped IPv6 literal** such as `::ffff:10.20.3.4` is refused here.
+    The Go matcher unmaps it and can then match a CIDR for the IPv4 form; python
+    keeps the mapped form, which `is_global` reports as non-global, so the bridge
+    refuses it. It is the same address, and refusing it costs an operator one
+    re-typed target;
   * nothing here resolves a name, exactly like the Go matcher, so a name that
     resolves to a private address is caught by the Go side and by the allowlist
     entry, not here.
+
+The check order matches the Go side: policy, then targets, then the scope
+assertion, then the allowlist.
 
 Standard library only: this file is imported by a bridge that runs on machines
 with python3 and nothing else.
@@ -215,9 +227,6 @@ def check(targets, scope_assertion, policy, allowlist):
     if policy not in POLICIES:
         raise ScopeRefusal("policy", "unknown policy %r" % (policy,))
 
-    if not isinstance(scope_assertion, str) or not scope_assertion.strip():
-        raise ScopeRefusal("assertion", "a scan must carry a scope assertion naming what the operator authorized (021 FR-004)")
-
     normalised = []
     for raw in targets or ():
         if isinstance(raw, str) and not raw.strip():
@@ -225,6 +234,9 @@ def check(targets, scope_assertion, policy, allowlist):
         normalised.append(normalize_target(raw))
     if not normalised:
         raise ScopeRefusal("target", "a scan needs at least one target")
+
+    if not isinstance(scope_assertion, str) or not scope_assertion.strip():
+        raise ScopeRefusal("assertion", "a scan must carry a scope assertion naming what the operator authorized (021 FR-004)")
 
     for host in normalised:
         if not allowlist.allows(host):
