@@ -868,3 +868,32 @@ func TestStrixBridgeScanStatusIgnoresBadPID(t *testing.T) {
 		t.Fatalf("process = %v, want null for a non-integer pid", got.Process)
 	}
 }
+
+// A pid of zero or below is not a pid: it must not reach the report, because
+// then an impossible number could make the tool claim a scan is orphaned.
+func TestStrixBridgeScanStatusIgnoresNonPositivePID(t *testing.T) {
+	root := t.TempDir()
+	for _, pid := range []int{0, -5} {
+		runDir(t, root, "scan-1", map[string]any{"status": "running", "pid": pid}, nil)
+		c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+		c.initialize()
+		text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+		if isErr {
+			t.Fatalf("pid %d: scan_status refused: %s", pid, text)
+		}
+		var got struct {
+			Process any      `json:"process"`
+			Notes   []string `json:"notes"`
+		}
+		if err := json.Unmarshal([]byte(text), &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Process != nil {
+			t.Fatalf("pid %d was reported as %v, want null", pid, got.Process)
+		}
+		if strings.Contains(strings.Join(got.Notes, " "), "orphaned") {
+			t.Fatalf("pid %d produced an orphan claim: %v", pid, got.Notes)
+		}
+		c.cmd.Process.Kill()
+	}
+}

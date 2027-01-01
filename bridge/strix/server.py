@@ -345,11 +345,16 @@ def pid_alive(pid):
 
 
 def read_pid(run):
-    """The pid a run.json claims, or None. Never trusted, only reported."""
+    """The pid a run.json claims, or None. Never trusted, only reported.
+
+    A pid of zero or below is not a pid: it is ignored rather than reported,
+    because reporting it would let an impossible number make the tool claim a
+    scan is orphaned.
+    """
     if not isinstance(run, dict):
         return None
     pid = run.get("pid")
-    if isinstance(pid, bool) or not isinstance(pid, int):
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return None
     return pid
 
