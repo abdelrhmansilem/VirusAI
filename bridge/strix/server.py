@@ -141,6 +141,16 @@ POLICY_ENV = "STRIX_BRIDGE_POLICY"
 # The allowlist file: one entry per line, `#` starts a comment.
 ALLOWLIST_ENV = "STRIX_BRIDGE_ALLOWLIST"
 
+# Where the audit rows live: under the run root, NOT inside a scan's directory.
+# The engine runs as the same user with its working directory inside its own run
+# directory, so a file there is a file it can delete - and a cancellation record
+# the cancelled process can remove is not a record.
+AUDIT_DIR_NAME = ".audit"
+
+# How long a start waits to see whether the engine is still there, so a binary
+# that exits immediately is reported as exited rather than as a running scan.
+START_SETTLE_SECONDS = 0.5
+
 # How long a cancel waits after SIGTERM before it sends SIGKILL.
 CANCEL_GRACE_SECONDS = 5.0
 
@@ -501,11 +511,30 @@ def spawn_scan(scan_id, targets, scope_assertion):
             pass
         return None, "cannot start %s: %s" % (binary, exc)
 
+    # A binary that exits at once (a wrapper, a bad path that still execs) must
+    # not be reported as a running scan. Give it a moment, then say what it is.
+    state = "running"
+    exit_code = None
+    deadline = time.time() + START_SETTLE_SECONDS
+    while time.time() < deadline:
+        code = process.poll()
+        if code is not None:
+            state = "exited"
+            exit_code = code
+            break
+        time.sleep(0.02)
+
     started_at = time.time()
+    try:
+        pgid = os.getpgid(process.pid)
+    except ProcessLookupError:
+        # It exited between the spawn and here. start_new_session made it its own
+        # group leader, so its pid is the group it would have led.
+        pgid = process.pid
     record = {
         "scan_id": scan_id,
         "pid": process.pid,
-        "pgid": os.getpgid(process.pid),
+        "pgid": pgid,
         "started_at": started_at,
         "argv": argv,
         "scope_assertion": scope_assertion,
@@ -515,15 +544,26 @@ def spawn_scan(scan_id, targets, scope_assertion):
         # signal-0 check. In memory only, never in the record file.
         "process": process,
     }
-    OWNED_SCANS[scan_id] = record
+    if state == "running":
+        OWNED_SCANS[scan_id] = record
     # The bridge's own record, beside Strix's files and never in run.json, which
     # belongs to Strix. A restart reads it to know a scan exists at all.
+    record_written = True
     try:
         with open(os.path.join(directory, "bridge-start.json"), "w", encoding="utf-8") as handle:
             json.dump({k: v for k, v in record.items() if k != "process"}, handle, sort_keys=True)
     except OSError as exc:
-        return None, "the scan started but its start record could not be written: %s" % (exc,)
-    return {"scan_id": scan_id, "pid": record["pid"], "pgid": record["pgid"], "run_dir": directory, "state": "running"}, None
+        # A running engine is not made uncancellable by a failed bookkeeping
+        # write: ownership is in memory, and it is what the stop uses.
+        record_written = False
+        record_error = str(exc)
+    payload = {"scan_id": scan_id, "pid": record["pid"], "pgid": record["pgid"], "run_dir": directory, "state": state,
+               "start_record_written": record_written}
+    if not record_written:
+        payload["start_record_error"] = record_error
+    if exit_code is not None:
+        payload["exit_code"] = exit_code
+    return payload, None
 
 
 def _wait_or_kill(process, pgid, sig):
@@ -548,16 +588,30 @@ def _wait_or_kill(process, pgid, sig):
         return False
 
 
+def write_audit(root, scan_id, audit):
+    """Append the row under the run root. Returns None or the reason it failed."""
+    directory = os.path.join(root, AUDIT_DIR_NAME)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        with open(os.path.join(directory, scan_id + ".jsonl"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(audit, sort_keys=True) + "\n")
+    except OSError as exc:
+        return str(exc)
+    return None
+
+
 def stop_scan(scan_id):
-    """Stop an owned scan's process group and write the audit row. Returns (payload, error)."""
+    """Stop an owned scan's process group, then record it. Returns (payload, error).
+
+    The stop comes first and does not depend on the filesystem: ownership is what
+    the bridge holds in memory, and the engine runs as the same user with its
+    working directory inside its own run directory, so a directory it can delete
+    must not be able to block its own cancellation.
+    """
     record = OWNED_SCANS.get(scan_id)
     if record is None:
         return None, ("scan %r was not started by this bridge, so there is nothing of ours to stop "
                       "(this bridge starts no scans yet: 021 T018 owns process ownership)" % (scan_id,))
-
-    directory, err = scan_dir(scan_id)
-    if err:
-        return None, err
 
     pgid = record.get("pgid") or record["pid"]
     signalled = "SIGTERM"
@@ -570,6 +624,11 @@ def stop_scan(scan_id):
         signalled = "SIGKILL"
         stopped = _wait_or_kill(process, pgid, signal.SIGKILL)
 
+    # Ownership is released whatever happened next: a scan the bridge has stopped
+    # is not "ours to stop" any more, and a failed audit write must not leave a
+    # dead scan owned.
+    OWNED_SCANS.pop(scan_id, None)
+
     audit = {
         "at": time.time(),
         "scan_id": scan_id,
@@ -579,15 +638,18 @@ def stop_scan(scan_id):
         "signal": signalled,
         "stopped": stopped,
     }
-    # The audit row is written even when the process would not die: a cancellation
-    # that failed is exactly the thing an operator has to see.
-    try:
-        with open(os.path.join(directory, "audit.jsonl"), "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(audit, sort_keys=True) + "\n")
-    except OSError as exc:
-        return None, "the scan was stopped but its audit row could not be written: %s" % (exc,)
-    if stopped:
-        OWNED_SCANS.pop(scan_id, None)
+    # The row is written even when the process would not die: a cancellation that
+    # failed is exactly what an operator has to see. A failed write is reported in
+    # the payload rather than raised, because the stop itself already happened.
+    root, root_err = run_root()
+    if root_err:
+        audit["audit_written"] = False
+        audit["audit_error"] = root_err
+    elif (write_err := write_audit(root, scan_id, audit)) is not None:
+        audit["audit_written"] = False
+        audit["audit_error"] = "the audit row could not be written: %s" % (write_err,)
+    else:
+        audit["audit_written"] = True
     return audit, None
 
 

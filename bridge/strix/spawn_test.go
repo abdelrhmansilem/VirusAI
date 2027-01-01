@@ -193,7 +193,9 @@ func TestBridgeScanStartAndCancel(t *testing.T) {
 	if !waitUntilDead(childPID, 5*time.Second) {
 		t.Fatal("the engine's child survived cancel: the process group was not stopped")
 	}
-	rows := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(runDir, "audit.jsonl"))), "\n")
+	// The row lives under the run root, not inside the scan directory: the engine
+	// can delete its own directory, and it must not be able to delete the record.
+	rows := strings.Split(strings.TrimSpace(readFile(t, filepath.Join(root, ".audit", "scan-1.jsonl"))), "\n")
 	if len(rows) != 1 {
 		t.Fatalf("%d audit rows, want 1: %v", len(rows), rows)
 	}
@@ -289,5 +291,150 @@ func TestBridgeRestartDoesNotStopAForeignScan(t *testing.T) {
 	}
 	if !processAlive(started.PID) {
 		t.Fatal("the scan was stopped by a bridge that did not start it")
+	}
+}
+
+// The engine runs as the same user with its working directory inside its own run
+// directory, so it can delete that directory. The stop must not depend on it: the
+// process is killed anyway, and the payload says the audit row could not be
+// written rather than pretending the cancellation did not happen.
+func TestBridgeCancelStopsEvenWhenTheRunDirectoryIsGone(t *testing.T) {
+	root := t.TempDir()
+	binDir := t.TempDir()
+	// This fake deletes its own working directory and then sleeps.
+	script := "#!/bin/sh\n" +
+		"rm -rf \"$PWD\"\n" +
+		"sleep 60\n"
+	if err := os.WriteFile(filepath.Join(binDir, "strix"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	allow := writeAllowlist(t, "lab.example.test")
+	c := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	c.initialize()
+	text, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"lab.example.test"}, "scope_assertion": "x",
+	})
+	if isErr {
+		t.Fatalf("scan_start refused: %s", text)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	_ = json.Unmarshal([]byte(text), &started)
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	// Wait for the engine to remove the directory it is running in.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(root, "scan-1")); os.IsNotExist(err) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := os.Stat(filepath.Join(root, "scan-1")); !os.IsNotExist(err) {
+		t.Fatalf("the fake engine did not remove its run directory (err=%v)", err)
+	}
+
+	auditText, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("cancel refused because the engine deleted its own directory: %s", auditText)
+	}
+	var audit struct {
+		Stopped      bool   `json:"stopped"`
+		AuditWritten bool   `json:"audit_written"`
+		AuditError   string `json:"audit_error"`
+	}
+	if err := json.Unmarshal([]byte(auditText), &audit); err != nil {
+		t.Fatalf("audit payload is not JSON: %s", auditText)
+	}
+	if !audit.Stopped {
+		t.Fatalf("the scan was not stopped: %s", auditText)
+	}
+	// The row goes under the run root, so it is written even now; if it ever is
+	// not, the payload has to say so instead of staying silent.
+	if !audit.AuditWritten && audit.AuditError == "" {
+		t.Fatalf("a failed audit write said nothing about why: %s", auditText)
+	}
+	if !waitUntilDead(started.PID, 5*time.Second) {
+		t.Fatal("the engine survived cancel after deleting its own run directory")
+	}
+}
+
+// A binary that exits at once must not be reported as a running scan.
+func TestBridgeScanStartReportsAnExitedEngine(t *testing.T) {
+	root := t.TempDir()
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "strix"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	allow := writeAllowlist(t, "lab.example.test")
+	c := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	c.initialize()
+	text, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"lab.example.test"}, "scope_assertion": "x",
+	})
+	if isErr {
+		t.Fatalf("scan_start refused: %s", text)
+	}
+	var started struct {
+		State    string `json:"state"`
+		ExitCode *int   `json:"exit_code"`
+	}
+	if err := json.Unmarshal([]byte(text), &started); err != nil {
+		t.Fatal(err)
+	}
+	if started.State == "running" {
+		t.Fatalf("an engine that exited at once was reported as running: %s", text)
+	}
+	if started.ExitCode == nil || *started.ExitCode != 0 {
+		t.Fatalf("exit code = %v, want 0: %s", started.ExitCode, text)
+	}
+	// And it is not owned, so there is nothing to cancel.
+	if cancelText, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"}); !isErr {
+		t.Fatalf("an exited engine was cancellable: %s", cancelText)
+	}
+}
+
+// A failed audit write must not leave the stopped scan owned: ownership is
+// released whatever happened after the stop.
+func TestBridgeCancelReleasesOwnershipEvenWhenTheAuditFails(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+	// A regular file where the audit directory should be makes the write fail.
+	if err := os.WriteFile(filepath.Join(root, ".audit"), []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	c.initialize()
+	text, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"lab.example.test"}, "scope_assertion": "x",
+	})
+	if isErr {
+		t.Fatalf("scan_start refused: %s", text)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	_ = json.Unmarshal([]byte(text), &started)
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	auditText, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("cancel turned a failed audit write into a refusal: %s", auditText)
+	}
+	var audit struct {
+		Stopped      bool   `json:"stopped"`
+		AuditWritten bool   `json:"audit_written"`
+		AuditError   string `json:"audit_error"`
+	}
+	if err := json.Unmarshal([]byte(auditText), &audit); err != nil {
+		t.Fatal(err)
+	}
+	if !audit.Stopped || audit.AuditWritten || audit.AuditError == "" {
+		t.Fatalf("audit = %+v, want stopped with an unwritten row and a reason", audit)
+	}
+	if second, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"}); !isErr {
+		t.Fatalf("the stopped scan is still owned: %s", second)
 	}
 }
