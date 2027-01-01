@@ -10,8 +10,12 @@ package strix
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -26,11 +30,29 @@ type rpcClient struct {
 
 func startBridge(t *testing.T) *rpcClient {
 	t.Helper()
+	return startBridgeEnv(t, nil)
+}
+
+// startBridgeEnv spawns the bridge with extra environment (or with
+// STRIX_BRIDGE_RUN_ROOT removed when env is non-nil and lacks it).
+func startBridgeEnv(t *testing.T, env map[string]string) *rpcClient {
+	t.Helper()
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 is not installed - skipping the bridge protocol test")
 	}
 	cmd := exec.Command(python, "server.py")
+	if env != nil {
+		for _, kv := range os.Environ() {
+			if strings.HasPrefix(kv, "STRIX_BRIDGE_RUN_ROOT=") {
+				continue
+			}
+			cmd.Env = append(cmd.Env, kv)
+		}
+		for k, v := range env {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +222,9 @@ func TestStrixBridgeScanStartRequiresScopeAssertion(t *testing.T) {
 func TestStrixBridgeToolsRefuseUntilImplemented(t *testing.T) {
 	c := startBridge(t)
 	c.initialize()
-	for _, name := range []string{"scan_start", "scan_status", "findings", "report", "cancel"} {
+	// scan_status is implemented (T016) and is covered by its own tests; the rest
+	// are still stubs, and a stub must never answer as if it had run something.
+	for _, name := range []string{"scan_start", "findings", "report", "cancel"} {
 		res, rpcErr := c.call("tools/call", map[string]any{"name": name, "arguments": map[string]any{}})
 		if rpcErr != "" {
 			t.Fatalf("%s returned a protocol error instead of a tool result: %s", name, rpcErr)
@@ -253,5 +277,303 @@ func TestStrixBridgeIgnoresNotifications(t *testing.T) {
 	}
 	if !strings.Contains(string(res), "scan_start") {
 		t.Fatalf("tools/list after a notification returned %s", res)
+	}
+}
+
+// --- scan_status (021 T016) -------------------------------------------------
+//
+// The run directory is the bridge's input, so the tests build one on disk and
+// check what the bridge reports from it - and that it changed nothing while
+// reading.
+
+// callTool runs one tool and returns its text payload plus the isError flag.
+func (c *rpcClient) callTool(name string, arguments map[string]any) (string, bool) {
+	c.t.Helper()
+	res, rpcErr := c.call("tools/call", map[string]any{"name": name, "arguments": arguments})
+	if rpcErr != "" {
+		c.t.Fatalf("%s returned a protocol error: %s", name, rpcErr)
+	}
+	var out struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		IsError bool `json:"isError"`
+	}
+	if err := json.Unmarshal(res, &out); err != nil {
+		c.t.Fatalf("%s: unparseable result %s: %v", name, res, err)
+	}
+	if len(out.Content) == 0 {
+		c.t.Fatalf("%s returned no content", name)
+	}
+	return out.Content[0].Text, out.IsError
+}
+
+// runDir writes one scan directory: <root>/<id>/run.json and .state/agents.json.
+func runDir(t *testing.T, root, id string, run, agents any) string {
+	t.Helper()
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(filepath.Join(dir, ".state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if run != nil {
+		writeJSON(t, filepath.Join(dir, "run.json"), run)
+	}
+	if agents != nil {
+		writeJSON(t, filepath.Join(dir, ".state", "agents.json"), agents)
+	}
+	return dir
+}
+
+func writeJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	body, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStrixBridgeScanStatusReadsTheRunDirectory(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1",
+		map[string]any{"status": "running", "run_id": "r-9", "started_at": "2027-01-01T19:00:00Z"},
+		[]map[string]any{{"name": "recon", "state": "active"}})
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("scan_status refused a real run directory: %s", text)
+	}
+	var got struct {
+		ScanID string         `json:"scan_id"`
+		State  string         `json:"state"`
+		Run    map[string]any `json:"run"`
+		Agents []map[string]any
+		Files  []struct {
+			Name   string `json:"name"`
+			Bytes  int    `json:"bytes"`
+			SHA256 string `json:"sha256"`
+		} `json:"files"`
+		Notes []string `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	if got.ScanID != "scan-1" || got.State != "running" {
+		t.Fatalf("status = %q/%q, want scan-1/running", got.ScanID, got.State)
+	}
+	// The run and agents files are passed through, not reinterpreted: their shape
+	// is Strix's, and a bridge that remapped them would be inventing a schema.
+	if got.Run["run_id"] != "r-9" {
+		t.Fatalf("run.json was not passed through: %v", got.Run)
+	}
+	if len(got.Agents) != 1 || got.Agents[0]["name"] != "recon" {
+		t.Fatalf("agents.json was not passed through: %v", got.Agents)
+	}
+	if len(got.Files) != 2 {
+		t.Fatalf("files = %v, want run.json and .state/agents.json", got.Files)
+	}
+	for _, f := range got.Files {
+		if f.Bytes == 0 || len(f.SHA256) != 64 {
+			t.Fatalf("file %q has no size or hash: %+v", f.Name, f)
+		}
+	}
+	if len(got.Notes) != 0 {
+		t.Fatalf("notes = %v, want none for a clean run directory", got.Notes)
+	}
+}
+
+// FR-008 is "without modifying them": the test hashes and times both files and
+// the directory listing around the call, so a write would show up even if the
+// content happened to come back the same.
+func TestStrixBridgeScanStatusChangesNothing(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "completed"}, []map[string]any{{"name": "recon"}})
+
+	before := snapshot(t, dir)
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	if text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"}); isErr {
+		t.Fatalf("scan_status refused: %s", text)
+	}
+	after := snapshot(t, dir)
+	if before != after {
+		t.Fatalf("the run directory changed while being read:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// snapshot is the directory's identity: every file's name, size, mtime and hash.
+func snapshot(t *testing.T, dir string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		if info.IsDir() {
+			b.WriteString(rel + "/\n")
+			return nil
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(body)
+		b.WriteString(rel + " " + info.ModTime().UTC().Format("2006-01-02T15:04:05.000000000Z") + " " + hex.EncodeToString(sum[:]) + "\n")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// A scan id names a directory, so it is treated as untrusted input.
+func TestStrixBridgeScanStatusRefusesTraversal(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", map[string]any{"status": "running"}, nil)
+	// A directory outside the root that a bad id would like to reach.
+	outside := t.TempDir()
+	writeJSON(t, filepath.Join(outside, "run.json"), map[string]any{"status": "leaked"})
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	for _, id := range []string{"..", "../" + filepath.Base(outside), "scan-1/../..", "/etc", ".hidden", "a/b", "", "scan 1", strings.Repeat("a", 65)} {
+		text, isErr := c.callTool("scan_status", map[string]any{"scan_id": id})
+		if !isErr {
+			t.Fatalf("scan id %q was accepted: %s", id, text)
+		}
+		if !strings.Contains(text, "invalid scan id") && !strings.Contains(text, "no such scan") {
+			t.Fatalf("scan id %q was refused for an unclear reason: %s", id, text)
+		}
+		if strings.Contains(text, "leaked") {
+			t.Fatalf("scan id %q read a file outside the run root: %s", id, text)
+		}
+	}
+}
+
+// A symlink inside the root that points outside it is the same escape with a
+// legal-looking name, so the resolved path is what has to stay inside.
+func TestStrixBridgeScanStatusRefusesSymlinkEscape(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	writeJSON(t, filepath.Join(outside, "run.json"), map[string]any{"status": "leaked"})
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "link"})
+	if !isErr {
+		t.Fatalf("a symlinked run directory was read: %s", text)
+	}
+	if strings.Contains(text, "leaked") {
+		t.Fatalf("the symlink read outside the run root: %s", text)
+	}
+}
+
+// No run.json yet is a real state, not an error: the scan has not started.
+func TestStrixBridgeScanStatusQueuedWithoutRunJSON(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", nil, nil)
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("an empty run directory was refused: %s", text)
+	}
+	var got struct {
+		State string   `json:"state"`
+		Run   any      `json:"run"`
+		Notes []string `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.State != "queued" || got.Run != nil {
+		t.Fatalf("state = %q run = %v, want queued and no run", got.State, got.Run)
+	}
+	if len(got.Notes) == 0 {
+		t.Fatal("the reading of an absent run.json was not explained in notes")
+	}
+}
+
+// A half-written or corrupt run.json is reported, not crashed on: the bridge
+// stays alive to answer the next call.
+func TestStrixBridgeScanStatusBadJSON(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", nil, nil)
+	if err := os.WriteFile(filepath.Join(dir, "run.json"), []byte(`{"status": "run`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr || !strings.Contains(text, "not valid JSON") {
+		t.Fatalf("bad JSON = %q/%v, want a JSON refusal", text, isErr)
+	}
+	// Still serving: the next call answers normally.
+	if _, isErr := c.callTool("scan_status", map[string]any{"scan_id": "nope"}); !isErr {
+		t.Fatal("the bridge stopped refusing after a bad file")
+	}
+}
+
+// No configured run root is a refusal, not a guess at a home directory.
+func TestStrixBridgeScanStatusNeedsRunRoot(t *testing.T) {
+	c := startBridgeEnv(t, map[string]string{})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr || !strings.Contains(text, "STRIX_BRIDGE_RUN_ROOT") {
+		t.Fatalf("missing run root = %q/%v, want a refusal naming the variable", text, isErr)
+	}
+}
+
+// An oversized run.json is refused rather than read into memory: a status call
+// must not be the thing that takes the bridge down.
+func TestStrixBridgeScanStatusRefusesOversizedFile(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", nil, nil)
+	big := make([]byte, 8*1024*1024+1)
+	for i := range big {
+		big[i] = ' '
+	}
+	if err := os.WriteFile(filepath.Join(dir, "run.json"), big, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr || !strings.Contains(text, "over the") {
+		t.Fatalf("oversized run.json = %q/%v, want a size refusal", text, isErr)
+	}
+}
+
+// A state outside the five the spec names is reported as written, with a note:
+// the bridge does not silently map an unknown state onto a known one.
+func TestStrixBridgeScanStatusUnknownState(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", map[string]any{"status": "exploded"}, nil)
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("an unknown state was refused instead of reported: %s", text)
+	}
+	var got struct {
+		State string   `json:"state"`
+		Notes []string `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.State != "exploded" {
+		t.Fatalf("state = %q, want the file's own word", got.State)
+	}
+	if len(got.Notes) == 0 || !strings.Contains(strings.Join(got.Notes, " "), "unknown state") {
+		t.Fatalf("notes = %v, want the unknown state named", got.Notes)
 	}
 }
