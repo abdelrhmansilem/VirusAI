@@ -32,6 +32,7 @@ import time
 # The bridge imports its scope rules from the file beside it, whatever the working
 # directory is when it is spawned.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import import_map  # noqa: E402  (path set above)
 import scope  # noqa: E402  (path set above)
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -121,10 +122,10 @@ TOOLS = [
 # Which task implements each tool. A call answers with this rather than
 # pretending: T017 is named because the spec names it, and the rest point at the
 # phase rather than inventing a number.
-NOT_IMPLEMENTED_UNTIL = {
-    "findings": "phase 5",
-    "report": "phase 5",
-}
+# Every one of the five now has a handler. The map stays because the next tool
+# added here has to answer honestly until its task lands, and a KeyError is not
+# an answer.
+NOT_IMPLEMENTED_UNTIL = {}
 
 TOOL_NAMES = [t["name"] for t in TOOLS]
 
@@ -733,11 +734,69 @@ def tool_cancel(arguments):
     return _tool_ok(audit)
 
 
+def tool_findings(arguments):
+    """findings: the mapped records of a finished scan (021 T021-T026).
+
+    Mapping only. Nothing is written and no finding is created here: the records
+    go back to VirusAI, whose importer recomputes CVSS and creates the candidate
+    (021 FR-010, FR-011). A scan with no report yet is refused rather than
+    answered with an empty list, because "no findings" and "nothing to read yet"
+    are different answers.
+    """
+    scan_id = arguments.get("scan_id")
+    directory, err = scan_dir(scan_id)
+    if err:
+        return _tool_error(err)
+
+    reports = {}
+    for name in ("vulnerabilities.json", "findings.sarif"):
+        value, info, err = read_json_file(directory, name)
+        if err:
+            return _tool_error(err)
+        reports[name] = value
+    if reports["vulnerabilities.json"] is None and reports["findings.sarif"] is None:
+        return _tool_error(
+            "scan %r has no report yet: neither vulnerabilities.json nor findings.sarif "
+            "is in the run directory" % (scan_id,))
+
+    mapped = import_map.records_for_scan(reports["vulnerabilities.json"], reports["findings.sarif"])
+    payload = {
+        "scan_id": scan_id,
+        "records": mapped["records"],
+        "counts": mapped["counts"],
+    }
+    return _tool_ok(payload)
+
+
+def tool_report(arguments):
+    """report: the run's report files with sha256 and size (021 FR-013).
+
+    Hashes only, from the fixed artifact list. The run directory is evidence, so
+    this reads it and never writes: an importer that changed a report after
+    hashing it would break the hash it just recorded.
+    """
+    scan_id = arguments.get("scan_id")
+    directory, err = scan_dir(scan_id)
+    if err:
+        return _tool_error(err)
+
+    artifacts, errors = import_map.artifact_hashes(directory, open_contained)
+    if errors:
+        return _tool_error("; ".join(errors))
+    if not artifacts:
+        return _tool_error(
+            "scan %r has no report files yet: none of %s is in the run directory"
+            % (scan_id, ", ".join(import_map.ARTIFACT_NAMES)))
+    return _tool_ok({"scan_id": scan_id, "artifacts": artifacts})
+
+
 # Tools that do something, by name. A tool missing here answers "not implemented"
 # rather than being silently absent from the dispatch.
 TOOL_HANDLERS = {
     "scan_start": tool_scan_start,
     "scan_status": tool_scan_status,
+    "findings": tool_findings,
+    "report": tool_report,
     "cancel": tool_cancel,
 }
 
@@ -785,7 +844,10 @@ def handle_tools_call(msg_id, params):
     handler = TOOL_HANDLERS.get(name)
     if handler is not None:
         return _result(msg_id, handler(arguments))
-    task = NOT_IMPLEMENTED_UNTIL[name]
+    task = NOT_IMPLEMENTED_UNTIL.get(name)
+    if task is None:
+        # Listed but unrouted: a defect in this file, not in the caller.
+        return _error(msg_id, -32603, "tool %r is listed with no handler and no phase" % (name,))
     return _result(msg_id, _text(
         "%s is not implemented yet (021 %s). This bridge starts nothing until it is." % (name, task),
         True,

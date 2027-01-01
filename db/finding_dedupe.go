@@ -9,6 +9,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -53,4 +55,41 @@ func (d *DB) FindDedupeCandidates(ctx context.Context, key string, taskID, exclu
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// LinkRootCause records the 020 root-cause key on a candidate and points it at
+// the earliest finding in the same task that already carries it (021 T025).
+//
+// This is the same key the review path uses, so an imported finding and a
+// reported one meet in the same place: the importer does not get its own notion
+// of "the same defect". A task id of 0 has nothing to compare against and only
+// stores the key.
+func (d *DB) LinkRootCause(ctx context.Context, findingID, taskID int64, key string) (int64, error) {
+	if key == "" || findingID <= 0 {
+		return 0, nil
+	}
+	if _, err := d.Exec(
+		`UPDATE findings SET root_cause_key=$2 WHERE id=$1 AND COALESCE(root_cause_key,'')=''`,
+		findingID, key); err != nil {
+		return 0, err
+	}
+	if taskID <= 0 {
+		return 0, nil
+	}
+	var canonical int64
+	err := d.QueryRow(
+		`SELECT id FROM findings WHERE task_id=$1 AND root_cause_key=$2 AND id <> $3 ORDER BY id LIMIT 1`,
+		taskID, key, findingID).Scan(&canonical)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	if _, err := d.Exec(
+		`UPDATE findings SET canonical_finding_id=$2, dedupe_model='exact-root-cause', dedupe_reason=$3 WHERE id=$1`,
+		findingID, canonical, fmt.Sprintf("same root-cause key as finding %d", canonical)); err != nil {
+		return 0, err
+	}
+	return canonical, nil
 }
