@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "dev": "npm run build && electron . --dev",
-"test": "tsc -p test/tsconfig.json && node --test .test-dist/test/certpin.test.js .test-dist/test/session-tokens.test.js .test-dist/test/portfinder.test.js .test-dist/test/portable.test.js",
+    "test": "tsc -p test/tsconfig.json && node --test .test-dist/test/certpin.test.js .test-dist/test/session-tokens.test.js .test-dist/test/portfinder.test.js .test-dist/test/portable.test.js .test-dist/test/proxy-auth.test.js",
     "dist": "npm run build && electron-builder --win nsis",
     "dist:nsis": "npm run build && electron-builder --win nsis",
     "dist:portable": "npm run build && electron-builder --win dir && powershell -NoProfile -ExecutionPolicy Bypass -File build/package-portable.ps1"
