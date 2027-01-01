@@ -42,7 +42,7 @@ func TestStrixScanRefusals(t *testing.T) {
 		wantInMsg string
 	}{
 		{"off by default", StrixConfig{}, req, "enabled", "off"},
-		{"blocked policy", StrixConfig{Enabled: true, Policy: StrixPolicyBlocked}, req, "policy", "blocked policy refuses every scan"},
+		{"blocked policy", StrixConfig{Enabled: true, Policy: StrixPolicyBlocked}, req, "policy", "blocked policy refuses every bridge call"},
 		{"proxied is not built", StrixConfig{Enabled: true, Policy: StrixPolicyProxied}, req, "policy", "not implemented yet"},
 		{"no targets", enabled, StrixScanRequest{TaskID: 7, ScopeAssertion: "x"}, "target", "at least one target"},
 		{"no scope assertion", enabled, StrixScanRequest{TaskID: 7, Targets: []string{"lab.example.test"}}, "assertion", "scope assertion"},
