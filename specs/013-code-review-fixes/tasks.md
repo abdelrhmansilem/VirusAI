@@ -69,13 +69,27 @@
 - [x] Embed Swagger UI at /api/docs
 
 ### T3.2: E2E Playwright Tests (FR-10)
-- [ ] Create web/e2e/ directory
-- [ ] auth.setup.ts
-- [ ] task-crud.spec.ts
-- [ ] finding-flow.spec.ts
-- [ ] intercept-flow.spec.ts
-- [ ] llm-config.spec.ts
-- [ ] Add npm run test:e2e script
+- [x] Create web/e2e/ directory
+- [x] auth.setup.ts
+- [x] task-crud.spec.ts
+- [x] finding-flow.spec.ts
+- [x] intercept-flow.spec.ts
+- [x] llm-config.spec.ts
+- [x] Add npm run test:e2e script
+**T3.2 verified end to end (2027-01-01).** `web/e2e/` holds `auth.setup.ts` and four specs, `web/playwright.config.ts` drives them, and `npm run test:e2e` is `playwright test`. Run against a live pair (engine on 127.0.0.1:8790 with its own postgres, `next dev` on :3000 proxying `/api` to it, admin password set through `POST /api/auth/init`):
+
+```
+VIRUSAI_ADMIN_PASSWORD=... VIRUSAI_E2E_BASE_URL=http://127.0.0.1:3000 npx playwright test
+13 passed (21.7s)
+```
+
+Two things had to be fixed for that to be true, and both are in this PR:
+
+- **The suite could not run at all on a clean tree.** `playwright.config.ts` set `use.storageState` globally, so the `setup` project inherited the session file it exists to create and died with `Error reading storage state from e2e/.auth/user.json` before any spec ran. The setup project now starts with an empty state.
+- **Three of the five specs asserted nothing.** `task-crud.spec.ts` filled fields inside `if (await btn.isVisible())` and never checked a result; `finding-flow.spec.ts` asserted `body` was visible, which is true of an error page; `intercept-flow.spec.ts` went to `/ide` and looked for a proxy tab that is not there (the workbench is `/function/proxy`). They now assert the real surface - the findings views and counters, the workbench's four views, and the engine's own refusals: "Please fill in the description and goal", "goal is too short to carry a testable objective (min 80 chars)", and the repeater's "Repeater is fail-closed. Select the task that owns this target before sending a request." - plus a signed-out visitor being sent to `/login`.
+
+`web/e2e/.auth/`, `web/test-results/` and `web/playwright-report/` are gitignored so a run leaves nothing behind.
+
 
 ### T3.3: Prometheus Metrics (FR-11)
 - [x] Create server/metrics.go

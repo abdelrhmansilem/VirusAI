@@ -97,3 +97,8 @@ skills/*/scripts/node_modules/
 
 # Go build output from `go build ./cmd/skillimport` in the repo root
 /skillimport
+
+# Playwright e2e session and run output
+web/e2e/.auth/
+web/test-results/
+web/playwright-report/

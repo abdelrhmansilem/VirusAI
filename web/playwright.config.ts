@@ -28,7 +28,10 @@ export default defineConfig({
     video: "off",
   },
   projects: [
-    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    // The setup project signs in; it cannot inherit the session file it is
+    // about to write. Inheriting it made the suite fail on a clean checkout with
+    // "Error reading storage state" before any spec ran.
+    { name: "setup", testMatch: /auth\.setup\.ts/, use: { storageState: { cookies: [], origins: [] } } },
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"] },
   ],
 });
