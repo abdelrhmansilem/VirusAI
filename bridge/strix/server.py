@@ -23,8 +23,16 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
+import subprocess
 import sys
+import time
+
+# The bridge imports its scope rules from the file beside it, whatever the working
+# directory is when it is spawned.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import scope  # noqa: E402  (path set above)
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "strix-bridge"
@@ -114,12 +122,37 @@ TOOLS = [
 # pretending: T017 is named because the spec names it, and the rest point at the
 # phase rather than inventing a number.
 NOT_IMPLEMENTED_UNTIL = {
-    "scan_start": "phase 4",
     "findings": "phase 5",
     "report": "phase 5",
 }
 
 TOOL_NAMES = [t["name"] for t in TOOLS]
+
+# The engine binary is a NAME, never a shell string: the bridge resolves it on
+# PATH and passes it argv directly, so there is no shell to inject into.
+BINARY_ENV = "STRIX_BINARY"
+DEFAULT_BINARY = "strix"
+
+# The policy the bridge enforces (021 FR-005). Required: the bridge has no
+# defaults of its own, and an empty value is refused as unknown rather than
+# guessed at.
+POLICY_ENV = "STRIX_BRIDGE_POLICY"
+
+# The allowlist file: one entry per line, `#` starts a comment.
+ALLOWLIST_ENV = "STRIX_BRIDGE_ALLOWLIST"
+
+# Where the audit rows live: under the run root, NOT inside a scan's directory.
+# The engine runs as the same user with its working directory inside its own run
+# directory, so a file there is a file it can delete - and a cancellation record
+# the cancelled process can remove is not a record.
+AUDIT_DIR_NAME = ".audit"
+
+# How long a start waits to see whether the engine is still there, so a binary
+# that exits immediately is reported as exited rather than as a running scan.
+START_SETTLE_SECONDS = 0.5
+
+# How long a cancel waits after SIGTERM before it sends SIGKILL.
+CANCEL_GRACE_SECONDS = 5.0
 
 # Where the bridge keeps run directories, one per scan. Set by the operator; the
 # bridge never guesses a home directory, because a guessed root is a root that
@@ -262,6 +295,20 @@ def read_json_file(base_dir, relative_path):
     return value, info, None
 
 
+def tool_scan_start(arguments):
+    """scan_start: check the scope, then start the engine in its own process group."""
+    scan_id = arguments.get("scan_id")
+    if not isinstance(scan_id, str) or not SCAN_ID_RE.match(scan_id):
+        return _tool_error("invalid scan id %r: it must be letters, digits, dot, underscore or hyphen, starting with a letter or digit" % (scan_id,))
+    targets = arguments.get("targets")
+    if not isinstance(targets, list):
+        return _tool_error("targets must be a list of hosts or URLs")
+    payload, err = spawn_scan(scan_id, targets, arguments.get("scope_assertion"))
+    if err:
+        return _tool_error(err)
+    return _tool_ok(payload)
+
+
 def tool_scan_status(arguments):
     """scan_status: read the run directory, change nothing (021 FR-008)."""
     scan_id = arguments.get("scan_id")
@@ -299,11 +346,23 @@ def tool_scan_status(arguments):
     # Ownership and liveness (021 T018): a run.json that says "running" with a
     # pid that is gone is an orphan, and a live pid this bridge did not start is
     # reported and never touched. Neither is acted on here: this is a status read.
+    owned_record = OWNED_SCANS.get(scan_id)
     pid = read_pid(run)
+    if pid is None:
+        # The bridge's own start record carries the pid it started. Strix writes
+        # run.json; this file is ours, and a scan the bridge started is exactly
+        # the one whose process it can answer for.
+        start_record, _, start_err = read_json_file(directory, "bridge-start.json")
+        if start_err:
+            notes.append(start_err)
+        pid = read_pid(start_record)
     process = None
     if pid is not None:
-        alive = pid_alive(pid)
-        owned = scan_id in OWNED_SCANS
+        owned = owned_record is not None
+        if owned_record is not None and owned_record.get("process") is not None:
+            alive = owned_record["process"].poll() is None
+        else:
+            alive = pid_alive(pid)
         process = {"pid": pid, "alive": alive, "owned": owned}
         if state == "running" and not alive:
             notes.append("run.json says running but process %d is not alive: this scan is orphaned" % pid)
@@ -328,9 +387,25 @@ def tool_scan_status(arguments):
     return _tool_ok(payload)
 
 
+def proc_state(pid):
+    """The kernel's state letter for a pid, or None when it cannot be read."""
+    try:
+        with open("/proc/%d/stat" % pid, "r", encoding="utf-8") as handle:
+            # The command name is in parentheses and may contain spaces, so the
+            # state is the first field after the last closing paren.
+            return handle.read().rsplit(")", 1)[-1].split()[0]
+    except (OSError, IndexError):
+        return None
+
+
 def pid_alive(pid):
-    """Whether a pid exists right now. PermissionError means it exists and is not
-    ours to signal - still alive, which is what this answers."""
+    """Whether a pid is a running process right now.
+
+    PermissionError means it exists and is not ours to signal - still alive. A
+    zombie is not: it has exited and is only waiting to be reaped, and a killed
+    engine's descendants are usually zombies because their parent is gone. Reading
+    "alive" for one would make a stopped scan look like it is still running.
+    """
     if not isinstance(pid, int) or pid <= 0:
         return False
     try:
@@ -338,10 +413,10 @@ def pid_alive(pid):
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        return proc_state(pid) != "Z"
     except OSError:
         return False
-    return True
+    return proc_state(pid) != "Z"
 
 
 def read_pid(run):
@@ -357,6 +432,225 @@ def read_pid(run):
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
         return None
     return pid
+
+
+def read_allowlist_file():
+    """The operator's allowlist file, parsed. Returns (allowlist, error)."""
+    path = os.environ.get(ALLOWLIST_ENV, "").strip()
+    if not path:
+        return None, "%s is not set: the bridge has no allowlist to check a target against" % ALLOWLIST_ENV
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        return None, "cannot read %s: %s" % (path, exc)
+    entries = []
+    for line in raw.split("\n"):
+        entry = line.split("#", 1)[0].strip()
+        if entry:
+            entries.append(entry)
+    try:
+        return scope.Allowlist.parse(entries), None
+    except scope.ScopeRefusal as exc:
+        return None, exc.reason
+
+
+def policy():
+    return os.environ.get(POLICY_ENV, "").strip()
+
+
+def spawn_scan(scan_id, targets, scope_assertion):
+    """Start one engine run in its own process group, or refuse. Returns (payload, error).
+
+    Order matters and is the whole point of 021 FR-006: the scope check runs
+    before anything is created or started, so a refused scan leaves no directory
+    and no process behind.
+    """
+    root, err = run_root()
+    if err:
+        return None, err
+    allowlist, err = read_allowlist_file()
+    if err:
+        return None, err
+    try:
+        scope.check(targets, scope_assertion, policy(), allowlist)
+    except scope.ScopeRefusal as exc:
+        return None, exc.reason
+
+    directory = os.path.join(root, scan_id)
+    if os.path.exists(directory):
+        return None, "scan %r already has a run directory" % (scan_id,)
+    binary = os.environ.get(BINARY_ENV, "").strip() or DEFAULT_BINARY
+
+    try:
+        os.mkdir(directory, 0o700)
+    except OSError as exc:
+        return None, "cannot create the run directory for %r: %s" % (scan_id, exc)
+
+    argv = [binary, "-n"] + list(targets)
+    log_path = os.path.join(directory, "strix.log")
+    try:
+        with open(log_path, "wb") as log:
+            process = subprocess.Popen(
+                argv,
+                cwd=directory,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                # Its own session and process group: this is what lets cancel stop
+                # the engine AND everything it started, and nothing outside it.
+                start_new_session=True,
+                close_fds=True,
+            )
+    except OSError as exc:
+        # Nothing started, so nothing is left to own: remove the directory this
+        # call created and report.
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
+        return None, "cannot start %s: %s" % (binary, exc)
+
+    # A binary that exits at once (a wrapper, a bad path that still execs) must
+    # not be reported as a running scan. Give it a moment, then say what it is.
+    state = "running"
+    exit_code = None
+    deadline = time.time() + START_SETTLE_SECONDS
+    while time.time() < deadline:
+        code = process.poll()
+        if code is not None:
+            state = "exited"
+            exit_code = code
+            break
+        time.sleep(0.02)
+
+    started_at = time.time()
+    try:
+        pgid = os.getpgid(process.pid)
+    except ProcessLookupError:
+        # It exited between the spawn and here. start_new_session made it its own
+        # group leader, so its pid is the group it would have led.
+        pgid = process.pid
+    record = {
+        "scan_id": scan_id,
+        "pid": process.pid,
+        "pgid": pgid,
+        "started_at": started_at,
+        "argv": argv,
+        "scope_assertion": scope_assertion,
+        "policy": policy(),
+        # The Popen handle, so the bridge can reap its own child: a killed child
+        # that nobody waits for stays a zombie, and a zombie answers "alive" to a
+        # signal-0 check. In memory only, never in the record file.
+        "process": process,
+    }
+    if state == "running":
+        OWNED_SCANS[scan_id] = record
+    # The bridge's own record, beside Strix's files and never in run.json, which
+    # belongs to Strix. A restart reads it to know a scan exists at all.
+    record_written = True
+    try:
+        with open(os.path.join(directory, "bridge-start.json"), "w", encoding="utf-8") as handle:
+            json.dump({k: v for k, v in record.items() if k != "process"}, handle, sort_keys=True)
+    except OSError as exc:
+        # A running engine is not made uncancellable by a failed bookkeeping
+        # write: ownership is in memory, and it is what the stop uses.
+        record_written = False
+        record_error = str(exc)
+    payload = {"scan_id": scan_id, "pid": record["pid"], "pgid": record["pgid"], "run_dir": directory, "state": state,
+               "start_record_written": record_written}
+    if not record_written:
+        payload["start_record_error"] = record_error
+    if exit_code is not None:
+        payload["exit_code"] = exit_code
+    return payload, None
+
+
+def _wait_or_kill(process, pgid, sig):
+    """Signal the group, then wait for our own child to be reaped. True if it exited."""
+    try:
+        os.killpg(pgid, sig)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        return False
+    if process is None:
+        # No handle (a record written by an older run): fall back to the pid, and
+        # accept that a zombie would read as alive.
+        deadline = time.time() + CANCEL_GRACE_SECONDS
+        while time.time() < deadline and pid_alive(pgid):
+            time.sleep(0.05)
+        return not pid_alive(pgid)
+    try:
+        process.wait(timeout=CANCEL_GRACE_SECONDS)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def write_audit(root, scan_id, audit):
+    """Append the row under the run root. Returns None or the reason it failed."""
+    directory = os.path.join(root, AUDIT_DIR_NAME)
+    try:
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        with open(os.path.join(directory, scan_id + ".jsonl"), "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(audit, sort_keys=True) + "\n")
+    except OSError as exc:
+        return str(exc)
+    return None
+
+
+def stop_scan(scan_id):
+    """Stop an owned scan's process group, then record it. Returns (payload, error).
+
+    The stop comes first and does not depend on the filesystem: ownership is what
+    the bridge holds in memory, and the engine runs as the same user with its
+    working directory inside its own run directory, so a directory it can delete
+    must not be able to block its own cancellation.
+    """
+    record = OWNED_SCANS.get(scan_id)
+    if record is None:
+        return None, ("scan %r was not started by this bridge, so there is nothing of ours to stop "
+                      "(this bridge starts no scans yet: 021 T018 owns process ownership)" % (scan_id,))
+
+    pgid = record.get("pgid") or record["pid"]
+    signalled = "SIGTERM"
+    # One place sends the signals: the duplicate group kill that used to sit here
+    # made a mutation test pass that should have failed, because the group was
+    # already signalled before the helper under test ran.
+    process = record.get("process")
+    stopped = _wait_or_kill(process, pgid, signal.SIGTERM)
+    if not stopped:
+        signalled = "SIGKILL"
+        stopped = _wait_or_kill(process, pgid, signal.SIGKILL)
+
+    # Ownership is released whatever happened next: a scan the bridge has stopped
+    # is not "ours to stop" any more, and a failed audit write must not leave a
+    # dead scan owned.
+    OWNED_SCANS.pop(scan_id, None)
+
+    audit = {
+        "at": time.time(),
+        "scan_id": scan_id,
+        "action": "cancel",
+        "pid": record["pid"],
+        "pgid": pgid,
+        "signal": signalled,
+        "stopped": stopped,
+    }
+    # The row is written even when the process would not die: a cancellation that
+    # failed is exactly what an operator has to see. A failed write is reported in
+    # the payload rather than raised, because the stop itself already happened.
+    root, root_err = run_root()
+    if root_err:
+        audit["audit_written"] = False
+        audit["audit_error"] = root_err
+    elif (write_err := write_audit(root, scan_id, audit)) is not None:
+        audit["audit_written"] = False
+        audit["audit_error"] = "the audit row could not be written: %s" % (write_err,)
+    else:
+        audit["audit_written"] = True
+    return audit, None
 
 
 # Scans this process started, by id. This is the only thing cancel may act on,
@@ -380,19 +674,16 @@ def tool_cancel(arguments):
     scan_id = arguments.get("scan_id")
     if not isinstance(scan_id, str) or not SCAN_ID_RE.match(scan_id):
         return _tool_error("invalid scan id %r: it must be letters, digits, dot, underscore or hyphen, starting with a letter or digit" % (scan_id,))
-    if scan_id not in OWNED_SCANS:
-        return _tool_error(
-            "scan %r was not started by this bridge, so there is nothing of ours to stop "
-            "(this bridge starts no scans yet: 021 T018 owns process ownership)" % (scan_id,)
-        )
-    # Unreachable until T018 registers an owned scan. Kept explicit rather than
-    # absent so the refusal above is the only behaviour that can happen now.
-    return _tool_error("stopping an owned scan is not implemented yet (021 T018)")
+    audit, err = stop_scan(scan_id)
+    if err:
+        return _tool_error(err)
+    return _tool_ok(audit)
 
 
 # Tools that do something, by name. A tool missing here answers "not implemented"
 # rather than being silently absent from the dispatch.
 TOOL_HANDLERS = {
+    "scan_start": tool_scan_start,
     "scan_status": tool_scan_status,
     "cancel": tool_cancel,
 }

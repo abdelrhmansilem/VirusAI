@@ -225,10 +225,10 @@ func TestStrixBridgeToolsRefuseUntilImplemented(t *testing.T) {
 	c.initialize()
 	// scan_status is implemented (T016) and is covered by its own tests; the rest
 	// are still stubs, and a stub must never answer as if it had run something.
-	// scan_status (T016) and cancel (T017) are implemented and have their own
+	// scan_start, scan_status and cancel are implemented and have their own
 	// tests; the rest are still stubs, and a stub must never answer as if it had
 	// run something.
-	for _, name := range []string{"scan_start", "findings", "report"} {
+	for _, name := range []string{"findings", "report"} {
 		res, rpcErr := c.call("tools/call", map[string]any{"name": name, "arguments": map[string]any{}})
 		if rpcErr != "" {
 			t.Fatalf("%s returned a protocol error instead of a tool result: %s", name, rpcErr)
