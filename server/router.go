@@ -279,6 +279,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "POST /api/settings/web-search/test", s.testWebSearch)
 	// 021 T001/T002: the external engine preflight, read-only. Enabling it is a settings write.
 	handleRoute(mux, "GET /api/settings/strix", s.strixPreflightHandler)
+	// 021 T004: enabling is this write and nothing else, and it registers or
+	// unregisters the bridge in the same request.
+	handleRoute(mux, "PUT /api/settings/strix", s.strixSettingsHandler)
 	handleRoute(mux, "GET /api/report", s.getReport)
 	handleRoute(mux, "GET /api/chat/mentions", s.searchChatMentions)
 	handleRoute(mux, "POST /api/chat", s.chat)
