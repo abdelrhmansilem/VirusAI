@@ -169,9 +169,43 @@ SCAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # them: a 2 GiB run.json would take the bridge down instead of answering.
 MAX_STATUS_BYTES = 8 * 1024 * 1024
 
+# What the engine's exit code means (021 T019, from the upstream CLI contract):
+# 0 clean, 1 error, 2 findings. Anything else is reported as unknown rather than
+# folded into one of the three.
+EXIT_MEANINGS = {0: "clean", 1: "error", 2: "findings"}
+
+# How much of the engine's stderr an error answer carries.
+STDERR_TAIL_LINES = 20
+
 # The five states the spec names (021 spec: scan_status reports queued, running,
 # completed, failed or cancelled).
 KNOWN_STATES = ("queued", "running", "completed", "failed", "cancelled")
+
+
+def outcome_for(exit_code):
+    """The meaning of an exit code, or None when there is no code to read."""
+    if exit_code is None:
+        return None
+    return EXIT_MEANINGS.get(exit_code, "unknown(%d)" % (exit_code,))
+
+
+def stderr_tail(directory):
+    """The last lines the engine wrote to stderr, read-only and bounded.
+
+    Only for an error answer: a clean run's stderr is not something an operator
+    needs in a status payload, and a bounded read keeps a chatty engine from
+    turning a status call into a copy of its log.
+    """
+    handle, err = open_contained(directory, "strix.err.log")
+    if err or handle is None:
+        return []
+    try:
+        with handle:
+            raw = handle.read(MAX_STATUS_BYTES)
+    except OSError:
+        return []
+    lines = raw.decode("utf-8", "replace").splitlines()
+    return lines[-STDERR_TAIL_LINES:]
 
 
 def _tool_error(message):
@@ -369,6 +403,11 @@ def tool_scan_status(arguments):
         if alive and not owned:
             notes.append("process %d is alive but this bridge did not start it: reported, never stopped" % pid)
 
+    exit_code = None
+    if owned_record is not None and owned_record.get("process") is not None:
+        exit_code = owned_record["process"].poll()
+    outcome = outcome_for(exit_code)
+
     files = []
     if run_info:
         files.append(dict(name="run.json", **run_info))
@@ -383,7 +422,13 @@ def tool_scan_status(arguments):
         "process": process,
         "files": files,
         "notes": notes,
+        "exit_code": exit_code,
+        "outcome": outcome,
     }
+    if outcome == "error":
+        # Only an error carries the tail: a clean run's stderr is not something an
+        # operator needs, and a findings run is about the findings.
+        payload["stderr_tail"] = stderr_tail(directory)
     return _tool_ok(payload)
 
 
@@ -488,15 +533,16 @@ def spawn_scan(scan_id, targets, scope_assertion):
         return None, "cannot create the run directory for %r: %s" % (scan_id, exc)
 
     argv = [binary, "-n"] + list(targets)
-    log_path = os.path.join(directory, "strix.log")
+    out_path = os.path.join(directory, "strix.log")
+    err_path = os.path.join(directory, "strix.err.log")
     try:
-        with open(log_path, "wb") as log:
+        with open(out_path, "wb") as out, open(err_path, "wb") as err:
             process = subprocess.Popen(
                 argv,
                 cwd=directory,
                 stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=log,
+                stdout=out,
+                stderr=err,
                 # Its own session and process group: this is what lets cancel stop
                 # the engine AND everything it started, and nothing outside it.
                 start_new_session=True,
@@ -544,8 +590,10 @@ def spawn_scan(scan_id, targets, scope_assertion):
         # signal-0 check. In memory only, never in the record file.
         "process": process,
     }
-    if state == "running":
-        OWNED_SCANS[scan_id] = record
+    # Registered even when it has already exited: the bridge still knows what it
+    # ran and how it ended, which is what scan_status reports. Ownership here is
+    # "we started this", not "it is alive".
+    OWNED_SCANS[scan_id] = record
     # The bridge's own record, beside Strix's files and never in run.json, which
     # belongs to Strix. A restart reads it to know a scan exists at all.
     record_written = True
@@ -563,6 +611,7 @@ def spawn_scan(scan_id, targets, scope_assertion):
         payload["start_record_error"] = record_error
     if exit_code is not None:
         payload["exit_code"] = exit_code
+        payload["outcome"] = outcome_for(exit_code)
     return payload, None
 
 
@@ -611,7 +660,11 @@ def stop_scan(scan_id):
     record = OWNED_SCANS.get(scan_id)
     if record is None:
         return None, ("scan %r was not started by this bridge, so there is nothing of ours to stop "
-                      "(this bridge starts no scans yet: 021 T018 owns process ownership)" % (scan_id,))
+                      "(ownership is per process: a scan started before a restart is reported, never stopped)"
+                      % (scan_id,))
+    if record.get("process") is not None and record["process"].poll() is not None:
+        return None, "scan %r already exited with code %d: there is nothing left to stop" % (
+            scan_id, record["process"].returncode)
 
     pgid = record.get("pgid") or record["pid"]
     signalled = "SIGTERM"
