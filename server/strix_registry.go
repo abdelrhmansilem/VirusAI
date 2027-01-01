@@ -27,13 +27,27 @@ const (
 	// `mcp__strix__` prefix comes from.
 	strixBridgeServerName = "strix"
 	// The bridge reads its own configuration from the environment, so the row
-	// carries exactly those variables and nothing else.
+	// carries exactly those variables and nothing else. Each name here is the
+	// bridge's own constant, not a spelling of ours: a row that says
+	// STRIX_BRIDGE_BINARY when the bridge reads STRIX_BINARY leaves the operator's
+	// strix_path unused and silently falls back to the binary on PATH.
+	// TestStrixBridgeEnvNamesAreTheOnesTheBridgeReads reads server.py and fails
+	// when these drift.
 	strixBridgeScriptEnv  = "STRIX_BRIDGE_SCRIPT"
 	strixBridgeRunRootEnv = "STRIX_BRIDGE_RUN_ROOT"
 	strixBridgePolicyEnv  = "STRIX_BRIDGE_POLICY"
-	strixBridgeBinaryEnv  = "STRIX_BRIDGE_BINARY"
+	strixBridgeBinaryEnv  = "STRIX_BINARY"
 	strixBridgeAllowlist  = "STRIX_BRIDGE_ALLOWLIST"
 )
+
+// strixBridgeEnvNames are the variables the row sets, so one test can hold them
+// against the bridge's own constants.
+func strixBridgeEnvNames() []string {
+	return []string{
+		strixBridgeRunRootEnv, strixBridgePolicyEnv,
+		strixBridgeBinaryEnv, strixBridgeAllowlist,
+	}
+}
 
 // strixBridgeScript is where server.py is, or "" when it cannot be found.
 func strixBridgeScript() string {
@@ -130,8 +144,16 @@ func (s *Server) SyncStrixBridge(ctx context.Context) (bool, string, error) {
 
 	row, err := s.strixBridgeRow(cfg)
 	if err != nil {
-		// Fail closed: an enabled capability that cannot be registered is not
-		// registered, and the reason is what the operator reads.
+		// Fail closed, including when a row from an earlier sync is still there:
+		// an enabled row whose configuration no longer builds would keep
+		// mcp__strix__* alive on the environment it was registered with, which is
+		// the opposite of failing closed.
+		if existing != nil && existing.Enabled {
+			existing.Enabled = false
+			if _, saveErr := s.m.pg.SaveMCP(existing); saveErr != nil {
+				return false, err.Error(), saveErr
+			}
+		}
 		return false, err.Error(), nil
 	}
 	if existing != nil {
@@ -192,19 +214,18 @@ func (s *Server) strixSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	write := func(key, value string) bool {
-		if err := pg.SetSetting(key, value); err != nil {
-			writeErr(w, http.StatusInternalServerError, err.Error())
-			return false
-		}
-		return true
-	}
-	if !write(settingStrixEnabled, fmt.Sprintf("%t", normalized.Enabled)) ||
-		!write(settingStrixPolicy, normalized.Policy) ||
-		!write(settingStrixDockerPath, normalized.DockerPath) ||
-		!write(settingStrixBinaryPath, normalized.BinaryPath) ||
-		!write(settingStrixProfile, normalized.ProviderProfile) ||
-		!write(settingStrixMaxConcurrent, fmt.Sprintf("%d", normalized.MaxConcurrent)) {
+	// One transaction for all six keys: a partial write would leave a
+	// configuration nobody chose, and the operator would be told only that the
+	// request failed.
+	if err := pg.SetSettings(map[string]string{
+		settingStrixEnabled:       fmt.Sprintf("%t", normalized.Enabled),
+		settingStrixPolicy:        normalized.Policy,
+		settingStrixDockerPath:    normalized.DockerPath,
+		settingStrixBinaryPath:    normalized.BinaryPath,
+		settingStrixProfile:       normalized.ProviderProfile,
+		settingStrixMaxConcurrent: fmt.Sprintf("%d", normalized.MaxConcurrent),
+	}); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 

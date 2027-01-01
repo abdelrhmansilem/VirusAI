@@ -1,6 +1,9 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+	"sort"
+)
 
 // Settings is a tiny key-value store for global app config the UI toggles at
 // runtime (e.g. traffic_capture). Missing keys fall back to caller defaults.
@@ -41,6 +44,41 @@ func (d *DB) SetSetting(key, value string) error {
 INSERT INTO settings(key, value) VALUES ($1, $2)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, key, value)
 	return err
+}
+
+// SetSettings upserts several settings as one unit: either every value lands or
+// none does. A caller that writes six keys one at a time can fail in the middle
+// and leave a configuration nobody chose, which is worse than a clean failure.
+func (d *DB) SetSettings(values map[string]string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys) // one order, so two callers cannot deadlock on the rows
+	sealed := make(map[string]string, len(values))
+	for _, key := range keys {
+		value, err := sealSetting(key, values[key])
+		if err != nil {
+			return err
+		}
+		sealed[key] = value
+	}
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, key := range keys {
+		if _, err := tx.Exec(`
+INSERT INTO settings(key, value) VALUES ($1, $2)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, key, sealed[key]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // InsertSettingIfAbsent writes only when the key does not exist yet; an existing key is

@@ -125,6 +125,22 @@ func TestToolsRegisteredWhenEnabled(t *testing.T) {
 		t.Fatalf("%d enabled strix rows, want one", len(rows))
 	}
 
+	// The row's environment is the bridge's contract: the names must be the ones
+	// server.py reads, or the operator's strix_path is silently ignored and the
+	// engine falls back to whatever is on PATH.
+	var env map[string]string
+	if err := json.Unmarshal(rows[0].Env, &env); err != nil {
+		t.Fatalf("the row's env is not a string map: %v", err)
+	}
+	for _, name := range strixBridgeEnvNames() {
+		if _, ok := env[name]; !ok && name != strixBridgeAllowlist {
+			t.Fatalf("the row does not carry %s: %v", name, env)
+		}
+	}
+	if _, ok := env[strixBridgeBinaryEnv]; !ok {
+		t.Fatalf("the row does not carry the binary variable %s: %v", strixBridgeBinaryEnv, env)
+	}
+
 	client, err := connectMCP(context.Background(), rows[0])
 	if err != nil {
 		t.Fatalf("the registered bridge did not connect: %v", err)
@@ -270,5 +286,82 @@ func TestStrixSettingsWriteRefusesAnUnknownPolicy(t *testing.T) {
 	}
 	if rows := enabledStrixRows(t, d); len(rows) != 0 {
 		t.Fatalf("%d enabled rows after a refused write", len(rows))
+	}
+	// Nothing was written either: the refusal comes before the transaction, so a
+	// rejected request cannot leave half a configuration behind.
+	if _, ok, _ := d.GetSetting(settingStrixEnabled); ok {
+		t.Fatal("a refused write stored strix.enabled anyway")
+	}
+}
+
+// The row's variable names must be the bridge's own. This reads server.py and
+// compares, so a rename on either side fails here instead of silently leaving
+// the operator's strix_path unused.
+func TestStrixBridgeEnvNamesAreTheOnesTheBridgeReads(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("..", "bridge", "strix", "server.py"))
+	if err != nil {
+		t.Fatalf("cannot read the bridge: %v", err)
+	}
+	declared := map[string]bool{}
+	for _, line := range strings.Split(string(source), "\n") {
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		value := strings.Trim(strings.TrimSpace(parts[1]), `"'`)
+		if !strings.HasPrefix(value, "STRIX") {
+			continue
+		}
+		declared[value] = true
+	}
+	for _, name := range strixBridgeEnvNames() {
+		if name == strixBridgeAllowlist {
+			// Optional: the row only sets it when the operator configured one.
+			if !declared[name] {
+				t.Fatalf("%s is not a variable the bridge reads", name)
+			}
+			continue
+		}
+		if !declared[name] {
+			t.Fatalf("%s is not a variable the bridge reads (it declares %v)", name, declared)
+		}
+	}
+}
+
+// An enabled row whose configuration stops building must not stay enabled: that
+// is a row still expanding into mcp__strix__* on an environment nobody chose.
+func TestRegistrationFailsClosedWhenTheConfigBreaks(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed - the bridge cannot be spawned")
+	}
+	script, _ := filepath.Abs(filepath.Join("..", "bridge", "strix", "server.py"))
+	t.Setenv(strixBridgeScriptEnv, script)
+	t.Setenv(strixBridgeRunRootEnv, t.TempDir())
+
+	d, s := strixRegistryFixture(t)
+	if err := d.SetSetting(settingStrixEnabled, "true"); err != nil {
+		t.Fatal(err)
+	}
+	if registered, reason, _ := s.SyncStrixBridge(context.Background()); !registered {
+		t.Fatalf("could not enable first: %s", reason)
+	}
+	if rows := enabledStrixRows(t, d); len(rows) != 1 {
+		t.Fatalf("%d enabled rows after enabling", len(rows))
+	}
+
+	// The operator's run root goes away while the capability stays enabled.
+	t.Setenv(strixBridgeRunRootEnv, "")
+	registered, reason, err := s.SyncStrixBridge(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if registered {
+		t.Fatal("a row that cannot be rebuilt was reported as registered")
+	}
+	if !strings.Contains(reason, strixBridgeRunRootEnv) {
+		t.Fatalf("reason = %q, want it to name %s", reason, strixBridgeRunRootEnv)
+	}
+	if rows := enabledStrixRows(t, d); len(rows) != 0 {
+		t.Fatalf("%d enabled rows survived a failed rebuild", len(rows))
 	}
 }
