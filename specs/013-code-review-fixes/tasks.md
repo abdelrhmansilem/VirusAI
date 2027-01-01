@@ -83,6 +83,8 @@ VIRUSAI_ADMIN_PASSWORD=... VIRUSAI_E2E_BASE_URL=http://127.0.0.1:3000 npx playwr
 13 passed (21.7s)
 ```
 
+**This run was local, and no CI job runs this suite.** The web job builds and lints but brings up neither the engine nor postgres, which the specs need, and the token this work is pushed with cannot push `.github/workflows/` at all - so wiring the suite into CI is not something this PR could have done. Until that changes, a green web check says nothing about these 13 tests, and the three specs that asserted nothing were able to sit there precisely because nothing ran them.
+
 Two things had to be fixed for that to be true, and both are in this PR:
 
 - **The suite could not run at all on a clean tree.** `playwright.config.ts` set `use.storageState` globally, so the `setup` project inherited the session file it exists to create and died with `Error reading storage state from e2e/.auth/user.json` before any spec ran. The setup project now starts with an empty state.
