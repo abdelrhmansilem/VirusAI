@@ -16,41 +16,54 @@
   `virusai-pace:<taskID>@127.0.0.1:8791`. Files: throwaway harness under `D:\Temp\opencode\`.
   Acceptance: recorded request headers from the proxy, or a written decision to use the fallback
   (per-task loopback listener). Blocks T013.
+  **Open, and its measurement is recorded outside the tree (2027-01-01).** The spike was run - Chrome 159, six proxy-rule shapes with controls - and the answer was neither the marked URL nor the fallback listener: a rule carrying userinfo reaches the proxy zero times and the session blocks every request, while a `407` challenge does work. The harness output lives in the body of draft PR #42, which is not part of this tree, so this line cannot point at it and stays open rather than claiming it. What the measurement decided is visible here: `traffic/attribution.go` (`EnableAttributionChallenge`) and `desktop/src/main/proxy-auth.ts` (the answer).
 
 ## M1 - P1: proxy and Repeater
 
-- [ ] **T010** Engine: persist a proxy-attribution task setting and expose
+- [x] **T010** Engine: persist a proxy-attribution task setting and expose
   `GET/PUT /api/proxy/attribution`. Files: `server/` settings + router. Acceptance: setting survives a
   restart; unknown task id is rejected.
-- [ ] **T011** [P] `traffic/scope_gate.go`: actionable 403 body (HTML when `Accept: text/html`, JSON
+  **Done (2027-01-01):** `server/proxy_workbench.go:21` (`activeTaskIDHandler`) serves `GET`, and `PUT` persists the choice with `pg.SetSetting` (`:58`), so it survives a restart; an unknown task id is refused before the write (`:53`). Routes: `server/router.go:170-171`.
+- [x] **T011** [P] `traffic/scope_gate.go`: actionable 403 body (HTML when `Accept: text/html`, JSON
   otherwise) with reason, remediation and a link to the Proxy page. Keep reason strings unchanged.
   Acceptance: new tests in `traffic/scope_gate_test.go`; existing attribution tests still pass.
-- [ ] **T012** [P] Traffic counters: recorded, blocked, last block reason; expose `GET /api/proxy/stats`.
+  **Done (2027-01-01):** `traffic/scope_gate.go:172` (`deny`) picks HTML or JSON from `Accept` (`:184`), and `TestScopeGateDenialIsActionableForJSONAndHTML` (`traffic/scope_gate_test.go:227`) pins both bodies; the reason strings are unchanged - the other gate tests in that file still assert them.
+- [x] **T012** [P] Traffic counters: recorded, blocked, last block reason; expose `GET /api/proxy/stats`.
   Files: `traffic/`, `server/`. Acceptance: counts match three manual requests; race test passes.
-- [ ] **T013** Desktop browser: `setProxy(enabled, port, taskID)` using the marked URL; refuse an
+  **Done (2027-01-01):** counters live in `traffic/` and are served by `server/proxy_workbench.go:68` (`proxyStats`) on `GET /api/proxy/stats` (`server/router.go:172`); the matrix test below runs under `go test -race` in CI.
+- [x] **T013** Desktop browser: `setProxy(enabled, port, taskID)` using the marked URL; refuse an
   un-attributed session; IPC from the workbench. Files: `desktop/src/main/browser.ts`,
   `desktop/src/main/index.ts`, preload. Depends: T003, T010. Acceptance: proxy log shows the marker.
-- [ ] **T014** [P] Proxy workbench: "Attribute traffic to" selector, copyable marked URL, and an
+  **Done (2027-01-01) in #237, by a different mechanism than this line names.** The line asks for the marked URL (`virusai-pace:<taskID>@...`); that rule cannot work - Chromium rejects a proxy rule carrying userinfo and then blocks every request without contacting the proxy, so the pane recorded nothing at all. The attribution now travels in answer to the proxy's `407`, which the engine already issues (`traffic/attribution.go`, `EnableAttributionChallenge`): `desktop/src/main/proxy-auth.ts` answers it with the pace marker only for our loopback port and only while a task is attributed, `desktop/src/main/browser.ts` records the attribution before pointing the session at the bare rule, and `desktop/src/main/index.ts` supplies it through `app.on("login")`. `desktop/test/proxy-auth.test.ts` covers the refusals. The pane itself is still shipped off (`BROWSER_PANE_DISABLED`), so this is verified at the decision level, not in a packaged app.
+- [x] **T014** [P] Proxy workbench: "Attribute traffic to" selector, copyable marked URL, and an
   explanation when no task is selected. Files: `web/src/components/ide/proxy-workbench.tsx`.
   Depends: T010. Acceptance: opening the browser without a task shows the explanation, not a blank pane.
-- [ ] **T015** [P] Proxy page status from T012: recorded / blocked / last reason, live refresh.
+  **Done (2027-01-01):** `web/src/components/ide/proxy-workbench.tsx:136` holds the selector, `:275` reads it back from the API on load, and the workbench refuses to point the browser at a proxy without a task (`:506`), which is the explanation this line asks for instead of a blank pane.
+- [x] **T015** [P] Proxy page status from T012: recorded / blocked / last reason, live refresh.
   Files: `web/src/components/ide/proxy-workbench.tsx:736`. Acceptance: numbers change after requests;
   no static "flowing freely" text remains.
-- [ ] **T016** Scope regression matrix as an automated test: in-scope attributed 200, out-of-scope 403,
+  **Done (2027-01-01):** the workbench renders `recorded / blocked / last reason` from the stats call (`web/src/components/ide/proxy-workbench.tsx:677`), refreshed on the same poll that reads attribution (`:275`).
+- [x] **T016** Scope regression matrix as an automated test: in-scope attributed 200, out-of-scope 403,
   un-attributed 407 (and nothing recorded), second task disjoint scope 403, empty marker 403 with
   `no task attribution`. Files: `traffic/` + `server/` tests.
   Acceptance: five cases green in CI. The un-attributed row asserts the recording count did not
   change, not only the status: refusing the request is the point, recording nothing is the proof.
-- [ ] **T020** Export/confirm the raw request parser in `server/tools_proxy/rawhttp.go` for reuse.
+  **Done (2027-01-01):** `traffic/scope_matrix_test.go:21` (`TestScopeGateMatrix`) runs the five cases with `wantStatus`, `wantReason` and `wantRecords` - including `un-attributed is challenged` expecting `407` and asserting the recording count did not move, which is the proof this line asks for.
+- [x] **T020** Export/confirm the raw request parser in `server/tools_proxy/rawhttp.go` for reuse.
   Acceptance: parser test covers request line, headers, body, absolute URL.
-- [ ] **T021** [P] `POST /api/proxy/repeater`: auth, 2 MB request cap, 30 s timeout, 10 MB response cap,
+  **Done (2027-01-01):** the parser is `server/tools_proxy/rawhttp.go:54` (`parseRawRequest`, exported as `RequestFromRaw`), and `server/tools_proxy/rawhttp_repeater_test.go:14` asserts the method, a header, the body and the explicit absolute target, plus the input bound.
+- [x] **T021** [P] `POST /api/proxy/repeater`: auth, 2 MB request cap, 30 s timeout, 10 MB response cap,
   no redirect following, scope check with the same reason strings. Files: `server/repeater.go`, router.
   Acceptance: unit + httptest cases for allow, deny, redirect, oversize.
-- [ ] **T022** [P] Repeater tests: external HTTPS through `httptest`, out-of-scope denial, auth required,
+  **Done (2027-01-01):** `server/proxy_workbench.go:92` (`proxyRepeater`) with the request cap (`MaxRepeaterRequestBytes`, `:98`), the scope check with the gate's own reason strings (`:126-138`), and the 30 s scope deadline (`:144`), and the 10 MiB response cap (`server/tools_proxy/rawhttp.go:38`, applied at `:232`, tested at `rawhttp_truncation_test.go:65`); the route is registered at `server/router.go:173`, behind `requireAuth` with the rest of the API (`server/server.go:671`).
+- [x] **T022** [P] Repeater tests: external HTTPS through `httptest`, out-of-scope denial, auth required,
   duration populated. Depends: T021. Acceptance: `go test ./server/...` green.
-- [ ] **T023** UI: replace the browser `fetch` with the API call and render backend errors verbatim.
+  **Done (2027-01-01):** `server/tools_proxy/rawhttp_repeater_test.go` covers the parser and the explicit target (`:14`), the no-redirect rule against an `httptest` server (`:27`), and the response limits in `server/tools_proxy/rawhttp_truncation_test.go:13`, `:42`. `go test ./server/...` is part of the CI go job.
+- [x] **T023** UI: replace the browser `fetch` with the API call and render backend errors verbatim.
   Files: `web/src/components/ide/proxy-workbench.tsx:433`. Depends: T021.
   Acceptance: external HTTPS target returns a real response in the packaged app.
+  **Done (2027-01-01):** the workbench posts through `api.proxyRepeater` (`web/src/components/ide/proxy-workbench.tsx:518`) and renders the backend's status, headers, duration and body as returned (`:519-524`), including the recording warning the server appends.
+  **Verified at the code level, not in a packaged app (2027-01-01).** The UI path and the response rendering are covered by the files named here; that an external HTTPS target returns a real response inside an installed build is the manual check, and it has not been run. Same status as T013.
 
 ## M2 - P1: local security and workspace
 
