@@ -307,3 +307,60 @@ func TestRefusedRecordIsRecorded(t *testing.T) {
 		t.Fatalf("ledger row = %q/%q, want refused with the unknown metric named", status, reason)
 	}
 }
+
+// Two different records in one request both become candidates. A batch that
+// silently kept only the first would look like a clean import with half the
+// findings missing, which is the failure this test exists for.
+func TestTwoRecordsInOneImport(t *testing.T) {
+	d, s, taskID, scanID := strixImportFixture(t)
+	first := completeStrixRecord()
+	second := completeStrixRecord()
+	second.ExternalKey = "STRIX-0009"
+	second.Title = "Open redirect in /next"
+	second.Target = "https://lab.example.test/next"
+	second.CWE = "CWE-601"
+
+	res, err := s.ImportStrixFindings(context.Background(), StrixImportRequest{
+		ScanID:  scanID,
+		Records: []StrixImportRecord{first, second},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Created != 2 || len(res.FindingIDs) != 2 {
+		t.Fatalf("import result = %+v, want two created findings", res)
+	}
+	if res.Duplicates != 0 || res.Refused != 0 {
+		t.Fatalf("import result = %+v, want no duplicates and no refusals", res)
+	}
+
+	rows, err := d.Query(`SELECT name, found_by, lifecycle_state, task_id::text FROM findings WHERE task_id=$1 ORDER BY id`, taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name, foundBy, lifecycle, task string
+		if err := rows.Scan(&name, &foundBy, &lifecycle, &task); err != nil {
+			t.Fatal(err)
+		}
+		if foundBy != "tool" || lifecycle != "candidate" || task != strconv.FormatInt(taskID, 10) {
+			t.Fatalf("row %q = %q/%q/%q, want tool/candidate/%d", name, foundBy, lifecycle, task, taskID)
+		}
+		names = append(names, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 2 || names[0] != first.Title || names[1] != second.Title {
+		t.Fatalf("stored rows = %v, want both titles in order", names)
+	}
+	var ledger int
+	if err := d.QueryRow(`SELECT count(*) FROM external_scan_imports WHERE scan_id=$1 AND status='imported'`, scanID).Scan(&ledger); err != nil {
+		t.Fatal(err)
+	}
+	if ledger != 2 {
+		t.Fatalf("%d ledger rows, want one per record", ledger)
+	}
+}
