@@ -19,7 +19,11 @@ Standard library only: the bridge is spawned on machines that have python3 and
 nothing else, and a dependency here would be a dependency in the scan path.
 """
 
+import hashlib
 import json
+import os
+import re
+import stat
 import sys
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -107,17 +111,214 @@ TOOLS = [
 ]
 
 # Which task implements each tool. A call answers with this rather than
-# pretending: T016 and T017 are named because the spec names them, and the rest
-# point at the phase rather than inventing a number.
+# pretending: T017 is named because the spec names it, and the rest point at the
+# phase rather than inventing a number.
 NOT_IMPLEMENTED_UNTIL = {
     "scan_start": "phase 4",
-    "scan_status": "T016",
     "findings": "phase 5",
     "report": "phase 5",
     "cancel": "T017",
 }
 
 TOOL_NAMES = [t["name"] for t in TOOLS]
+
+# Where the bridge keeps run directories, one per scan. Set by the operator; the
+# bridge never guesses a home directory, because a guessed root is a root that
+# reads somebody else's scans.
+RUN_ROOT_ENV = "STRIX_BRIDGE_RUN_ROOT"
+
+# A scan id names a directory, so it is validated as one: letters, digits, dot,
+# underscore and hyphen, starting with a letter or digit, at most 64 characters.
+# "..", a slash, or a leading dot never pass, which is what keeps the read inside
+# the run root.
+SCAN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+# run.json and .state/agents.json are read whole, so a bound is part of reading
+# them: a 2 GiB run.json would take the bridge down instead of answering.
+MAX_STATUS_BYTES = 8 * 1024 * 1024
+
+# The five states the spec names (021 spec: scan_status reports queued, running,
+# completed, failed or cancelled).
+KNOWN_STATES = ("queued", "running", "completed", "failed", "cancelled")
+
+
+def _tool_error(message):
+    """A tool-level refusal: the call was understood and is not going to happen."""
+    return {"content": [{"type": "text", "text": message}], "isError": True}
+
+
+def _tool_ok(payload):
+    return {"content": [{"type": "text", "text": json.dumps(payload, sort_keys=True)}], "isError": False}
+
+
+def run_root():
+    """The configured run root, resolved, or an error string."""
+    root = os.environ.get(RUN_ROOT_ENV, "").strip()
+    if not root:
+        return None, "%s is not set: the bridge has no run root to read scans from" % RUN_ROOT_ENV
+    if not os.path.isdir(root):
+        return None, "%s does not exist: %s" % (RUN_ROOT_ENV, root)
+    return os.path.realpath(root), None
+
+
+def scan_dir(scan_id):
+    """The run directory for one scan, or an error string.
+
+    Two checks, because either alone is passable: the id must look like a name,
+    and the directory it resolves to must still be inside the run root after
+    symlinks are followed.
+    """
+    if not isinstance(scan_id, str) or not SCAN_ID_RE.match(scan_id):
+        return None, "invalid scan id %r: it must be letters, digits, dot, underscore or hyphen, starting with a letter or digit" % (scan_id,)
+    root, err = run_root()
+    if err:
+        return None, err
+    candidate = os.path.join(root, scan_id)
+    if not os.path.isdir(candidate):
+        return None, "no such scan %r under the run root" % (scan_id,)
+    real = os.path.realpath(candidate)
+    if real != os.path.join(root, scan_id) and not real.startswith(root + os.sep):
+        return None, "scan %r resolves outside the run root" % (scan_id,)
+    return real, None
+
+
+def open_contained(base_dir, relative_path):
+    """Open one file inside base_dir without following any symlink out of it.
+
+    The directory check alone is not enough, and this is the reason: a run
+    directory can be real while `run.json` inside it is a symlink to a file
+    anywhere on the machine. So the parent directory is resolved and required to
+    stay inside base_dir, and the file itself is opened with O_NOFOLLOW, which
+    refuses a symlink at the last component instead of following it.
+
+    Returns (file object, None) or (None, error). A missing file is
+    (None, None): the caller decides what an absent file means.
+    """
+    target = os.path.join(base_dir, relative_path)
+    parent = os.path.realpath(os.path.dirname(target))
+    if parent != base_dir and not parent.startswith(base_dir + os.sep):
+        return None, "%s resolves outside the scan directory" % relative_path
+    try:
+        # O_NONBLOCK matters as much as O_NOFOLLOW here: opening a FIFO read-only
+        # blocks until a writer appears, so without it a FIFO named run.json would
+        # hang the bridge before it ever reached the regular-file check.
+        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        # ELOOP is what O_NOFOLLOW gives for a symlink; any other refusal is
+        # reported the same way rather than retried another route.
+        return None, "%s cannot be opened inside the scan directory: %s" % (relative_path, exc)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            return None, "%s is not a regular file" % relative_path
+        if st.st_size > MAX_STATUS_BYTES:
+            os.close(fd)
+            return None, "%s is %d bytes, over the %d-byte limit for a status read" % (
+                relative_path, st.st_size, MAX_STATUS_BYTES)
+        handle = os.fdopen(fd, "rb")
+    except OSError as exc:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return None, "%s cannot be read: %s" % (relative_path, exc)
+    return handle, None
+
+
+def read_json_file(base_dir, relative_path):
+    """One JSON file from inside the scan directory, with its size and sha256.
+
+    Returns (value, info, error). Never written to.
+    """
+    handle, err = open_contained(base_dir, relative_path)
+    if err:
+        return None, None, err
+    if handle is None:
+        return None, None, None
+    with handle:
+        digest = hashlib.sha256()
+        chunks = []
+        total = 0
+        while True:
+            chunk = handle.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_STATUS_BYTES:
+                # The size was checked before reading; this covers a file that
+                # grew between the two.
+                return None, None, "%s grew past the %d-byte limit while being read" % (
+                    relative_path, MAX_STATUS_BYTES)
+            digest.update(chunk)
+            chunks.append(chunk)
+    raw = b"".join(chunks)
+    info = {"bytes": len(raw), "sha256": digest.hexdigest()}
+    try:
+        value = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        return None, info, "%s is not valid JSON: %s" % (relative_path, exc)
+    return value, info, None
+
+
+def tool_scan_status(arguments):
+    """scan_status: read the run directory, change nothing (021 FR-008)."""
+    scan_id = arguments.get("scan_id")
+    directory, err = scan_dir(scan_id)
+    if err:
+        return _tool_error(err)
+
+    run, run_info, err = read_json_file(directory, "run.json")
+    if err:
+        return _tool_error(err)
+    agents, agents_info, err = read_json_file(directory, os.path.join(".state", "agents.json"))
+    if err:
+        return _tool_error(err)
+
+    notes = []
+    state = None
+    if run is None:
+        # Nothing has been written yet: the only honest reading is that the scan
+        # has not started, which is what queued means here.
+        state = "queued"
+        notes.append("run.json is not present yet, so the scan has not started")
+    elif isinstance(run, dict):
+        for key in ("status", "state"):
+            value = run.get(key)
+            if isinstance(value, str) and value:
+                state = value
+                break
+        if state is None:
+            notes.append("run.json has no status or state field")
+        elif state not in KNOWN_STATES:
+            notes.append("run.json reports an unknown state %r" % (state,))
+    else:
+        notes.append("run.json is not an object, so no state could be read")
+
+    files = []
+    if run_info:
+        files.append(dict(name="run.json", **run_info))
+    if agents_info:
+        files.append(dict(name=".state/agents.json", **agents_info))
+
+    payload = {
+        "scan_id": scan_id,
+        "state": state,
+        "run": run,
+        "agents": agents,
+        "files": files,
+        "notes": notes,
+    }
+    return _tool_ok(payload)
+
+
+# Tools that do something, by name. A tool missing here answers "not implemented"
+# rather than being silently absent from the dispatch.
+TOOL_HANDLERS = {
+    "scan_status": tool_scan_status,
+}
 
 
 def _result(msg_id, result):
@@ -160,6 +361,9 @@ def handle_tools_call(msg_id, params):
     arguments = params.get("arguments") or {}
     if not isinstance(arguments, dict):
         return _error(msg_id, -32602, "arguments must be an object")
+    handler = TOOL_HANDLERS.get(name)
+    if handler is not None:
+        return _result(msg_id, handler(arguments))
     task = NOT_IMPLEMENTED_UNTIL[name]
     return _result(msg_id, _text(
         "%s is not implemented yet (021 %s). This bridge starts nothing until it is." % (name, task),
