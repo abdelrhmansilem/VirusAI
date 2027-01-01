@@ -277,6 +277,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "GET /api/notify/deliveries", s.notifyListDeliveries)
 	handleRoute(mux, "POST /api/notify/deliveries/{id}/retry", s.notifyRetryDelivery)
 	handleRoute(mux, "POST /api/settings/web-search/test", s.testWebSearch)
+	// 021 T001/T002: the external engine preflight, read-only. Enabling it is a settings write.
+	handleRoute(mux, "GET /api/settings/strix", s.strixPreflightHandler)
 	handleRoute(mux, "GET /api/report", s.getReport)
 	handleRoute(mux, "GET /api/chat/mentions", s.searchChatMentions)
 	handleRoute(mux, "POST /api/chat", s.chat)
