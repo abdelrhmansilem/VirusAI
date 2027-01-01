@@ -46,10 +46,21 @@ func TestExternalScansSchema(t *testing.T) {
 	}
 
 	// The allowlist refuses a duplicate entry, so "on the list" is one fact.
-	if _, err := d.Exec(`INSERT INTO external_scan_allowlist (entry) VALUES ('lab.example.test')`); err != nil {
+	//
+	// The entry is global rather than scoped to the task, so this test removes it
+	// itself: a row left behind makes the next run fail on the first insert, which
+	// is how a passing test becomes a flaky one.
+	const allowEntry = "lab.example.test"
+	if _, err := d.Exec(`DELETE FROM external_scan_allowlist WHERE entry=$1`, allowEntry); err != nil {
+		t.Fatalf("clearing a leftover allowlist entry: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = d.Exec(`DELETE FROM external_scan_allowlist WHERE entry=$1`, allowEntry)
+	})
+	if _, err := d.Exec(`INSERT INTO external_scan_allowlist (entry) VALUES ($1)`, allowEntry); err != nil {
 		t.Fatalf("first allowlist entry refused: %v", err)
 	}
-	if _, err := d.Exec(`INSERT INTO external_scan_allowlist (entry) VALUES ('lab.example.test')`); err == nil {
+	if _, err := d.Exec(`INSERT INTO external_scan_allowlist (entry) VALUES ($1)`, allowEntry); err == nil {
 		t.Fatal("a duplicate allowlist entry was accepted")
 	}
 
