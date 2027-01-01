@@ -296,6 +296,20 @@ def tool_scan_status(arguments):
     else:
         notes.append("run.json is not an object, so no state could be read")
 
+    # Ownership and liveness (021 T018): a run.json that says "running" with a
+    # pid that is gone is an orphan, and a live pid this bridge did not start is
+    # reported and never touched. Neither is acted on here: this is a status read.
+    pid = read_pid(run)
+    process = None
+    if pid is not None:
+        alive = pid_alive(pid)
+        owned = scan_id in OWNED_SCANS
+        process = {"pid": pid, "alive": alive, "owned": owned}
+        if state == "running" and not alive:
+            notes.append("run.json says running but process %d is not alive: this scan is orphaned" % pid)
+        if alive and not owned:
+            notes.append("process %d is alive but this bridge did not start it: reported, never stopped" % pid)
+
     files = []
     if run_info:
         files.append(dict(name="run.json", **run_info))
@@ -307,10 +321,37 @@ def tool_scan_status(arguments):
         "state": state,
         "run": run,
         "agents": agents,
+        "process": process,
         "files": files,
         "notes": notes,
     }
     return _tool_ok(payload)
+
+
+def pid_alive(pid):
+    """Whether a pid exists right now. PermissionError means it exists and is not
+    ours to signal - still alive, which is what this answers."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def read_pid(run):
+    """The pid a run.json claims, or None. Never trusted, only reported."""
+    if not isinstance(run, dict):
+        return None
+    pid = run.get("pid")
+    if isinstance(pid, bool) or not isinstance(pid, int):
+        return None
+    return pid
 
 
 # Scans this process started, by id. This is the only thing cancel may act on,
