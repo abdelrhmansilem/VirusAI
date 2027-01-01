@@ -84,9 +84,10 @@ func TestDisabledReasonNamed(t *testing.T) {
 }
 
 func TestNoDockerStartsEngine(t *testing.T) {
-	// The guard is what a scan start calls first (FR-006). With Docker missing it
-	// must refuse, and the refusal must come before anything that could spawn a
-	// process: the only exec path here is the runner, so its call count is the
+	// The guard is what a scan start must call first (FR-006); there is no scan
+	// path yet, so this tests the rule rather than a wiring. With Docker missing
+	// it must refuse, and the refusal must come before anything that could spawn
+	// a process: the only exec path here is the runner, so its call count is the
 	// proof that no subprocess was started for a scan.
 	run, calls := fakeRunner(t, map[string]struct {
 		out string

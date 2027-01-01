@@ -173,9 +173,13 @@ func disabledReason(p StrixPreflight) string {
 	return ""
 }
 
-// Guard is what a scan start calls before it does anything else (FR-006): it
-// refuses with the reason, so no caller can start a subprocess and only then
-// discover the engine was unavailable.
+// Guard is the seam a scan start will call before it does anything else
+// (FR-006): it refuses with the reason, so no caller can start a subprocess and
+// only then discover the engine was unavailable.
+//
+// Nothing calls it yet: there is no scan-start path in this tree - no route and
+// no StartScan - so this is the rule the first one has to honour, not a gate
+// that is already in the way.
 func (p StrixPreflight) Guard() error {
 	if p.Ready() {
 		return nil

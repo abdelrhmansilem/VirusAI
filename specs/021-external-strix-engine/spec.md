@@ -2,7 +2,7 @@
 
 **Feature Branch**: `021-external-strix-engine`
 **Created**: 2026-11-22
-**Status**: Phase 1 preflight landed 2027-01-01 (`server/strix_preflight.go`, T001/T002): the capability is off by default, each check reports its own detail, and a scan start has a guard to call before anything runs. There is still no Strix engine integration in the tree - no bridge, no importer, no subprocess - and `TestToolsNotRegisteredWhenDisabled` (T004) waits for phase 4. What exists under `cmd/skillimport/` is the skill-pack importer, which is 005B's slice, not this one.
+**Status**: Phase 1 preflight landed 2027-01-01 (`server/strix_preflight.go`, T001/T002): the capability is off by default, each check reports its own detail, and a scan start has a guard to call before anything runs. There is still no Strix engine integration in the tree - no bridge, no importer, no engine subprocess (the preflight itself runs two version probes, nothing scan-shaped) - and `TestToolsNotRegisteredWhenDisabled` (T004) waits for phase 4. What exists under `cmd/skillimport/` is the skill-pack importer, which is 005B's slice, not this one.
 **Input**: Run upstream Strix as an optional external scanner, import its findings, and never let it escape the scope gate.
 
 ## Why this phase exists
