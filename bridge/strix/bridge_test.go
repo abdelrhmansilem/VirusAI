@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -575,5 +576,125 @@ func TestStrixBridgeScanStatusUnknownState(t *testing.T) {
 	}
 	if len(got.Notes) == 0 || !strings.Contains(strings.Join(got.Notes, " "), "unknown state") {
 		t.Fatalf("notes = %v, want the unknown state named", got.Notes)
+	}
+}
+
+// A run directory can be real while the files inside it are symlinks to
+// anywhere on the machine. The directory check does not cover that, so each file
+// is opened without following a symlink - these are the tests that hold it.
+func TestStrixBridgeScanStatusRefusesSymlinkedRunJSON(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "run.json")
+	writeJSON(t, secret, map[string]any{"status": "leaked", "note": "outside-the-root"})
+
+	dir := runDir(t, root, "scan-1", nil, nil)
+	if err := os.Symlink(secret, filepath.Join(dir, "run.json")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("a symlinked run.json was followed: %s", text)
+	}
+	if strings.Contains(text, "outside-the-root") || strings.Contains(text, "leaked") {
+		t.Fatalf("the response carried content from outside the run root: %s", text)
+	}
+}
+
+// The same escape one directory up: .state is a symlink to a directory outside
+// the run root, and agents.json inside it is a real file.
+func TestStrixBridgeScanStatusRefusesSymlinkedStateDir(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	writeJSON(t, filepath.Join(outside, "agents.json"), []map[string]any{{"name": "outside-the-root"}})
+
+	// Built by hand: runDir would create a real .state, and this test needs it to
+	// be the symlink.
+	dir := filepath.Join(root, "scan-1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON(t, filepath.Join(dir, "run.json"), map[string]any{"status": "running"})
+	if err := os.Symlink(outside, filepath.Join(dir, ".state")); err != nil {
+		t.Fatalf("creating the .state symlink: %v", err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("a symlinked .state directory was followed: %s", text)
+	}
+	if strings.Contains(text, "outside-the-root") {
+		t.Fatalf("the response carried content from outside the run root: %s", text)
+	}
+}
+
+// And the file itself: .state is real, agents.json inside it is the symlink.
+func TestStrixBridgeScanStatusRefusesSymlinkedAgentsFile(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "agents.json")
+	writeJSON(t, secret, []map[string]any{{"name": "outside-the-root"}})
+
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "running"}, nil)
+	if err := os.MkdirAll(filepath.Join(dir, ".state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(dir, ".state", "agents.json")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("a symlinked agents.json was followed: %s", text)
+	}
+	if strings.Contains(text, "outside-the-root") {
+		t.Fatalf("the response carried content from outside the run root: %s", text)
+	}
+}
+
+// A symlink is refused even when it points inside the run root: the rule is "no
+// symlink", which needs no judgement about where it goes.
+func TestStrixBridgeScanStatusRefusesAnySymlink(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", nil, nil)
+	inside := filepath.Join(dir, "real.json")
+	writeJSON(t, inside, map[string]any{"status": "running"})
+	if err := os.Symlink(inside, filepath.Join(dir, "run.json")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("a symlink inside the run root was followed: %s", text)
+	}
+	if !strings.Contains(text, "cannot be opened inside the scan directory") {
+		t.Fatalf("refusal = %q, want it to say the file cannot be opened there", text)
+	}
+}
+
+// A file that is not a regular file is refused before it is read: a FIFO would
+// block the bridge forever, and /dev/zero would fill memory.
+func TestStrixBridgeScanStatusRefusesNonRegularFile(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", nil, nil)
+	fifo := filepath.Join(dir, "run.json")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skipf("mkfifo unavailable: %v", err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
+	if !isErr || !strings.Contains(text, "not a regular file") {
+		t.Fatalf("a FIFO = %q/%v, want a not-a-regular-file refusal", text, isErr)
 	}
 }

@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -181,24 +182,76 @@ def scan_dir(scan_id):
     return real, None
 
 
-def read_json_file(path):
-    """One JSON file, read once, with its size and sha256. Never written.
+def open_contained(base_dir, relative_path):
+    """Open one file inside base_dir without following any symlink out of it.
 
-    Returns (value, info, error). A missing file is not an error: a scan that has
-    not written run.json yet is a real state, and the caller decides what it means.
+    The directory check alone is not enough, and this is the reason: a run
+    directory can be real while `run.json` inside it is a symlink to a file
+    anywhere on the machine. So the parent directory is resolved and required to
+    stay inside base_dir, and the file itself is opened with O_NOFOLLOW, which
+    refuses a symlink at the last component instead of following it.
+
+    Returns (file object, None) or (None, error). A missing file is
+    (None, None): the caller decides what an absent file means.
     """
-    if not os.path.isfile(path):
+    target = os.path.join(base_dir, relative_path)
+    parent = os.path.realpath(os.path.dirname(target))
+    if parent != base_dir and not parent.startswith(base_dir + os.sep):
+        return None, "%s resolves outside the scan directory" % relative_path
+    try:
+        # O_NONBLOCK matters as much as O_NOFOLLOW here: opening a FIFO read-only
+        # blocks until a writer appears, so without it a FIFO named run.json would
+        # hang the bridge before it ever reached the regular-file check.
+        fd = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        # ELOOP is what O_NOFOLLOW gives for a symlink; any other refusal is
+        # reported the same way rather than retried another route.
+        return None, "%s cannot be opened inside the scan directory: %s" % (relative_path, exc)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            return None, "%s is not a regular file" % relative_path
+        if st.st_size > MAX_STATUS_BYTES:
+            os.close(fd)
+            return None, "%s is %d bytes, over the %d-byte limit for a status read" % (
+                relative_path, st.st_size, MAX_STATUS_BYTES)
+        handle = os.fdopen(fd, "rb")
+    except OSError as exc:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return None, "%s cannot be read: %s" % (relative_path, exc)
+    return handle, None
+
+
+def read_json_file(base_dir, relative_path):
+    """One JSON file from inside the scan directory, with its size and sha256.
+
+    Returns (value, info, error). Never written to.
+    """
+    handle, err = open_contained(base_dir, relative_path)
+    if err:
+        return None, None, err
+    if handle is None:
         return None, None, None
-    size = os.path.getsize(path)
-    if size > MAX_STATUS_BYTES:
-        return None, None, "%s is %d bytes, over the %d-byte limit for a status read" % (path, size, MAX_STATUS_BYTES)
-    digest = hashlib.sha256()
-    chunks = []
-    with open(path, "rb") as handle:
+    with handle:
+        digest = hashlib.sha256()
+        chunks = []
+        total = 0
         while True:
             chunk = handle.read(65536)
             if not chunk:
                 break
+            total += len(chunk)
+            if total > MAX_STATUS_BYTES:
+                # The size was checked before reading; this covers a file that
+                # grew between the two.
+                return None, None, "%s grew past the %d-byte limit while being read" % (
+                    relative_path, MAX_STATUS_BYTES)
             digest.update(chunk)
             chunks.append(chunk)
     raw = b"".join(chunks)
@@ -206,7 +259,7 @@ def read_json_file(path):
     try:
         value = json.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as exc:
-        return None, info, "%s is not valid JSON: %s" % (path, exc)
+        return None, info, "%s is not valid JSON: %s" % (relative_path, exc)
     return value, info, None
 
 
@@ -217,12 +270,10 @@ def tool_scan_status(arguments):
     if err:
         return _tool_error(err)
 
-    run_path = os.path.join(directory, "run.json")
-    agents_path = os.path.join(directory, ".state", "agents.json")
-    run, run_info, err = read_json_file(run_path)
+    run, run_info, err = read_json_file(directory, "run.json")
     if err:
         return _tool_error(err)
-    agents, agents_info, err = read_json_file(agents_path)
+    agents, agents_info, err = read_json_file(directory, os.path.join(".state", "agents.json"))
     if err:
         return _tool_error(err)
 
