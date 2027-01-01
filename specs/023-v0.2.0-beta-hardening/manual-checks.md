@@ -9,6 +9,13 @@ answers it with the pace marker.
 
 Run this on the build you are testing (installer or the unpacked folder).
 
+**Before step 3 works, the pane has to be on.** `BROWSER_PANE_DISABLED` in
+`web/src/components/ide/browser-pane.tsx` is still `true`: 0.1.0-beta shipped the
+pane off by the owner's call (2026-11-21), and turning a feature on is the
+owner's decision, not a side effect of fixing the proxy. What this branch changes
+is the part that made the pane unusable when it is on; the flag stays where the
+owner put it until they say otherwise.
+
 ## Steps
 
 1. Start VirusAI and finish the login. Open a task (any task), and in that
