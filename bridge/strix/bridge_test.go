@@ -225,7 +225,10 @@ func TestStrixBridgeToolsRefuseUntilImplemented(t *testing.T) {
 	c.initialize()
 	// scan_status is implemented (T016) and is covered by its own tests; the rest
 	// are still stubs, and a stub must never answer as if it had run something.
-	for _, name := range []string{"scan_start", "findings", "report", "cancel"} {
+	// scan_status (T016) and cancel (T017) are implemented and have their own
+	// tests; the rest are still stubs, and a stub must never answer as if it had
+	// run something.
+	for _, name := range []string{"scan_start", "findings", "report"} {
 		res, rpcErr := c.call("tools/call", map[string]any{"name": name, "arguments": map[string]any{}})
 		if rpcErr != "" {
 			t.Fatalf("%s returned a protocol error instead of a tool result: %s", name, rpcErr)
@@ -696,5 +699,60 @@ func TestStrixBridgeScanStatusRefusesNonRegularFile(t *testing.T) {
 	text, isErr := c.callTool("scan_status", map[string]any{"scan_id": "scan-1"})
 	if !isErr || !strings.Contains(text, "not a regular file") {
 		t.Fatalf("a FIFO = %q/%v, want a not-a-regular-file refusal", text, isErr)
+	}
+}
+
+// --- cancel (021 T017) ------------------------------------------------------
+//
+// The bridge starts no processes yet, so the only thing cancel can honestly do
+// is refuse. What these tests hold is the rule the stop will inherit: a cancel
+// never stops a process it cannot prove it started.
+
+func TestStrixBridgeCancelRefusesUnownedScans(t *testing.T) {
+	root := t.TempDir()
+	// A run directory that looks exactly like a scan, but which this bridge did
+	// not start: a pid or a directory is not proof of ownership.
+	runDir(t, root, "scan-1", map[string]any{"status": "running", "pid": 4242}, nil)
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("cancel accepted a scan it did not start: %s", text)
+	}
+	if !strings.Contains(text, "not started by this bridge") {
+		t.Fatalf("refusal = %q, want it to say the scan is not ours", text)
+	}
+}
+
+// The run directory is not touched by a refused cancel, and no audit file is
+// invented for a stop that did not happen.
+func TestStrixBridgeCancelWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "running", "pid": 4242}, nil)
+	before := snapshot(t, dir)
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	if text, isErr := c.callTool("cancel", map[string]any{"scan_id": "scan-1"}); !isErr {
+		t.Fatalf("cancel accepted an unowned scan: %s", text)
+	}
+	if after := snapshot(t, dir); after != before {
+		t.Fatalf("a refused cancel changed the run directory:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// The id is validated here too: cancel is the tool that stops things, so it must
+// not be the one that resolves a path from an unchecked string.
+func TestStrixBridgeCancelRefusesBadIDs(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", map[string]any{"status": "running"}, nil)
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	for _, id := range []string{"", "..", "../x", "a/b", ".hidden", strings.Repeat("a", 65)} {
+		text, isErr := c.callTool("cancel", map[string]any{"scan_id": id})
+		if !isErr || !strings.Contains(text, "invalid scan id") {
+			t.Fatalf("scan id %q = %q/%v, want an invalid-id refusal", id, text, isErr)
+		}
 	}
 }
