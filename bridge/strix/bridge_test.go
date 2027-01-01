@@ -220,35 +220,178 @@ func TestStrixBridgeScanStartRequiresScopeAssertion(t *testing.T) {
 
 // Nothing runs yet: every tool answers that it is not implemented, with
 // isError set, so a caller cannot mistake a stub for a scan.
-func TestStrixBridgeToolsRefuseUntilImplemented(t *testing.T) {
-	c := startBridge(t)
+// 021 T021-T026: the two report tools read the run directory and answer with
+// what is in it. They are the bridge half of the importer: mapping and hashing
+// happen here, and the candidate rows are created by server/strix_importer.go.
+func TestStrixBridgeFindingsMapsTheReport(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "completed"}, nil)
+	writeJSON(t, filepath.Join(dir, "vulnerabilities.json"), map[string]any{
+		"vulnerabilities": []map[string]any{{
+			"id":                         "STRIX-0001",
+			"title":                      "SQL injection in /login",
+			"description":                "The parameter reaches the query unsanitised.",
+			"impact":                     "Authentication bypass.",
+			"target":                     "https://lab.example.test",
+			"technical_analysis":         "Concatenated into the query.",
+			"poc_description":            "Send a quote.",
+			"poc_script_code":            "curl -d \"username=' OR 1=1--\"",
+			"remediation_steps":          "Parameterise the query.",
+			"evidence":                   "Response 200 with the dashboard.",
+			"assumptions":                "The lab database is reachable.",
+			"counterevidence":            "A WAF would block it.",
+			"confidence":                 "observed",
+			"severity_change_conditions": "A blocking WAF lowers it.",
+			"fix_effort":                 "low",
+			"cvss_score":                 9.8,
+			"cvss_breakdown":             map[string]any{"AV": "N", "AC": "L", "PR": "N", "UI": "N", "S": "U", "C": "H", "I": "H", "A": "N"},
+		}},
+	})
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
 	c.initialize()
-	// scan_status is implemented (T016) and is covered by its own tests; the rest
-	// are still stubs, and a stub must never answer as if it had run something.
-	// scan_start, scan_status and cancel are implemented and have their own
-	// tests; the rest are still stubs, and a stub must never answer as if it had
-	// run something.
-	for _, name := range []string{"findings", "report"} {
-		res, rpcErr := c.call("tools/call", map[string]any{"name": name, "arguments": map[string]any{}})
-		if rpcErr != "" {
-			t.Fatalf("%s returned a protocol error instead of a tool result: %s", name, rpcErr)
+	text, isErr := c.callTool("findings", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("findings refused a finished run: %s", text)
+	}
+	var got struct {
+		ScanID  string           `json:"scan_id"`
+		Records []map[string]any `json:"records"`
+		Counts  struct {
+			JSON       int `json:"json"`
+			SARIF      int `json:"sarif"`
+			Merged     int `json:"merged"`
+			Incomplete int `json:"incomplete"`
+		} `json:"counts"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	if len(got.Records) != 1 || got.Counts.Merged != 1 {
+		t.Fatalf("records = %v, counts = %+v, want one mapped record", got.Records, got.Counts)
+	}
+	record := got.Records[0]
+	if record["external_key"] != "STRIX-0001" {
+		t.Fatalf("external_key = %v, want the engine's id", record["external_key"])
+	}
+	if record["incomplete_import"] != false || got.Counts.Incomplete != 0 {
+		t.Fatalf("a complete report was marked incomplete: %v", record)
+	}
+	// FR-010: the engine's score is not carried forward. The breakdown is, and
+	// the score is recomputed on the Go side from it.
+	for _, name := range []string{"score", "cvss_score"} {
+		if _, ok := record[name]; ok {
+			t.Fatalf("the record carries %q from the engine: %v", name, record)
 		}
-		var out struct {
-			Content []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"content"`
-			IsError bool `json:"isError"`
+	}
+	if breakdown, _ := record["cvss_breakdown"].(map[string]any); len(breakdown) != 8 {
+		t.Fatalf("cvss_breakdown = %v, want the eight metrics", record["cvss_breakdown"])
+	}
+}
+
+func TestStrixBridgeFindingsMarksAnIncompleteReport(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "completed"}, nil)
+	writeJSON(t, filepath.Join(dir, "vulnerabilities.json"), map[string]any{
+		"vulnerabilities": []map[string]any{{"id": "STRIX-0002", "title": "Open redirect"}},
+	})
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("findings", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("findings refused a run with a report: %s", text)
+	}
+	var got struct {
+		Records []struct {
+			Incomplete bool     `json:"incomplete_import"`
+			Note       string   `json:"note"`
+			Missing    []string `json:"missing_fields"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	if len(got.Records) != 1 || !got.Records[0].Incomplete {
+		t.Fatalf("records = %v, want one incomplete record", got.Records)
+	}
+	if !strings.Contains(got.Records[0].Note, "incomplete_import") {
+		t.Fatalf("note = %q, want an incomplete_import note", got.Records[0].Note)
+	}
+	if len(got.Records[0].Missing) == 0 {
+		t.Fatal("an incomplete record named no missing fields")
+	}
+}
+
+// "No findings" and "nothing to read yet" are different answers, so a run with
+// no report is refused rather than answered with an empty list.
+func TestStrixBridgeFindingsRefusesWithoutAReport(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", map[string]any{"status": "running"}, nil)
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("findings", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("findings answered for a run with no report: %s", text)
+	}
+	if !strings.Contains(text, "no report yet") {
+		t.Fatalf("refusal = %q, want it to say there is no report yet", text)
+	}
+}
+
+func TestStrixBridgeReportHashesArtifacts(t *testing.T) {
+	root := t.TempDir()
+	dir := runDir(t, root, "scan-1", map[string]any{"status": "completed"}, nil)
+	writeJSON(t, filepath.Join(dir, "vulnerabilities.json"), []map[string]any{{"id": "STRIX-0001"}})
+	if err := os.WriteFile(filepath.Join(dir, "penetration_test_report.md"), []byte("# Report\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("report", map[string]any{"scan_id": "scan-1"})
+	if isErr {
+		t.Fatalf("report refused a finished run: %s", text)
+	}
+	var got struct {
+		Artifacts []struct {
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
+			Size   int64  `json:"size"`
+		} `json:"artifacts"`
+	}
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	// run.json is on the artifact list too, and runDir wrote it.
+	if len(got.Artifacts) != 3 {
+		t.Fatalf("artifacts = %v, want vulnerabilities.json, run.json and the report", got.Artifacts)
+	}
+	byPath := map[string]int64{}
+	for _, a := range got.Artifacts {
+		if len(a.SHA256) != 64 {
+			t.Fatalf("artifact %q has no sha256: %+v", a.Path, a)
 		}
-		if err := json.Unmarshal(res, &out); err != nil {
-			t.Fatal(err)
-		}
-		if !out.IsError {
-			t.Fatalf("%s answered without isError: %s", name, res)
-		}
-		if len(out.Content) == 0 || !strings.Contains(out.Content[0].Text, "not implemented") {
-			t.Fatalf("%s said %v, want a not-implemented answer", name, out.Content)
-		}
+		byPath[a.Path] = a.Size
+	}
+	if byPath["penetration_test_report.md"] != int64(len("# Report\n")) {
+		t.Fatalf("report size = %d, want %d", byPath["penetration_test_report.md"], len("# Report\n"))
+	}
+}
+
+func TestStrixBridgeReportRefusesWithoutArtifacts(t *testing.T) {
+	root := t.TempDir()
+	runDir(t, root, "scan-1", nil, nil)
+
+	c := startBridgeEnv(t, map[string]string{"STRIX_BRIDGE_RUN_ROOT": root})
+	c.initialize()
+	text, isErr := c.callTool("report", map[string]any{"scan_id": "scan-1"})
+	if !isErr {
+		t.Fatalf("report answered for an empty run directory: %s", text)
+	}
+	if !strings.Contains(text, "no report files yet") {
+		t.Fatalf("refusal = %q, want it to say there are no report files", text)
 	}
 }
 

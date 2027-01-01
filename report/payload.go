@@ -277,6 +277,22 @@ func metricsFromBreakdown(in map[string]string) (CVSSMetrics, error) {
 	return m, nil
 }
 
+// ScoreBreakdown is metricsFromBreakdown plus the 020 score computation, for a
+// caller holding a report's eight metrics rather than a vector. An external
+// engine's JSON states the metrics, and 021 FR-010 requires the score to be
+// recomputed here: a score in that JSON is never read.
+func ScoreBreakdown(in map[string]string) (score float64, severity, vector string, err error) {
+	m, err := metricsFromBreakdown(in)
+	if err != nil {
+		return 0, "", "", err
+	}
+	score, severity, err = BaseScore(m)
+	if err != nil {
+		return 0, "", "", err
+	}
+	return score, severity, m.Vector(), nil
+}
+
 // breakdownNames are the metric keys a caller supplies, in vector order.
 var breakdownNames = []string{
 	"attack_vector", "attack_complexity", "privileges_required", "user_interaction",

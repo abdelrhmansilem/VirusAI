@@ -121,6 +121,24 @@ type ToolFinding struct {
 	// A re-ingest of the same output, or the same scanner run twice, must land on
 	// one candidate rather than one per ingest.
 	Host, TemplateID, MatchedAt string
+	// CvssVector and CvssScore are the recomputed 020 values. A caller that has
+	// only a vector passes it and leaves the score alone: the score in a
+	// scanner's own report is never copied, so there is no field for it.
+	CvssVector string
+	CvssScore  float64
+	// Note lands in verification_note. An import that could not carry every
+	// field 020 requires writes its `incomplete_import: ...` note here, so a
+	// reviewer sees why the candidate cannot be filed yet.
+	Note string
+	// Artifacts are the run's report files as evidence: path, sha256 and size.
+	Artifacts []EvidenceArtifact
+}
+
+// EvidenceArtifact is one file preserved as evidence for a finding.
+type EvidenceArtifact struct {
+	Path   string
+	SHA256 string
+	Size   int64
 }
 
 // AddToolFinding registers a deterministic tool finding directly at candidate
@@ -146,7 +164,16 @@ func (d *DB) AddToolFindingDeduped(ctx context.Context, in ToolFinding) (id int6
 	if ref == "" {
 		ref = in.Evidence
 	}
-	ev, _ := json.Marshal([]map[string]string{{"kind": "tool", "ref": ref}})
+	evidence := []map[string]any{{"kind": "tool", "ref": ref}}
+	for _, artifact := range in.Artifacts {
+		evidence = append(evidence, map[string]any{
+			"kind":   "artifact",
+			"path":   artifact.Path,
+			"sha256": artifact.SHA256,
+			"size":   artifact.Size,
+		})
+	}
+	ev, _ := json.Marshal(evidence)
 	assets, _ := json.Marshal(in.AssetIDs)
 	if in.AssetIDs == nil {
 		assets = []byte("[]")
@@ -164,12 +191,21 @@ func (d *DB) AddToolFindingDeduped(ctx context.Context, in ToolFinding) (id int6
 		nid = &in.NodeID
 	}
 	key := ToolFindingKey(in.Host, in.TemplateID, in.MatchedAt)
+	evidenceText := in.Evidence
+	if strings.TrimSpace(evidenceText) == "" && len(in.Artifacts) > 0 {
+		evidenceText = "artifact: " + in.Artifacts[0].Path
+	}
+	var score any
+	if strings.TrimSpace(in.CvssVector) != "" {
+		score = in.CvssScore
+	}
 	err = tx.QueryRowContext(ctx, `
-INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state, tool_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate', $9)
+INSERT INTO findings(task_id, node_id, vulnclass, name, severity, summary, evidence, worker, asset_ids, found_by, lifecycle_state, tool_key, cvss_vector, cvss_score, verification_note)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'tool', $8, 'tool', 'candidate', $9, $10, $11, $12)
 ON CONFLICT (task_id, tool_key) WHERE tool_key <> '' DO NOTHING
 RETURNING id`,
-		tid, nid, in.VulnClass, in.Name, in.Severity, in.Summary, in.Evidence, string(assets), key).Scan(&id)
+		tid, nid, in.VulnClass, in.Name, in.Severity, in.Summary, evidenceText, string(assets), key,
+		in.CvssVector, score, in.Note).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		// The hit is already a candidate for this run: return it rather than a
 		// duplicate, and leave its evidence untouched.
