@@ -117,7 +117,6 @@ NOT_IMPLEMENTED_UNTIL = {
     "scan_start": "phase 4",
     "findings": "phase 5",
     "report": "phase 5",
-    "cancel": "T017",
 }
 
 TOOL_NAMES = [t["name"] for t in TOOLS]
@@ -314,10 +313,42 @@ def tool_scan_status(arguments):
     return _tool_ok(payload)
 
 
+# Scans this process started, by id. This is the only thing cancel may act on,
+# and it is empty until scan_start exists - which is exactly why cancel refuses
+# everything today. The rule it encodes: a cancel never stops a process it
+# cannot prove it started. A pid read out of run.json is not proof: the number
+# can be reused, and a bridge that killed it would be killing somebody else's
+# process.
+OWNED_SCANS = {}
+
+
+def tool_cancel(arguments):
+    """cancel: only a scan this bridge started can be stopped (021 FR-009).
+
+    The stop itself lands with T018, where ownership is created: to stop a
+    process and its descendants you must have started it in its own process
+    group, and this bridge does not start processes yet. What is here is the
+    gate in front of that stop, so the first version of the stop cannot be
+    written against an unowned pid.
+    """
+    scan_id = arguments.get("scan_id")
+    if not isinstance(scan_id, str) or not SCAN_ID_RE.match(scan_id):
+        return _tool_error("invalid scan id %r: it must be letters, digits, dot, underscore or hyphen, starting with a letter or digit" % (scan_id,))
+    if scan_id not in OWNED_SCANS:
+        return _tool_error(
+            "scan %r was not started by this bridge, so there is nothing of ours to stop "
+            "(this bridge starts no scans yet: 021 T018 owns process ownership)" % (scan_id,)
+        )
+    # Unreachable until T018 registers an owned scan. Kept explicit rather than
+    # absent so the refusal above is the only behaviour that can happen now.
+    return _tool_error("stopping an owned scan is not implemented yet (021 T018)")
+
+
 # Tools that do something, by name. A tool missing here answers "not implemented"
 # rather than being silently absent from the dispatch.
 TOOL_HANDLERS = {
     "scan_status": tool_scan_status,
+    "cancel": tool_cancel,
 }
 
 
