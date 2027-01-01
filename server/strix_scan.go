@@ -16,7 +16,6 @@ package server
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/abdelrhmansilem/virusai/db"
@@ -66,25 +65,14 @@ func authorizeStrixScan(ctx context.Context, sink violationSink, req StrixScanRe
 		return &StrixScanRefusal{Check: check, Reason: reason}
 	}
 
-	cfg, err := cfg.normalize()
+	// The capability and policy checks are shared with every other bridge tool
+	// (T008); the scan-specific ones follow. Delegating keeps one answer to "is
+	// this capability allowed to be reached for at all".
+	cfg, err := authorizeStrixTool(ctx, sink, cfg, strixCall{
+		Tool: "scan_start", TaskID: req.TaskID, AgentID: req.AgentID, Role: req.Role,
+	})
 	if err != nil {
-		return refuse("config", err.Error())
-	}
-	if !cfg.Enabled {
-		return refuse("enabled", "the external engine is off: enable it before a scan can start (021 FR-001)")
-	}
-	switch cfg.Policy {
-	case StrixPolicyBlocked:
-		return refuse("policy", "the blocked policy refuses every scan (021 FR-005)")
-	case StrixPolicyProxied:
-		// The proxied policy needs the container routed through the intercept
-		// proxy with our CA, which is not built yet (T011-T014). Refusing is the
-		// only honest answer until it is: a scan that ran direct under a policy
-		// that promises a proxy would be the exact escape this phase fences.
-		return refuse("policy", "the proxied policy is not implemented yet; use lab-only until the proxy routing lands (021 T011-T014)")
-	case StrixPolicyLabOnly:
-	default:
-		return refuse("policy", fmt.Sprintf("unknown policy %q", cfg.Policy))
+		return err
 	}
 
 	var targets []string
