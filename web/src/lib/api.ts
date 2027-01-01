@@ -24,6 +24,7 @@ import { proxyApi } from "./api/proxy";
 import { settingsApi } from "./api/settings";
 import { skillsApi } from "./api/skills";
 import { statsApi } from "./api/stats";
+import { strixApi } from "./api/strix";
 import { syncApi } from "./api/sync";
 import { systemApi } from "./api/system";
 import { taskInterceptApi } from "./api/task-intercept";
@@ -67,4 +68,5 @@ export const api = {
   ...llmRecordsApi,
   ...projectsApi,
   ...proxyApi,
+  ...strixApi,
 };
