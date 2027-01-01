@@ -11,7 +11,7 @@
 
 ## Phase 2: Scope fence (US2) - decisive gate
 
-- [ ] T005 Add `db/migrations/0013_external_scans.sql` for scans, import results and lab allowlist.
+- [x] T005 Add `db/migrations/0013_external_scans.sql` for scans, import results and lab allowlist. **Number corrected:** 0013 is the threat models from 019, and migrations are numbered by what exists, so this is `db/migrations/0033_external_scans.sql` - the next number after 0032, nothing renumbered. Three tables: `external_scans` (status closed to queued/running/done/failed/cancelled, the policy stored as it was in force rather than derived), `external_scan_imports` (one row per finding the importer looked at, `imported` or `refused` with the reason, unique per `(scan_id, external_key)` so a second import of the same run updates instead of duplicating, `finding_id` ON DELETE SET NULL so the import record survives the finding), and `external_scan_allowlist` (unique entry). One live scan per task is a partial unique index (`uniq_external_scans_live_per_task`), so the concurrency rule holds even if a caller bypasses the bridge. Applied to a fresh database: `schema_migrations` records 33, the three tables exist. `TestExternalScansSchema` (`db/external_scans_test.go`) asserts the constraints - second live scan refused, unknown status refused, duplicate allowlist entry refused, duplicate import key refused - and passes against a live postgres.
 - [ ] T006 Implement lab allowlist parsing and target normalisation; RFC1918 must still be on the allowlist.
 - [ ] T007 Implement `scan_start` refusal with zero subprocess start and a violation event.
 - [ ] T008 Implement `blocked` policy refusing every tool call.
