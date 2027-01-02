@@ -116,14 +116,14 @@
   repo name per artifact.
 - [ ] **T060** [P] Landing meta: `og:title`, `og:description`, `og:image` 1200x630, `twitter:card`,
   `twitter:image`, `/favicon.ico` 200. Files: `WebLandingPage/index.html`, `assets/favicon.ico`.
-  Acceptance: `curl` output attached.
+  Acceptance: `curl` output attached. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
 - [ ] **T061** [P] Mobile tabs: wrap or edge fade below 480 px. Files: `WebLandingPage/styles.css`.
-  Acceptance: 360 px screenshot with no clipped tabs.
+  Acceptance: 360 px screenshot with no clipped tabs. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
 - [ ] **T062** [P] Copy: supported systems (Windows x64, Linux x64/ARM64, macOS request-only), one
   cold-start number, standalone wording, checksum link, remove unlinked artifacts. Files:
-  `WebLandingPage/index.html`, `app.js`. Acceptance: every claim matches shipped behaviour.
+  `WebLandingPage/index.html`, `app.js`. Acceptance: every claim matches shipped behaviour. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
 - [ ] **T063** [P] Verification: meta tag grep, favicon status, link check, mobile screenshot.
-  Depends: T060-T062. Acceptance: one evidence block.
+  Depends: T060-T062. Acceptance: one evidence block. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
 - [ ] **T070** `scripts/bump-version.ps1 0.2.0-beta.1`; apply to desktop/web packages, engine ldflags,
   changelog, docs, landing links. Acceptance: no `0.1.0-beta.1` remains in shipped surfaces.
 - [ ] **T071** [P] `CHANGELOG.md` and release notes: 20 issues, what changed, what is still open
