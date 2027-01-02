@@ -619,8 +619,11 @@ def spawn_scan(scan_id, targets, scope_assertion):
             os.rmdir(directory)
         except OSError:
             pass
-        return None, ("%d scans are live and the limit is %d (%s); cancel one or raise the limit"
-                      % (len(live), limit, MAX_CONCURRENT_ENV))
+        # This scan's own directory is in the count - it was created above so the
+        # count could not miss it - so the number to report is the others.
+        others = len(live) - 1
+        return None, ("%d scan(s) are already live and the limit is %d (%s); cancel one or raise the limit"
+                      % (others, limit, MAX_CONCURRENT_ENV))
 
     argv = [binary, "-n"] + list(targets)
     out_path = os.path.join(directory, "strix.log")
