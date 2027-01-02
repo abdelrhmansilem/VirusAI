@@ -2,12 +2,23 @@
 
 import * as React from "react";
 
-import { BoxesIcon, CircleAlertIcon, CircleCheckIcon, FileSearchIcon, PlayIcon, RefreshCwIcon } from "lucide-react";
+import {
+  BoxesIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  FileSearchIcon,
+  PlayIcon,
+  RefreshCwIcon,
+  SquareIcon,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { StrixCheck, StrixImport, StrixPreflight, StrixScan } from "@/lib/api/strix";
 import { cn } from "@/lib/utils";
@@ -18,13 +29,16 @@ import { cn } from "@/lib/utils";
 // `src/pages`, and this is a system capability rather than a function page, so
 // it lives under /system with the other engine surfaces.
 //
-// Read-only on purpose: enabling the capability is an explicit operator write.
-// A page that enabled it on load would be the opposite of FR-001.
+// Enabling the capability stays an explicit operator write; this page never does
+// it. A page that enabled it on load would be the opposite of FR-001.
 //
 // 021 T027 adds the two lists FR-016 asks for - active scans and imported
-// candidates - under the same rule: this page shows state and never starts,
-// stops or imports anything. A scan is live when its own status says so, not
-// when a timestamp looks recent.
+// candidates. 021 T032 adds the two writes an operator has: start a scan and stop
+// one that is live. Both are a click, never a page load, and both show the
+// server's own refusal instead of a generic failure - the gate's reason is the
+// useful part ("target is not on the lab allowlist", "no live bridge connection
+// for this scan"). A scan is live when its own status says so, not when a
+// timestamp looks recent.
 export default function ExternalEnginesPage() {
   const [data, setData] = React.useState<StrixPreflight | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -32,6 +46,13 @@ export default function ExternalEnginesPage() {
   const [scans, setScans] = React.useState<StrixScan[]>([]);
   const [imports, setImports] = React.useState<StrixImport[]>([]);
   const [listsError, setListsError] = React.useState("");
+  const [taskID, setTaskID] = React.useState("");
+  const [targets, setTargets] = React.useState("");
+  const [assertion, setAssertion] = React.useState("");
+  const [starting, setStarting] = React.useState(false);
+  const [startNote, setStartNote] = React.useState("");
+  const [stopNote, setStopNote] = React.useState("");
+  const [stopping, setStopping] = React.useState<number | null>(null);
 
   const load = React.useCallback(() => {
     setLoading(true);
@@ -60,6 +81,50 @@ export default function ExternalEnginesPage() {
   React.useEffect(() => {
     load();
   }, [load]);
+
+  // The targets are one per line, and an empty line is not a target: a stray
+  // newline must not reach the gate as an empty entry it then has to refuse.
+  const targetList = targets
+    .split(/[\n,]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const start = React.useCallback(() => {
+    setStarting(true);
+    setStartNote("");
+    api
+      .strixStartScan({
+        task_id: Number(taskID),
+        targets: targetList,
+        scope_assertion: assertion.trim(),
+      })
+      .then((r) => {
+        setStartNote(`Scan #${r.id} is ${r.status} (pid ${r.pid || "not reported"}).`);
+        load();
+      })
+      .catch((e: unknown) => setStartNote(e instanceof Error ? e.message : "The scan was not started"))
+      .finally(() => setStarting(false));
+  }, [taskID, targetList, assertion, load]);
+
+  const stop = React.useCallback(
+    (id: number) => {
+      setStopping(id);
+      setStopNote("");
+      api
+        .strixCancelScan(id)
+        .then((r) => {
+          setStopNote(
+            r.stopped
+              ? `Scan #${r.id} was stopped with ${r.signal}.`
+              : `Scan #${r.id} did not stop after ${r.signal}: ${r.reason || "the engine is still running"}`,
+          );
+          load();
+        })
+        .catch((e: unknown) => setStopNote(e instanceof Error ? e.message : "The scan was not stopped"))
+        .finally(() => setStopping(null));
+    },
+    [load],
+  );
 
   const ready = !!data && data.config.enabled && data.docker.ok && data.binary.ok;
 
@@ -123,14 +188,87 @@ export default function ExternalEnginesPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
+            <PlayIcon className="size-4" /> Start a scan
+          </CardTitle>
+          <CardDescription className="text-xs">
+            A scan runs only when this form is submitted: the target must be on the lab allowlist, and the scope
+            assertion is the sentence you would say to justify it. A refusal comes back here in the gate&apos;s own
+            words.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="strix-task" className="text-xs">
+                Task id
+              </Label>
+              <Input
+                id="strix-task"
+                inputMode="numeric"
+                value={taskID}
+                onChange={(e) => setTaskID(e.target.value.replace(/[^0-9]/g, ""))}
+                placeholder="the task this scan is for"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="strix-assertion" className="text-xs">
+                Scope assertion
+              </Label>
+              <Input
+                id="strix-assertion"
+                value={assertion}
+                onChange={(e) => setAssertion(e.target.value)}
+                placeholder="why this target is in scope"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="strix-targets" className="text-xs">
+              Targets
+            </Label>
+            <Textarea
+              id="strix-targets"
+              value={targets}
+              onChange={(e) => setTargets(e.target.value)}
+              placeholder="one per line, e.g. https://lab.example.test/app"
+              rows={3}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              onClick={start}
+              disabled={!ready || starting || !taskID || targetList.length === 0 || !assertion.trim()}
+            >
+              {starting ? <Spinner /> : <PlayIcon />} Start scan
+            </Button>
+            {!ready ? (
+              <span className="text-[11px] text-muted-foreground">
+                Starting needs the capability on and both checks green.
+              </span>
+            ) : null}
+          </div>
+          {startNote ? (
+            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs break-words">{startNote}</div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm">
             <PlayIcon className="size-4" /> Scans
           </CardTitle>
           <CardDescription className="text-xs">
             Every scan an operator started, newest first, with the policy it ran under - a scan that ran under lab-only
-            still reads that way after the setting changes.
+            still reads that way after the setting changes. A live scan can be stopped from here; a scan this server
+            process did not start is refused with that reason rather than stopped by its pid.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          {stopNote ? (
+            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs break-words">{stopNote}</div>
+          ) : null}
           {listsError ? (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {listsError}
@@ -152,6 +290,17 @@ export default function ExternalEnginesPage() {
                     {scan.targets.join(", ")}
                   </span>
                   <span className="ml-auto text-[11px] text-muted-foreground">{scan.created_at}</span>
+                  {scan.is_live ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => stop(scan.id)}
+                      disabled={stopping === scan.id}
+                      aria-label={`Stop scan ${scan.id}`}
+                    >
+                      {stopping === scan.id ? <Spinner /> : <SquareIcon />} Stop
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </div>
