@@ -75,9 +75,10 @@
   enabled, stop writing the raw token to `engine.log`. Files: `desktop/src/main/backend.ts:244`,
   `desktop/src/main/index.ts:223`, `desktop/src/main/settings.ts`.
   Acceptance: cold start shows login when off; opt-in goes straight in; log has no token.
-- [ ] **T032** [P] Workspace: default root `<data>/workspace`; hide `pg`, `traffic`, `bridge.json`,
+- [x] **T032** [P] Workspace: default root `<data>/workspace`; hide `pg`, `traffic`, `bridge.json`,
   `pg_ctl.log`, `userdata`, `keys` in the file API. Files: `server/workspace_root.go:33`,
   `server/` file routes. Acceptance: fresh install tree shows no engine internals; project roots still work.
+  **Already on main before this list was written (corrected 2027-01-02).** Both halves are built: the default root is `<engine dir>/workspace`, and the engine dir defaults to `config.DataDir()` (the `--data` flag in `cmd/virusai/main.go:73`), resolved by `workspaceRootFor` (`server/workspace_root.go:workspaceRootFor:82`); and the file API hides the engine's own entries - `isHiddenWorkspaceEntry` (`server/workspace.go:isHiddenWorkspaceEntry:363`) refuses `pg`, `traffic`, `bridge.json`, `pg_ctl.log`, `userdata`, `keys` and every `*.key`, while `wsRefuseInternal` (`server/workspace.go:wsRefuseInternal:84`) refuses a direct read of the same names rather than only hiding them from a listing. A project root still wins over the default (`server/workspace_root_test.go:TestWorkspaceRootFallbackNoDB:135` covers the engine case). What the acceptance still asks for and main does not prove is the end-to-end one - an extracted bundle in an empty folder showing no engine internals - and that is T033's line, not this one.
 - [ ] **T033** [P] Extraction e2e: Engine Bundle in an empty folder creates no `*.key`/`data/` beside the
   exe. Depends: T030. Acceptance: directory listing before/after attached to `checklist.md`.
 
