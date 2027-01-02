@@ -275,3 +275,43 @@ func itoaID(id int64) string {
 	body, _ := json.Marshal(id)
 	return string(body)
 }
+
+// A start that died between the row and the spawn leaves a queued row. An import
+// on it must close it, or the one-live-scan index keeps the task blocked until
+// another start (from the #264 review).
+func TestStrixImportClosesAQueuedRow(t *testing.T) {
+	d, s, taskID, token, root := strixImportSetup(t)
+
+	var id int64
+	if err := d.QueryRow(`
+INSERT INTO external_scans (task_id, status, policy, targets) VALUES ($1,'queued','lab-only','["lab.example.test"]') RETURNING id`,
+		taskID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "scan-"+itoaID(id))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "run.json"), []byte(`{"status":"failed"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report := `{"vulnerabilities":[{"id":"STRIX-0009","title":"Reflected XSS in /search",` +
+		`"description":"The parameter is echoed unescaped.","impact":"Script execution.",` +
+		`"target":"https://lab.example.test","evidence":"Alert fires.",` +
+		`"cvss_breakdown":{"AV":"N","AC":"L","PR":"N","UI":"R","S":"C","C":"L","I":"L","A":"N"}}]}`
+	if err := os.WriteFile(filepath.Join(dir, "vulnerabilities.json"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := strixPost(t, s, token, "/api/strix/scans/"+itoaID(id)+"/import", nil)
+	if code != http.StatusOK {
+		t.Fatalf("import of a queued row = %d: %v", code, out)
+	}
+	var status string
+	if err := d.QueryRow(`SELECT status FROM external_scans WHERE id=$1`, id).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "done" {
+		t.Fatalf("row = %q after an import, want done - a queued row left behind blocks the task", status)
+	}
+}

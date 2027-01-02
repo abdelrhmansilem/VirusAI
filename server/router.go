@@ -291,6 +291,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	handleRoute(mux, "POST /api/strix/scans", s.strixStartScanHandler)
 	// 021 T030: the import of a finished scan's findings, once.
 	handleRoute(mux, "POST /api/strix/scans/{id}/import", s.strixImportHandler)
+	// 021 T032: stop a scan this process started, on the connection that owns it.
+	handleRoute(mux, "POST /api/strix/scans/{id}/cancel", s.strixCancelScanHandler)
 	handleRoute(mux, "GET /api/report", s.getReport)
 	handleRoute(mux, "GET /api/chat/mentions", s.searchChatMentions)
 	handleRoute(mux, "POST /api/chat", s.chat)

@@ -99,11 +99,18 @@ func (s *Server) strixImportHandler(w http.ResponseWriter, r *http.Request) {
 	// done, not "imported": the scan's own lifecycle is the runner's, and this
 	// route only records that its findings were taken.
 	if status != "failed" && status != "cancelled" {
-		if _, err := s.m.pg.ExecContext(ctx, `UPDATE external_scans SET status='done' WHERE id=$1 AND status='running'`, id); err != nil {
+		// queued as well as running: a start that died between the row and the
+		// spawn leaves a queued row, and an import on it must close it - otherwise
+		// the one-live-scan index keeps the task blocked until another start.
+		if _, err := s.m.pg.ExecContext(ctx, `UPDATE external_scans SET status='done' WHERE id=$1 AND status IN ('running','queued')`, id); err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
+
+	// 021 T032: a scan whose findings were imported is over, so the bridge
+	// connection that owned it is let go rather than kept for the server's life.
+	s.strixSweepSessions(ctx)
 
 	writeJSON(w, http.StatusOK, strixImportResponse{
 		ScanID: id, ScanState: state, Outcome: outcome,
