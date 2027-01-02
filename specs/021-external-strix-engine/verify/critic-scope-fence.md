@@ -1,7 +1,7 @@
 ---
 owner: builder (T029, critic pass)
 created: 2027-01-02
-status: two defects found
+status: two defects found, both fixed
 ---
 
 # Critic pass: the scope-fence claim (T029)
@@ -44,7 +44,7 @@ treated as implicitly local.
 **Checked:** the entry parser refuses wildcards, ports, URLs and malformed CIDRs; a private or reserved
 address is refused unless it is listed; the empty list authorizes nothing.
 
-**Found - defect 1:** a prefix with length zero is accepted. `0.0.0.0/0` (and `::/0`) parses in both
+**Found - defect 1 (fixed):** a prefix with length zero is accepted. `0.0.0.0/0` (and `::/0`) parses in both
 parsers and authorizes every address, so a single line - a typo, or a list copied from somewhere - turns
 `lab-only` into "anywhere" with no warning and no refusal. The policy's own promise is that the list is a
 lab list; an entry that cannot describe a lab should be refused at parse time, the way a wildcard is.
@@ -62,7 +62,7 @@ it can refuse is the one value that describes no lab at all.
 **Checked:** the migration's partial unique index allows one live row per task, and the bridge keeps an
 in-memory ownership registry.
 
-**Found - defect 2:** nothing counts the registry before a spawn. `spawn_scan` checks the run directory it
+**Found - defect 2 (fixed):** nothing counts the live scans before a spawn. `spawn_scan` checks the run directory it
 is about to create and nothing else, so two `scan_start` calls start two engines; and `max_concurrent` is
 stored in configuration and never reaches the bridge - the registry row passes the run root, the policy, the
 binary and the allowlist, and not the limit. The index is per task, so it does not help across tasks either.
@@ -81,9 +81,17 @@ FR-007 is therefore not implemented, and the task list does not name a task for 
 The proxied policy's routing (it refuses, so there is nothing to examine yet), the runner's own handling of
 the engine's exit and artifacts (T010-T014), and the UI's read paths (covered by `G-evidence.md`).
 
-## What follows from it
+## What followed from it
 
-Two defects, both small and both in the fence itself, so they go to their own change with tests rather than
-into this document: refuse a zero-length prefix in both parsers, and make the concurrency limit real -
-count the live scans before a spawn, and pass the configured limit to the bridge instead of leaving it in
-the store.
+Both defects were small and both were in the fence itself, so each went to its own change with tests rather
+than into this document:
+
+- **Defect 2 (concurrency)** was fixed first, because the runner is about to be built on it: the bridge
+  counts the live scans from the run root - a directory whose `bridge-start.json` or `run.json` names a live
+  pid, plus a directory young enough to be a start still writing - and refuses past the limit, which the
+  registry row now carries. Counting the run root rather than the bridge's memory is what makes it true
+  after a restart, and a first version that counted memory was rejected for exactly that reason.
+- **Defect 1 (zero-length prefix)** is fixed in this change: both parsers refuse `0.0.0.0/0` and `::/0` the
+  way they refuse a wildcard, naming the entry.
+
+The validator pass in `validator-scope-fence.md` should now be run against the head that carries both fixes.

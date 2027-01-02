@@ -39,9 +39,9 @@ A verdict that does not name which of the two it is does not close this gate.
 
 ## Why this is not green
 
-The two defects the critic pass found are open. Even with a confirming verdict, the fence claim is weaker
-than it reads until a zero-length CIDR is refused and the concurrency limit is enforced, so this document
-should be re-run against the head that fixes them rather than against this one.
+The two defects the critic pass found are both fixed (the concurrency limit and the zero-length prefix), so
+the head this document is handed over against now carries the fixes. The verdict is still missing, and that
+is the only thing standing between this gate and green.
 
 ## Who runs it
 
