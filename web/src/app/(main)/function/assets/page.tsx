@@ -302,6 +302,12 @@ export default function AssetsPage() {
     (total, [type, count]) => total + (type === "company" ? 0 : count),
     0,
   );
+  // A company is not an asset, so the total above the tabs does not count it -
+  // but leaving it out entirely made a fresh install read "0 assets in total"
+  // while one company was right there. The count is named instead (023 T044):
+  // "0 assets · 1 company", each with its own noun.
+  const totalCompanies = counts.company ?? 0;
+  const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
   // rows are already the current server-side page.
   const tabData = (type: string): Asset[] => (rowsTab === type ? rows : []);
@@ -326,7 +332,13 @@ export default function AssetsPage() {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">
-            <span className="tabular-nums">{totalAssets}</span> assets in total
+            <span className="tabular-nums">{counted(totalAssets, "asset", "assets")}</span>
+            {totalCompanies > 0 ? (
+              <>
+                {" · "}
+                <span className="tabular-nums">{counted(totalCompanies, "company", "companies")}</span>
+              </>
+            ) : null}
           </span>
           {selected.size > 0 && (
             <Button variant="destructive" size="sm" onClick={() => openDelete(Array.from(selected) as number[])}>
