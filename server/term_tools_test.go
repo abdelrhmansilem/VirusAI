@@ -392,20 +392,25 @@ func TestTermOutputCap(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		total := 0
-		for _, c := range res.Chunks {
-			total += len(c.Text)
-		}
-		if res.Truncated || total >= 64<<10 {
+		// The condition is the truncation itself, not a byte count. Breaking on
+		// `total >= 64<<10` was a race with the flag: the buffer can hold exactly
+		// the cap with Truncated still false, because the flag is what the next
+		// write past the cap sets - so the loop could stop one read too early and
+		// then assert a flag the pump had not set yet (CI on ae338c1). Waiting for
+		// the flag is the stronger condition, not a weaker one: if the pump never
+		// truncates, this now fails with the counts instead of passing on them.
+		if res.Truncated {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("pump did not deliver big output: total=%d chunks=%d", total, len(res.Chunks))
+			total := 0
+			for _, c := range res.Chunks {
+				total += len(c.Text)
+			}
+			t.Fatalf("output never truncated: total=%d chunks=%d (expected truncated=true for >64KB output)",
+				total, len(res.Chunks))
 		}
 		time.Sleep(5 * time.Millisecond)
-	}
-	if !res.Truncated {
-		t.Fatal("expected truncated=true for >64KB output")
 	}
 	total := 0
 	for _, c := range res.Chunks {
