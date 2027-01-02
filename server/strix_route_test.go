@@ -263,3 +263,79 @@ func itoaPID(pid int) string {
 	body, _ := json.Marshal(pid)
 	return string(body)
 }
+
+// A live row whose engine is gone must not block the task for ever. The next
+// start closes it - by the same rule the bridge counts by, a dead pid is not a
+// live scan - and then starts normally.
+func TestStrixStartClosesADeadLiveScan(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed - the bridge cannot be spawned")
+	}
+	f := strixRouteSetup(t)
+
+	// A process that has certainly exited: started and waited for.
+	dead := exec.Command("true")
+	if err := dead.Run(); err != nil {
+		t.Fatalf("could not run the throwaway process: %v", err)
+	}
+	deadPID := dead.Process.Pid
+	var staleID int64
+	if err := f.db.QueryRow(`
+INSERT INTO external_scans (task_id, status, policy, targets, pid) VALUES ($1,'running','lab-only','["lab.example.test"]',$2) RETURNING id`,
+		f.taskID, deadPID).Scan(&staleID); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out := f.post(t, map[string]any{
+		"task_id": f.taskID, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST = %d: %v, want 202 after the dead row was closed", code, out)
+	}
+	pid := intField(out, "pid")
+	if pid > 0 {
+		t.Cleanup(func() { _ = exec.Command("kill", "-9", itoaPID(pid)).Run() })
+	}
+
+	var status, reason string
+	if err := f.db.QueryRow(`SELECT status, error FROM external_scans WHERE id=$1`, staleID).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" {
+		t.Fatalf("the stale row is %q, want failed", status)
+	}
+	if !strings.Contains(reason, "is gone") {
+		t.Fatalf("stale row reason = %q, want it to say the engine is gone", reason)
+	}
+}
+
+// A row that never got a process - the request died between the insert and the
+// spawn - is closed the same way, with its own reason.
+func TestStrixStartClosesAQueuedRowWithNoProcess(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed - the bridge cannot be spawned")
+	}
+	f := strixRouteSetup(t)
+	var staleID int64
+	if err := f.db.QueryRow(`
+INSERT INTO external_scans (task_id, status, policy, targets) VALUES ($1,'queued','lab-only','["lab.example.test"]') RETURNING id`,
+		f.taskID).Scan(&staleID); err != nil {
+		t.Fatal(err)
+	}
+	code, out := f.post(t, map[string]any{
+		"task_id": f.taskID, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST = %d: %v, want 202", code, out)
+	}
+	if pid := intField(out, "pid"); pid > 0 {
+		t.Cleanup(func() { _ = exec.Command("kill", "-9", itoaPID(pid)).Run() })
+	}
+	var status, reason string
+	if err := f.db.QueryRow(`SELECT status, error FROM external_scans WHERE id=$1`, staleID).Scan(&status, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" || !strings.Contains(reason, "never reported a process") {
+		t.Fatalf("stale row = %q/%q, want failed with the no-process reason", status, reason)
+	}
+}

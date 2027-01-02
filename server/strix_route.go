@@ -10,12 +10,14 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 
 	"github.com/Autumn-27/norma/mcp"
 	"github.com/abdelrhmansilem/virusai/db"
@@ -81,6 +83,15 @@ func (s *Server) strixStartScanHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// A row left live by an engine that is gone would block this task for ever:
+	// the one-live-scan index would refuse every later start with "a scan is
+	// already live". So the ledger is reconciled first, by the same rule the
+	// bridge uses - a dead pid is not a live scan - before the index gets a say.
+	if err := s.reconcileStrixLiveScan(ctx, req.TaskID); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
 	targets, _ := json.Marshal(req.Targets)
 	var id int64
 	// queued is written before the bridge is asked, because the concurrency rule
@@ -244,4 +255,57 @@ func stringField(payload map[string]any, key string) string {
 // database failure: the caller asked for a second scan on a task that has one.
 func isUniqueViolation(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate key")
+}
+
+// reconcileStrixLiveScan closes the task's live row when its engine is gone, and
+// returns nil when the row is genuinely live. The lifecycle after an exit - what
+// the exit code means, what the run directory holds - is the runner's work, not
+// this route's: this only refuses to call a dead process live.
+func (s *Server) reconcileStrixLiveScan(ctx context.Context, taskID int64) error {
+	if taskID <= 0 {
+		return nil
+	}
+	var id int64
+	var pid int
+	var status string
+	err := s.m.pg.QueryRowContext(ctx, `
+SELECT id, COALESCE(pid,0), status FROM external_scans
+WHERE task_id=$1 AND status IN ('queued','running') ORDER BY id DESC LIMIT 1`, taskID).
+		Scan(&id, &pid, &status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	reason := ""
+	switch {
+	case pid > 0 && strixProcessAlive(pid):
+		return nil // genuinely live: the index will refuse the second start
+	case pid > 0:
+		reason = fmt.Sprintf("the engine (pid %d) is gone; the row was closed by the next start request", pid)
+	default:
+		reason = "the scan never reported a process; the row was closed by the next start request"
+	}
+	_, err = s.m.pg.ExecContext(ctx, `
+UPDATE external_scans SET status='failed', error=$2, finished_at=now()
+WHERE id=$1 AND status IN ('queued','running')`, id, reason)
+	return err
+}
+
+// strixProcessAlive asks the OS whether a pid exists. A permission error means it
+// exists and is not ours, which is still alive.
+func strixProcessAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	err = proc.Signal(syscall.Signal(0))
+	if err == nil {
+		return true
+	}
+	return errors.Is(err, os.ErrPermission)
 }
