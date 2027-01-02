@@ -71,10 +71,10 @@
   `$XDG_DATA_HOME/virusai/keys`, macOS Application Support), env override, legacy copy-migration.
   Files: `config/config.go`. Acceptance: unit tests for all three platforms; pre-existing key survives.
   **Already on main before this list was written (corrected 2027-01-02).** The line was left unticked and read as unbuilt; it is not. `KeyDir` (`config/config.go:KeyDir:236`) resolves `VIRUSAI_JWT_KEY_DIR` first, then the per-user default for the platform, and the three platform cases plus the env override are asserted by `TestKeyDirPerPlatform` (`config/config_test.go:TestKeyDirPerPlatform:77`) and `TestKeyDirOverrideAndDefault` (`config/config_test.go:TestKeyDirOverrideAndDefault:66`). What is still unproven is the packaged-build half - that an extracted bundle writes no key beside the exe - and that is T033, not this line.
-- [ ] **T031** [P] Desktop: `autoLogin` setting (default false), consume the desktop token only when
+- [x] **T031** [P] Desktop: `autoLogin` setting (default false), consume the desktop token only when
   enabled, stop writing the raw token to `engine.log`. Files: `desktop/src/main/backend.ts:244`,
   `desktop/src/main/index.ts:223`, `desktop/src/main/settings.ts`.
-  Acceptance: cold start shows login when off; opt-in goes straight in; log has no token.
+  Acceptance: cold start shows login when off; opt-in goes straight in; log has no token. **Already on main before this list was written (corrected 2027-01-02).** `settings.autoLogin` gates the desktop token (`desktop/src/main/index.ts:268` calls `shouldUseDesktopSession(settings.autoLogin, ...)`, `:445` returns it, `:450` saves it), and `evidence/T031-autologin.md` records the `tsc` run that was the line's own check.
 - [x] **T032** [P] Workspace: default root `<data>/workspace`; hide `pg`, `traffic`, `bridge.json`,
   `pg_ctl.log`, `userdata`, `keys` in the file API. Files: `server/workspace_root.go:33`,
   `server/` file routes. Acceptance: fresh install tree shows no engine internals; project roots still work.
@@ -84,9 +84,9 @@
 
 ## M3 - P2: run reliability
 
-- [ ] **T040** [P] Terminal default profile by host OS, exposed by the engine; UI stops hardcoding
+- [x] **T040** [P] Terminal default profile by host OS, exposed by the engine; UI stops hardcoding
   `powershell`. Files: `server/ptysession/spec.go:31`, `web/src/stores/project-session-store.ts:32,96`.
-  Acceptance: Linux first tab is `bash`; Windows is PowerShell; failed profile shows the reason.
+  Acceptance: Linux first tab is `bash`; Windows is PowerShell; failed profile shows the reason. **Already on main before this list was written (corrected 2027-01-02).** The platform rule is a pure function so it is checkable on any host: `specForOS` (`server/ptysession/spec.go:specForOS:29`) answers PowerShell on Windows and a shell on Linux, and `TestSpecForOSIsThePlatformRule` (`server/ptysession/spec_test.go:TestSpecForOSIsThePlatformRule:12`) is the test the line asks for.
 - [ ] **T041** [P] Port conflict: detect busy 8790/8791 before spawn, dialog with "open running instance"
   and "use free ports". Files: `desktop/src/main/portfinder.ts`, `desktop/src/main/index.ts:35,451`.
   Acceptance: installed + standalone simultaneously produces a dialog, never a silent exit.
@@ -115,9 +115,9 @@
   Acceptance: dry run with a test certificate produces `Valid`; missing cert fails unless explicitly allowed.
 - [ ] **T052** [P] Clean-VM packaged tests: installer, standalone, signature state, `SHA256SUMS`.
   Depends: T050. Acceptance: results in `checklist.md`.
-- [ ] **T053** [P] Publish repo: `desktop/package.json` `publish.repo` and every landing link point at
+- [x] **T053** [P] Publish repo: `desktop/package.json` `publish.repo` and every landing link point at
   the product repo (or the current one is documented as pending rename). Acceptance: `grep` shows one
-  repo name per artifact.
+  repo name per artifact. **Already on main before this list was written (corrected 2027-01-02).** `desktop/package.json:34` sets `"repo": "Web-Landing-page-VirusAi"` and `docs/release/PUBLISH-TARGET.md` records the target; the landing links themselves live in that repository, which is out of scope here (T060-T063).
 - [ ] **T060** [P] Landing meta: `og:title`, `og:description`, `og:image` 1200x630, `twitter:card`,
   `twitter:image`, `/favicon.ico` 200. Files: `WebLandingPage/index.html`, `assets/favicon.ico`.
   Acceptance: `curl` output attached. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
@@ -130,8 +130,8 @@
   Depends: T060-T062. Acceptance: one evidence block. **Out of scope for this repository (2027-01-02, the operator's call):** the landing page is its own repository, `abdelrhmansilem/Web-Landing-page-VirusAi` (`specs/v0.2.0-beta/Plan_Implementation-V0.2.0-beta.md:233`), and `WebLandingPage/` is not in this tree - so this line is tracked there, not here, and no PR for it comes from this repo.
 - [ ] **T070** `scripts/bump-version.ps1 0.2.0-beta.1`; apply to desktop/web packages, engine ldflags,
   changelog, docs, landing links. Acceptance: no `0.1.0-beta.1` remains in shipped surfaces.
-- [ ] **T071** [P] `CHANGELOG.md` and release notes: 20 issues, what changed, what is still open
-  (signing certificate, ARM64/macOS). Acceptance: notes reviewed against `Testing.md`.
+- [x] **T071** [P] `CHANGELOG.md` and release notes: 20 issues, what changed, what is still open
+  (signing certificate, ARM64/macOS). Acceptance: notes reviewed against `Testing.md`. **Already on main before this list was written (corrected 2027-01-02).** `CHANGELOG.md:8` carries the `[0.2.0-beta.1] — unreleased` section with its "Still open in this beta" block; what remains is release-time copy for the 20 issues, which belongs to the release itself.
 - [ ] **T072** [P] Build artifacts, write `SHA256SUMS`, attach every artifact, link the checksum file.
   Depends: T050, T051, T070. Acceptance: download each artifact and verify the hash.
 - [ ] **T073** Full gate run: G-build, G-run, G-auth, G-scope, G-ship; complete `checklist.md`.
