@@ -67,9 +67,10 @@
 
 ## M2 - P1: local security and workspace
 
-- [ ] **T030** `config.KeyDir()`: per-user default (`%APPDATA%\VirusAI\keys`,
+- [x] **T030** `config.KeyDir()`: per-user default (`%APPDATA%\VirusAI\keys`,
   `$XDG_DATA_HOME/virusai/keys`, macOS Application Support), env override, legacy copy-migration.
   Files: `config/config.go`. Acceptance: unit tests for all three platforms; pre-existing key survives.
+  **Already on main before this list was written (corrected 2027-01-02).** The line was left unticked and read as unbuilt; it is not. `KeyDir` (`config/config.go:KeyDir:236`) resolves `VIRUSAI_JWT_KEY_DIR` first, then the per-user default for the platform, and the three platform cases plus the env override are asserted by `TestKeyDirPerPlatform` (`config/config_test.go:TestKeyDirPerPlatform:77`) and `TestKeyDirOverrideAndDefault` (`config/config_test.go:TestKeyDirOverrideAndDefault:66`). What is still unproven is the packaged-build half - that an extracted bundle writes no key beside the exe - and that is T033, not this line.
 - [ ] **T031** [P] Desktop: `autoLogin` setting (default false), consume the desktop token only when
   enabled, stop writing the raw token to `engine.log`. Files: `desktop/src/main/backend.ts:244`,
   `desktop/src/main/index.ts:223`, `desktop/src/main/settings.ts`.
