@@ -159,6 +159,12 @@ CANCEL_GRACE_SECONDS = 5.0
 # bridge never guesses a home directory, because a guessed root is a root that
 # reads somebody else's scans.
 RUN_ROOT_ENV = "STRIX_BRIDGE_RUN_ROOT"
+# How many scans may run at once (021 FR-007). One by default: a second engine on
+# the same lab at the same time is a different experiment, not a bigger one.
+MAX_CONCURRENT_ENV = "STRIX_BRIDGE_MAX_CONCURRENT"
+DEFAULT_MAX_CONCURRENT = 1
+# How long a run directory with no pid yet is treated as a start in flight.
+START_IN_FLIGHT_SECONDS = 120
 
 # A scan id names a directory, so it is validated as one: letters, digits, dot,
 # underscore and hyphen, starting with a letter or digit, at most 64 characters.
@@ -505,6 +511,75 @@ def policy():
     return os.environ.get(POLICY_ENV, "").strip()
 
 
+def max_concurrent():
+    """The configured scan limit, or the default when unset or unreadable.
+
+    A value that is not a positive integer falls back to the default rather than
+    meaning "unlimited": a typo must not remove the limit.
+    """
+    raw = os.environ.get(MAX_CONCURRENT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_MAX_CONCURRENT
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_CONCURRENT
+    return value if value > 0 else DEFAULT_MAX_CONCURRENT
+
+
+def live_run_dirs(root):
+    """The run directories whose engine is alive, or whose start is still in flight.
+
+    Counted from the run root, never from this process's memory. The bridge is
+    spawned per MCP connection and the engine runs in its own session, so it
+    outlives the bridge: after a restart the memory is empty while the engines
+    are not, and a memory count would let a second engine onto the same lab with
+    the limit at one. Another bridge on the same run root is counted the same way
+    - this reads the directories, it never touches the processes (021 T018's rule
+    for foreign scans still stands).
+
+    A directory with no start record and no run.json is counted too, while it is
+    young: it is a start that has not finished writing yet, and treating it as
+    free is exactly how two starts slip through the same window.
+    """
+    live = []
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return live
+    for name in names:
+        if name.startswith("."):
+            continue  # .audit and other bookkeeping
+        path = os.path.join(root, name)
+        if not os.path.isdir(path):
+            continue
+        pid = None
+        for record_name in ("bridge-start.json", "run.json"):
+            record, _, err = read_json_file(path, record_name)
+            if err:
+                # Unreadable is not free: count it and let the operator look.
+                pid = -1
+                break
+            if isinstance(record, dict):
+                pid = read_pid(record)
+                if pid:
+                    break
+        if pid == -1:
+            live.append(name)
+            continue
+        if pid and pid_alive(pid):
+            live.append(name)
+            continue
+        if not pid:
+            try:
+                age = time.time() - os.stat(path).st_mtime
+            except OSError:
+                age = 0
+            if age < START_IN_FLIGHT_SECONDS:
+                live.append(name)
+    return live
+
+
 def spawn_scan(scan_id, targets, scope_assertion):
     """Start one engine run in its own process group, or refuse. Returns (payload, error).
 
@@ -532,6 +607,23 @@ def spawn_scan(scan_id, targets, scope_assertion):
         os.mkdir(directory, 0o700)
     except OSError as exc:
         return None, "cannot create the run directory for %r: %s" % (scan_id, exc)
+
+    # 021 FR-007: the limit is checked after the scope check (FR-006: nothing is
+    # created before it) and after this scan's own directory exists, so the count
+    # includes it and two starts racing cannot both read a free slot. A refusal
+    # removes the directory again, so it still leaves nothing behind.
+    limit = max_concurrent()
+    live = live_run_dirs(root)
+    if len(live) > limit:
+        try:
+            os.rmdir(directory)
+        except OSError:
+            pass
+        # This scan's own directory is in the count - it was created above so the
+        # count could not miss it - so the number to report is the others.
+        others = len(live) - 1
+        return None, ("%d scan(s) are already live and the limit is %d (%s); cancel one or raise the limit"
+                      % (others, limit, MAX_CONCURRENT_ENV))
 
     argv = [binary, "-n"] + list(targets)
     out_path = os.path.join(directory, "strix.log")

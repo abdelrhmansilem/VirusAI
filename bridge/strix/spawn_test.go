@@ -438,3 +438,127 @@ func TestBridgeCancelReleasesOwnershipEvenWhenTheAuditFails(t *testing.T) {
 		t.Fatalf("the stopped scan is still owned: %s", second)
 	}
 }
+
+// 021 FR-007: one scan at a time by default. A second start is refused with the
+// limit named, and nothing is created for it - and the limit is a configuration
+// value, not a constant, so raising it lets the second one through.
+func TestBridgeScanStartEnforcesTheConcurrencyLimit(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+	env := scanEnv(t, root, binDir, allow)
+
+	c := startBridgeEnv(t, env)
+	c.initialize()
+	first, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if isErr {
+		t.Fatalf("the first scan was refused: %s", first)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(first), &started); err != nil {
+		t.Fatalf("payload is not JSON: %s", first)
+	}
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	second, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-2", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if !isErr {
+		t.Fatalf("a second scan started while one was running: %s", second)
+	}
+	if !strings.Contains(second, "limit is 1") {
+		t.Fatalf("refusal = %q, want the limit named", second)
+	}
+	if _, err := os.Stat(filepath.Join(root, "scan-2")); err == nil {
+		t.Fatal("a refused start left a run directory behind")
+	}
+}
+
+// The same start is allowed when the operator raised the limit, so the refusal
+// above is the configuration and not a hard-coded one.
+func TestBridgeScanStartHonoursARaisedLimit(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+	env := scanEnv(t, root, binDir, allow)
+	env["STRIX_BRIDGE_MAX_CONCURRENT"] = "2"
+
+	c := startBridgeEnv(t, env)
+	c.initialize()
+	var pids []int
+	for _, id := range []string{"scan-1", "scan-2"} {
+		text, isErr := c.callTool("scan_start", map[string]any{
+			"scan_id": id, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+		})
+		if isErr {
+			t.Fatalf("%s was refused with the limit raised to 2: %s", id, text)
+		}
+		var started struct {
+			PID int `json:"pid"`
+		}
+		if err := json.Unmarshal([]byte(text), &started); err != nil {
+			t.Fatalf("payload is not JSON: %s", text)
+		}
+		pids = append(pids, started.PID)
+	}
+	for _, pid := range pids {
+		t.Cleanup(func(pid int) func() { return func() { _ = exec.Command("kill", "-9", strconv.Itoa(pid)).Run() } }(pid))
+	}
+	if len(pids) != 2 {
+		t.Fatalf("started %d scans, want two", len(pids))
+	}
+}
+
+// The limit has to survive a restart, because the engine does: it runs in its
+// own session and outlives the bridge that started it. Counting this process's
+// memory would report zero live scans the moment the bridge restarts, which is
+// the opposite of the limit - so the count comes from the run root.
+func TestBridgeConcurrencyLimitSurvivesARestart(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+
+	first := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	first.initialize()
+	text, isErr := first.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if isErr {
+		t.Fatalf("the first scan was refused: %s", text)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(text), &started); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	// The bridge dies; the engine, in its own session, does not.
+	if err := first.cmd.Process.Kill(); err != nil {
+		t.Fatalf("could not stop the first bridge: %v", err)
+	}
+	_ = first.cmd.Wait()
+	if !processAlive(started.PID) {
+		t.Fatal("the engine died with the bridge, so this test would prove nothing")
+	}
+
+	second := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	second.initialize()
+	refused, isErr := second.callTool("scan_start", map[string]any{
+		"scan_id": "scan-2", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if !isErr {
+		t.Fatalf("a restarted bridge started a second scan with the limit at 1: %s", refused)
+	}
+	if !strings.Contains(refused, "limit is 1") {
+		t.Fatalf("refusal = %q, want the limit named", refused)
+	}
+	if _, err := os.Stat(filepath.Join(root, "scan-2")); err == nil {
+		t.Fatal("a refused start left a run directory behind")
+	}
+}

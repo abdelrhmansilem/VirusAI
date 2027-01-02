@@ -38,6 +38,8 @@ const (
 	strixBridgePolicyEnv  = "STRIX_BRIDGE_POLICY"
 	strixBridgeBinaryEnv  = "STRIX_BINARY"
 	strixBridgeAllowlist  = "STRIX_BRIDGE_ALLOWLIST"
+	// FR-007's limit: the bridge enforces it, so the row has to carry it.
+	strixBridgeMaxConcurrentEnv = "STRIX_BRIDGE_MAX_CONCURRENT"
 )
 
 // strixBridgeEnvNames are the variables the row sets, so one test can hold them
@@ -46,6 +48,7 @@ func strixBridgeEnvNames() []string {
 	return []string{
 		strixBridgeRunRootEnv, strixBridgePolicyEnv,
 		strixBridgeBinaryEnv, strixBridgeAllowlist,
+		strixBridgeMaxConcurrentEnv,
 	}
 }
 
@@ -92,9 +95,10 @@ func (s *Server) strixBridgeRow(cfg StrixConfig) (*db.MCPServer, error) {
 		return nil, err
 	}
 	env := map[string]string{
-		strixBridgeRunRootEnv: runRoot,
-		strixBridgePolicyEnv:  normalized.Policy,
-		strixBridgeBinaryEnv:  normalized.BinaryPath,
+		strixBridgeRunRootEnv:       runRoot,
+		strixBridgePolicyEnv:        normalized.Policy,
+		strixBridgeBinaryEnv:        normalized.BinaryPath,
+		strixBridgeMaxConcurrentEnv: fmt.Sprintf("%d", normalized.MaxConcurrent),
 	}
 	if list := strings.TrimSpace(os.Getenv(strixBridgeAllowlist)); list != "" {
 		env[strixBridgeAllowlist] = list

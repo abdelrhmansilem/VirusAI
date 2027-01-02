@@ -43,4 +43,4 @@ ok  	github.com/abdelrhmansilem/virusai/server	1.349s
 
 ## What this does not prove
 
-The five tools reach the bridge's own gates; the Go-side `authorizeStrixTool` still has no caller, because the tool handlers that would call it are part of the runner (T010-T014). Until then the fence is the bridge's, and this document says so rather than claiming two fences where one exists.
+The five tools reach the bridge's own gates; the Go-side `authorizeStrixTool` has a caller in `authorizeStrixScan`, but **no production path calls the scan gate that would** - `strixScanGate` is itself unwired until T010-T014. Until then the fence that actually guards a subprocess is the bridge's, and this document says so rather than claiming two fences where one exists.
