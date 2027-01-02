@@ -282,6 +282,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// 021 T004: enabling is this write and nothing else, and it registers or
 	// unregisters the bridge in the same request.
 	handleRoute(mux, "PUT /api/settings/strix", s.strixSettingsHandler)
+	// 021 T027: what the panel reads - the scans and what the importer did with
+	// their findings. Read-only.
+	handleRoute(mux, "GET /api/strix/scans", s.strixScansHandler)
+	handleRoute(mux, "GET /api/strix/imports", s.strixImportsHandler)
 	handleRoute(mux, "GET /api/report", s.getReport)
 	handleRoute(mux, "GET /api/chat/mentions", s.searchChatMentions)
 	handleRoute(mux, "POST /api/chat", s.chat)
