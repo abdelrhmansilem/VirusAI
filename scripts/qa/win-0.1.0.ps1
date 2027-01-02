@@ -1,8 +1,12 @@
 # 023 T002: reproduce five of the 0.1.0-beta.1 issues on Windows, one function each.
 #
-#   pwsh -File scripts/qa/win-0.1.0.ps1 [-Engine http://127.0.0.1:8790] [-Standalone <exe>] [-PortableDir <dir>]
+#   pwsh -File scripts/qa/win-0.1.0.ps1 [-Engine http://127.0.0.1:8790] [-Proxy 127.0.0.1:8791] [-Standalone <exe>] [-PortableDir <dir>]
 #
 #   -Engine        the running 0.1.0-beta.1 engine
+#   -Proxy         the recording proxy, default 127.0.0.1:8791 - a DIFFERENT port
+#                  from the engine: on 0.1.0-beta.1 the engine listens on 8790 and
+#                  the proxy on 8791, so using the engine port as the proxy never
+#                  reaches the gate at all
 #   -Standalone    the 0.1.0-beta.1 standalone/portable exe, for issues 4 and 10
 #   -PortableDir   an EMPTY directory the portable run may use (default: a temp dir)
 #
@@ -15,6 +19,7 @@
 [CmdletBinding()]
 param(
   [string]$Engine = "http://127.0.0.1:8790",
+  [string]$Proxy = "127.0.0.1:8791",
   [string]$Standalone = "",
   [string]$PortableDir = ""
 )
@@ -44,11 +49,11 @@ function Get-StatusCode([scriptblock]$call) {
 # Issue 1: the proxy answered 403 to everything, including an in-scope target.
 function Test-Issue1Proxy403 {
   $code = Get-StatusCode {
-    Invoke-WebRequest -Uri "http://example.com/" -Proxy ("http://" + ($Engine -replace '^http://','')) -TimeoutSec 10 -UseBasicParsing
+    Invoke-WebRequest -Uri "http://example.com/" -Proxy ("http://" + $Proxy) -TimeoutSec 10 -UseBasicParsing
   }
   switch ($code) {
     "403" { Report "issue 1: proxy blocks everything" REPRODUCED "proxied request -> 403" }
-    "000" { Report "issue 1: proxy blocks everything" SKIP "no proxy listening on the engine's port" }
+    "000" { Report "issue 1: proxy blocks everything" SKIP "no proxy listening on $Proxy (pass -Proxy)" }
     default { Report "issue 1: proxy blocks everything" FIXED "proxied request -> $code" }
   }
 }
@@ -97,20 +102,35 @@ function Test-Issue5TerminalProfile {
   }
 }
 
-# Issue 10: a second instance exited with no window and no message.
+# Issue 10: a second instance exited with no window and no message. That needs a
+# FIRST instance running - a single process has no conflict to find.
 function Test-Issue10SilentSecondInstance {
   if (-not $Standalone) { Report "issue 10: silent second instance" SKIP "no -Standalone given"; return }
-  $out = Join-Path $PortableDir "second.out"
-  $proc = Start-Process -FilePath $Standalone -ArgumentList @("--data", $PortableDir) -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError "$out.err"
-  Start-Sleep -Seconds 5
-  if (-not $proc.HasExited) {
-    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-    Report "issue 10: silent second instance" FIXED "the second instance stayed up"
+  $first = Join-Path $PortableDir "first"
+  $second = Join-Path $PortableDir "second"
+  New-Item -ItemType Directory -Force -Path $first, $second | Out-Null
+  $firstOut = Join-Path $PortableDir "first.out"
+  $p1 = Start-Process -FilePath $Standalone -ArgumentList @("--data", $first) -PassThru -WindowStyle Hidden -RedirectStandardOutput $firstOut -RedirectStandardError "$firstOut.err"
+  $waited = 0
+  while ($waited -lt 20) {
+    try { Invoke-WebRequest -Uri "$Engine/api/health" -TimeoutSec 2 -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Seconds 1; $waited++ }
+  }
+  if ($p1.HasExited) {
+    Report "issue 10: silent second instance" SKIP "the first instance did not stay up (see $firstOut)"
     return
   }
-  $said = ((Test-Path $out) -and ((Get-Item $out).Length -gt 0)) -or ((Test-Path "$out.err") -and ((Get-Item "$out.err").Length -gt 0))
-  if ($said) { Report "issue 10: silent second instance" FIXED "exited with a message" }
-  else { Report "issue 10: silent second instance" REPRODUCED "exited with nothing on screen" }
+  $secondOut = Join-Path $PortableDir "second.out"
+  $p2 = Start-Process -FilePath $Standalone -ArgumentList @("--data", $second) -PassThru -WindowStyle Hidden -RedirectStandardOutput $secondOut -RedirectStandardError "$secondOut.err"
+  Start-Sleep -Seconds 5
+  if (-not $p2.HasExited) {
+    Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue
+    Report "issue 10: silent second instance" FIXED "the second instance stayed up while the first was running"
+  } else {
+    $said = ((Test-Path $secondOut) -and ((Get-Item $secondOut).Length -gt 0)) -or ((Test-Path "$secondOut.err") -and ((Get-Item "$secondOut.err").Length -gt 0))
+    if ($said) { Report "issue 10: silent second instance" FIXED "exited with a message" }
+    else { Report "issue 10: silent second instance" REPRODUCED "exited with nothing on screen while the first was running" }
+  }
+  if (-not $p1.HasExited) { Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue }
 }
 
 "0.1.0-beta.1 reproduction, windows - engine $Engine"
