@@ -1,6 +1,6 @@
 # G-chain — 019 hunting methodology: the discovery → validation → reporting chain
 
-Date: 2026-12-31 | Base: `main` at `f0e0ad6` | Toolchain: `go version go1.26.10 linux/amd64`, PostgreSQL 16.16 (local)
+Date: 2027-01-02 (re-run; first written 2026-12-31) | Base: `main` at `9c1a377` | Toolchain: `go version go1.26.10 linux/amd64`, PostgreSQL 16.16 (local)
 
 T-026 asks for the verify documents and a critic pass over the chain-enforcement claims. This file is the chain part: every claim carries the path that verifies it on the same line, and anything that cannot be pointed at in the tree is in **Open questions** with the date and the reason, not in the claims table.
 
@@ -20,21 +20,34 @@ VIRUSAI_PG_HOME=/workspace/pgsql16
 | A tool outside the chain is never gated | `agent/hunting_workflow.go:128-131` (`CheckToolForRole` returns nil for a tool that is not a chain step) | `TestFinderCannotFile`, last case (`traffic_search`) | PASS |
 | A validation review must carry a proof of concept **and** a clean-session replay before the finding counts as proven | `db/finding_artifacts_test.go:12` `TestReporterNeedsReplay`, driving the lifecycle through `db.Transition` | that test: a replay alone is refused, PoC + replay passes | PASS |
 | Filing without a task context is refused with a hand-off instruction instead of a silent write | `agent/tools.go:1487` | `agent/report_without_task_test.go` `TestReportFindingWithoutTaskContextIsRefused` (PR #234) | PASS |
+| A deterministic tool finding enters the same candidate path as the agent actors, and one root cause stays one candidate | `server/strix_importer.go` (`ImportStrixFindings` calls `db.SubmitCandidate` with actor `tool`), `db/ledger.go:92` (`SubmitCandidate`) | `server/strix_importer_test.go:373` `TestToolFindingEntersCandidate`: one import adds one submission on the candidate its own dedup key names, a second import adds a second submission and no new candidate | PASS |
 
 ### Commands and output
 
+Re-run on `9c1a377` (2027-01-02), all three suites:
+
 ```
-$ go test ./agent -run 'TestFinderCannotFile|TestStageCapabilities' -count=1 -v
+$ VIRUSAI_PG_DSN=... VIRUSAI_PG_HOME=... go test ./agent -count=1 -v -run 'TestFinderCannotFile|TestStageCapabilities|TestReportFindingWithoutTaskContextIsRefused'
+--- PASS: TestStageCapabilities (0.00s)
 --- PASS: TestFinderCannotFile (0.00s)
-ok  github.com/abdelrhmansilem/virusai/agent  0.004s
+--- PASS: TestStageCapabilitiesMatchStateMachine (0.00s)
+--- PASS: TestReportFindingWithoutTaskContextIsRefused (0.00s)
+ok  github.com/abdelrhmansilem/virusai/agent  0.028s
 
 $ VIRUSAI_PG_DSN=... VIRUSAI_PG_HOME=... go test ./db -run 'TestReporterNeedsReplay|TestRecordHuntViolation' -count=1 -v
---- PASS: TestReporterNeedsReplay (0.51s)
---- PASS: TestRecordHuntViolation (0.38s)
-ok  github.com/abdelrhmansilem/virusai/db  0.892s
+--- PASS: TestReporterNeedsReplay (0.14s)
+--- PASS: TestRecordHuntViolation (0.51s)
+ok  github.com/abdelrhmansilem/virusai/db  0.666s
+
+$ VIRUSAI_PG_DSN=... VIRUSAI_PG_HOME=... go test ./server -run 'TestToolFindingEntersCandidate|TestNotesAndTodos|TestFinishBlockedByFollowUp|TestThinkWritesNothing' -count=1 -v
+--- PASS: TestFinishBlockedByFollowUp (0.55s)
+--- PASS: TestNotesAndTodos (0.18s)
+--- PASS: TestThinkWritesNothing (0.18s)
+--- PASS: TestToolFindingEntersCandidate (0.08s)
+ok  github.com/abdelrhmansilem/virusai/server  1.059s
 ```
 
-Both environment variables were set for the `./db` run. Without `VIRUSAI_PG_DSN` those two tests skip themselves, and the output above would be a skip rather than a pass.
+Both environment variables were set for every run. Without `VIRUSAI_PG_DSN` the database tests skip themselves, and the output above would be a skip rather than a pass.
 
 ## Critic pass: what would break these claims
 
@@ -55,7 +68,7 @@ The row that matters for reading the claim correctly is the absent role header. 
 
 1. ~~**The no-task-context refusal at `agent/tools.go:1487` has no test.**~~ **Closed 2026-12-31 in PR #234.** `TestReportFindingWithoutTaskContextIsRefused` calls the tool with no exploration store and a payload that satisfies every required field, so the missing task context is the only thing between it and a write; it asserts the refusal names the cause and points at `add_task_hint` and `bind_finding_traffic`. Checked by mutation: with the `t.ts == nil` guard disabled the test fails, so it tests the guard rather than the message alone.
 
-2. **T014 (a deterministic tool finding enters the same candidate path) has no artifact I can point at.** The task asks tool findings to bind to the candidate path shared with 016 FR-010 and the 021 importer; there is no test named for it and no function I can name that implements it. Dated 2026-12-31: this is why T014 stays unticked and why that claim is not in the table above.
+2. ~~**T014 (a deterministic tool finding enters the same candidate path) has no artifact I can point at.**~~ **Closed 2027-01-02 in PR #283.** The task asks tool findings to bind to the candidate path shared with 016 FR-010 and the 021 importer; `ImportStrixFindings` now submits each deterministic tool finding through `db.SubmitCandidate` with actor `tool`, and `TestToolFindingEntersCandidate` (`server/strix_importer_test.go:373`) is the artifact: one import adds one submission on the candidate its own dedup key names, a second import adds a second submission and no new candidate, and the count is a delta because the ledger is global across tasks. Checked by mutation: with the submit call removed the test fails on the missing submission. The claim is now in the table above rather than in this list.
 
 3. **The chain is verified at unit level, not end to end.** No test drives a real run from discovery through validation to reporting with three different roles; each gate is tested in isolation. That is weaker than "the chain holds in a run" and is recorded as such.
 
