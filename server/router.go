@@ -286,6 +286,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// their findings. Read-only.
 	handleRoute(mux, "GET /api/strix/scans", s.strixScansHandler)
 	handleRoute(mux, "GET /api/strix/imports", s.strixImportsHandler)
+	// 021 T031: the production path into the fence. The gate decides first, the
+	// row is written second, the bridge is asked last.
+	handleRoute(mux, "POST /api/strix/scans", s.strixStartScanHandler)
 	handleRoute(mux, "GET /api/report", s.getReport)
 	handleRoute(mux, "GET /api/chat/mentions", s.searchChatMentions)
 	handleRoute(mux, "POST /api/chat", s.chat)
