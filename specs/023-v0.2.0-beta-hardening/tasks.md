@@ -95,8 +95,9 @@
   a clean install; page numbers match the measured install.
 - [ ] **T043** [P] Security Browser: hide from sidebar or badge "Coming soon" and align page copy.
   Files: `web/` sidebar + page. Acceptance: not presented as a shipped feature.
-- [ ] **T044** [P] Assets counter includes companies or is relabelled. Files:
+- [x] **T044** [P] Assets counter includes companies or is relabelled. Files:
   `web/src/app/(main)/function/assets/page.tsx:298,323`. Acceptance: one company shows `1 company`.
+  **Built (2027-01-02) by naming the count, not by counting companies as assets.** The total above the tabs already excluded companies - a company is not an asset - but it was the only number there, so a fresh install with one company read "0 assets in total" and looked empty. The header now names both counts with their own noun (`web/src/app/(main)/function/assets/page.tsx`, the span above the tabs): "0 assets · 1 company", and the company half only appears when there is at least one. The company count comes from the same aggregate endpoint the tab badges read (`web/src/lib/api/assets.ts:assetCounts:16`), so the header cannot disagree with the badge beside it. Verified in a real render, not by reading the JSX: with one company and no assets the header read exactly `0 assets · 1 company`, and the screenshot went to the operator. `npx tsc --noEmit` is clean and `npx biome check` reports the same 17 pre-existing `nursery/useSortedClasses` items the file had before this change, none of them new.
 - [ ] **T045** [P] Database source: pass the effective source (embedded cluster / env / config file)
   instead of re-reading the env label after `cmd/virusai/main.go:107` sets it. Files: `server/manager.go:443`,
   `cmd/virusai/main.go`, `config/config.go`. Acceptance: `-pg auto` logs `embedded cluster`.
