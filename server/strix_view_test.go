@@ -177,3 +177,46 @@ func TestStrixViewsRefuseABadLimit(t *testing.T) {
 		t.Fatalf("limit = %v, want it capped at %d", out["limit"], strixViewMaxLimit)
 	}
 }
+
+// The other half of is_live: a scan that finished, failed or was cancelled is
+// not live, whatever its timestamps say. Without this case, `IsLive = true`
+// passes the suite - which is the mutation the review found.
+func TestStrixScansViewNotLiveWhenFinished(t *testing.T) {
+	d, s, _, _ := strixViewFixture(t)
+	// One scan per status, inserted directly: the partial unique index only
+	// allows one live scan per task, so the finished ones carry no task id.
+	statuses := []string{"done", "failed", "cancelled"}
+	ids := map[int64]string{}
+	for _, status := range statuses {
+		var id int64
+		if err := d.QueryRow(
+			`INSERT INTO external_scans (task_id, status, policy, targets) VALUES (NULL,$1,'lab-only','["lab.example.test"]') RETURNING id`,
+			status).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[id] = status
+		scanID := id
+		t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM external_scans WHERE id=$1`, scanID) })
+	}
+
+	code, out := getStrix(t, s, "/api/strix/scans?limit=200")
+	if code != http.StatusOK {
+		t.Fatalf("GET scans = %d: %v", code, out)
+	}
+	scans, _ := out["scans"].([]any)
+	checked := 0
+	for _, raw := range scans {
+		row, _ := raw.(map[string]any)
+		status, ok := ids[int64(row["id"].(float64))]
+		if !ok {
+			continue
+		}
+		checked++
+		if row["is_live"] != false {
+			t.Fatalf("scan %v with status %q reads as live", row["id"], status)
+		}
+	}
+	if checked != len(statuses) {
+		t.Fatalf("checked %d of %d finished scans", checked, len(statuses))
+	}
+}
