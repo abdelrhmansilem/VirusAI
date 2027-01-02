@@ -8,23 +8,31 @@
   "prConcurrentLimit": 3,
   "packageRules": [
     {
-      "matchManagers": ["gomod"],
-      "groupName": "go modules"
-    },
-    {
-      "matchManagers": ["npm"],
-      "groupName": "npm dependencies"
-    },
-    {
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "non-major updates"
-    },
-    {
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
     },
     {
-      "matchDepTypes": ["action"],
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "go modules (minor/patch)"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "npm dependencies (minor/patch)"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "go modules (major)"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "npm dependencies (major)"
+    },
+    {
+      "matchManagers": ["github-actions"],
       "groupName": "github actions"
     }
   ],
