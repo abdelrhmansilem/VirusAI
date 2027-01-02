@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/abdelrhmansilem/virusai/db"
 )
@@ -337,5 +338,63 @@ INSERT INTO external_scans (task_id, status, policy, targets) VALUES ($1,'queued
 	}
 	if status != "failed" || !strings.Contains(reason, "never reported a process") {
 		t.Fatalf("stale row = %q/%q, want failed with the no-process reason", status, reason)
+	}
+}
+
+// The case that matters in a container: the engine is killed and stays a zombie
+// because nothing reaps it. A signal-0 check calls that alive, so the row would
+// stay running and the task would stay closed for ever. The state letter is what
+// tells the two apart.
+func TestStrixStartClosesARowWhoseEngineIsAZombie(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed - the bridge cannot be spawned")
+	}
+	f := strixRouteSetup(t)
+
+	// A child of this process: killed but not waited for, so it is a zombie.
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatalf("could not start the throwaway child: %v", err)
+	}
+	zombiePID := child.Process.Pid
+	if err := child.Process.Kill(); err != nil {
+		t.Fatalf("could not kill the throwaway child: %v", err)
+	}
+	t.Cleanup(func() { _ = child.Wait() }) // reap it at the end, not before the assertions
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if state, ok := strixProcState(zombiePID); ok && (state == "Z" || state == "X" || state == "x") {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if state, ok := strixProcState(zombiePID); !ok || (state != "Z" && state != "X" && state != "x") {
+		t.Skipf("the throwaway child is not a zombie here (state=%q ok=%v)", state, ok)
+	}
+	if strixProcessAlive(zombiePID) {
+		t.Fatal("a zombie reads as alive, so a killed engine would keep its task closed")
+	}
+
+	var staleID int64
+	if err := f.db.QueryRow(`
+INSERT INTO external_scans (task_id, status, policy, targets, pid) VALUES ($1,'running','lab-only','["lab.example.test"]',$2) RETURNING id`,
+		f.taskID, zombiePID).Scan(&staleID); err != nil {
+		t.Fatal(err)
+	}
+	code, out := f.post(t, map[string]any{
+		"task_id": f.taskID, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if code != http.StatusAccepted {
+		t.Fatalf("POST = %d: %v, want 202 after the zombie row was closed", code, out)
+	}
+	if pid := intField(out, "pid"); pid > 0 {
+		t.Cleanup(func() { _ = exec.Command("kill", "-9", itoaPID(pid)).Run() })
+	}
+	var status string
+	if err := f.db.QueryRow(`SELECT status FROM external_scans WHERE id=$1`, staleID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "failed" {
+		t.Fatalf("the zombie row is %q, want failed", status)
 	}
 }

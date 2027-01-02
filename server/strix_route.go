@@ -159,7 +159,7 @@ UPDATE external_scans
 SET status=$2, pid=$3, run_dir=$4, started_at=now(),
     finished_at = CASE WHEN $2 = 'running' THEN NULL ELSE now() END,
     error = CASE WHEN $2 = 'running' THEN '' ELSE $5 END
-WHERE id=$1`,
+WHERE id=$1 AND status='queued'`,
 		id, status, pid, runDir, stringField(payload, "outcome")); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -293,11 +293,22 @@ WHERE id=$1 AND status IN ('queued','running')`, id, reason)
 	return err
 }
 
-// strixProcessAlive asks the OS whether a pid exists. A permission error means it
-// exists and is not ours, which is still alive.
+// strixProcessAlive asks the OS whether a pid is a running process.
+//
+// A signal-0 check is not enough: a zombie answers it, and a container whose PID
+// 1 does not reap leaves every finished engine as a zombie - so a dead scan would
+// read as alive for ever and keep its task closed. The kernel's own state letter
+// is the answer, with signal 0 as the fallback on a system without /proc.
 func strixProcessAlive(pid int) bool {
 	if pid <= 0 {
 		return false
+	}
+	if state, ok := strixProcState(pid); ok {
+		switch state {
+		case "Z", "X", "x":
+			return false
+		}
+		return true
 	}
 	proc, err := os.FindProcess(pid)
 	if err != nil {
@@ -308,4 +319,24 @@ func strixProcessAlive(pid int) bool {
 		return true
 	}
 	return errors.Is(err, os.ErrPermission)
+}
+
+// strixProcState is the state letter from /proc/<pid>/stat, or ok=false when the
+// file cannot be read (a system without /proc, or a pid that is gone).
+func strixProcState(pid int) (string, bool) {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return "", false
+	}
+	// The command name is in parentheses and may contain spaces, so the state is
+	// the first field after the last closing paren.
+	idx := strings.LastIndex(string(raw), ")")
+	if idx < 0 || idx+2 >= len(raw) {
+		return "", false
+	}
+	fields := strings.Fields(string(raw[idx+1:]))
+	if len(fields) == 0 {
+		return "", false
+	}
+	return fields[0], true
 }
