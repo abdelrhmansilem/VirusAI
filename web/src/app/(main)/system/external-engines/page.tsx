@@ -51,7 +51,10 @@ export default function ExternalEnginesPage() {
   const [assertion, setAssertion] = React.useState("");
   const [starting, setStarting] = React.useState(false);
   const [startNote, setStartNote] = React.useState("");
-  const [stopNote, setStopNote] = React.useState("");
+  // The stop's answer belongs to the row it is about, so it carries the scan id:
+  // a note under the whole list reads as if it were about the list (from the
+  // #267 review).
+  const [stopNote, setStopNote] = React.useState<{ id: number; text: string } | null>(null);
   const [stopping, setStopping] = React.useState<number | null>(null);
 
   const load = React.useCallback(() => {
@@ -109,18 +112,19 @@ export default function ExternalEnginesPage() {
   const stop = React.useCallback(
     (id: number) => {
       setStopping(id);
-      setStopNote("");
+      setStopNote(null);
       api
         .strixCancelScan(id)
         .then((r) => {
-          setStopNote(
-            r.stopped
+          setStopNote({
+            id: r.id,
+            text: r.stopped
               ? `Scan #${r.id} was stopped with ${r.signal}.`
               : `Scan #${r.id} did not stop after ${r.signal}: ${r.reason || "the engine is still running"}`,
-          );
+          });
           load();
         })
-        .catch((e: unknown) => setStopNote(e instanceof Error ? e.message : "The scan was not stopped"))
+        .catch((e: unknown) => setStopNote({ id, text: e instanceof Error ? e.message : "The scan was not stopped" }))
         .finally(() => setStopping(null));
     },
     [load],
@@ -266,9 +270,6 @@ export default function ExternalEnginesPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {stopNote ? (
-            <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs break-words">{stopNote}</div>
-          ) : null}
           {listsError ? (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {listsError}
@@ -281,25 +282,32 @@ export default function ExternalEnginesPage() {
           ) : (
             <div className="flex flex-col divide-y rounded-md border">
               {scans.map((scan) => (
-                <div key={scan.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                  <Badge variant={scan.is_live ? "default" : "secondary"}>{scan.status}</Badge>
-                  <span className="font-mono text-[11px] text-muted-foreground">#{scan.id}</span>
-                  <Badge variant="outline">policy: {scan.policy}</Badge>
-                  <Badge variant="outline">{scan.target_count} target(s)</Badge>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">
-                    {scan.targets.join(", ")}
-                  </span>
-                  <span className="ml-auto text-[11px] text-muted-foreground">{scan.created_at}</span>
-                  {scan.is_live ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => stop(scan.id)}
-                      disabled={stopping === scan.id}
-                      aria-label={`Stop scan ${scan.id}`}
-                    >
-                      {stopping === scan.id ? <Spinner /> : <SquareIcon />} Stop
-                    </Button>
+                <div key={scan.id} className="flex flex-col gap-1 px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={scan.is_live ? "default" : "secondary"}>{scan.status}</Badge>
+                    <span className="font-mono text-[11px] text-muted-foreground">#{scan.id}</span>
+                    <Badge variant="outline">policy: {scan.policy}</Badge>
+                    <Badge variant="outline">{scan.target_count} target(s)</Badge>
+                    <span className="truncate font-mono text-[11px] text-muted-foreground">
+                      {scan.targets.join(", ")}
+                    </span>
+                    <span className="ml-auto text-[11px] text-muted-foreground">{scan.created_at}</span>
+                    {scan.is_live ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => stop(scan.id)}
+                        disabled={stopping === scan.id}
+                        aria-label={`Stop scan ${scan.id}`}
+                      >
+                        {stopping === scan.id ? <Spinner /> : <SquareIcon />} Stop
+                      </Button>
+                    ) : null}
+                  </div>
+                  {stopNote?.id === scan.id ? (
+                    <div className="rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] break-words">
+                      {stopNote.text}
+                    </div>
                   ) : null}
                 </div>
               ))}
