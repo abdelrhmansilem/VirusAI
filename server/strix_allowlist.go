@@ -54,6 +54,13 @@ func ParseLabAllowlist(entries []string) (LabAllowlist, error) {
 			if err != nil {
 				return a, fmt.Errorf("allowlist entry %q is not a CIDR: %w", entry, err)
 			}
+			// A zero-length prefix is every address. The policy this list serves
+			// is "lab only", and no lab is the whole internet: an entry that
+			// authorizes everything is refused the same way a wildcard is,
+			// because one line of a copied list must not open the fence quietly.
+			if prefix.Bits() == 0 {
+				return a, fmt.Errorf("allowlist entry %q authorizes every address; a lab list takes a narrower prefix", entry)
+			}
 			a.nets = append(a.nets, prefix.Masked())
 			continue
 		}

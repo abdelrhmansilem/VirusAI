@@ -83,6 +83,9 @@ func TestLabAllowlistRefusesEntriesItCannotHonour(t *testing.T) {
 		"https://lab.example.test", // a URL is not a host
 		"10.0.0.0/33",              // not a prefix
 		"not a host",               // a space
+		"0.0.0.0/0",                // every address: no lab is the whole internet
+		"::/0",                     // the same for v6
+		"0.0.0.0/0 # copied",       // still a zero-length prefix, not a comment
 	} {
 		if _, err := ParseLabAllowlist([]string{entry}); err == nil {
 			t.Fatalf("entry %q was accepted", entry)

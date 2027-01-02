@@ -173,9 +173,16 @@ class Allowlist:
                 raise ScopeRefusal("allowlist", "allowlist entry %r is a wildcard; the list takes exact hosts and CIDRs" % (entry,))
             if "/" in entry:
                 try:
-                    networks.append(ipaddress.ip_network(entry, strict=False))
+                    network = ipaddress.ip_network(entry, strict=False)
                 except ValueError as exc:
                     raise ScopeRefusal("allowlist", "allowlist entry %r is not a CIDR: %s" % (entry, exc))
+                # A zero-length prefix is every address. The policy this list
+                # serves is "lab only", and no lab is the whole internet: an
+                # entry that authorizes everything is refused the way a wildcard
+                # is, so one line of a copied list cannot open the fence quietly.
+                if network.prefixlen == 0:
+                    raise ScopeRefusal("allowlist", "allowlist entry %r authorizes every address; a lab list takes a narrower prefix" % (entry,))
+                networks.append(network)
                 continue
             try:
                 hosts.add(normalize_host(entry))
