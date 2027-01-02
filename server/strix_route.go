@@ -123,7 +123,19 @@ VALUES (NULLIF($1,0), 'queued', $2, $3, $4, $5, $6, $7) RETURNING id`,
 	}
 
 	scanID := fmt.Sprintf("scan-%d", id)
-	payload, err := s.callStrixTool(ctx, "scan_start", map[string]any{
+	// 021 T032: the connection that spawns the engine is the one kept, because
+	// the bridge's ownership of a scan is in memory in the process that started
+	// it. A start on a dial-per-call connection would leave the scan unstoppable.
+	s.strixSweepSessions(ctx)
+	session, err := s.strixOpenSession(ctx, id)
+	if err != nil {
+		_, _ = s.m.pg.ExecContext(ctx,
+			`UPDATE external_scans SET status='failed', error=$2, finished_at=now() WHERE id=$1`,
+			id, err.Error())
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	payload, err := session.call(ctx, "scan_start", map[string]any{
 		"scan_id":         scanID,
 		"targets":         req.Targets,
 		"scope_assertion": req.ScopeAssertion,
@@ -133,7 +145,9 @@ VALUES (NULLIF($1,0), 'queued', $2, $3, $4, $5, $6, $7) RETURNING id`,
 	})
 	if err != nil {
 		// The row stays, as failed with the reason: an operator who tried and was
-		// refused by the bridge needs to see that, not an empty answer.
+		// refused by the bridge needs to see that, not an empty answer. Nothing
+		// was started, so nothing is owned: the connection goes.
+		s.strixCloseSession(id)
 		_, _ = s.m.pg.ExecContext(ctx,
 			`UPDATE external_scans SET status='failed', error=$2, finished_at=now() WHERE id=$1`,
 			id, err.Error())
@@ -164,6 +178,11 @@ WHERE id=$1 AND status='queued'`,
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if status != "running" {
+		// The engine is not running, so there is nothing to own: keeping the
+		// connection would only be a bridge process waiting to be swept.
+		s.strixCloseSession(id)
+	}
 
 	writeJSON(w, http.StatusAccepted, strixStartResponse{
 		ID: id, ScanID: scanID, Status: status, Policy: cfg.Policy,
@@ -181,13 +200,20 @@ func (s *Server) callStrixTool(ctx context.Context, name string, args map[string
 	}
 	client, err := connectMCP(ctx, row)
 	if err != nil {
-		return nil, fmt.Errorf("the strix bridge is not reachable: %w", err)
+		return nil, fmt.Errorf("%w: %v", errStrixUnreachable, err)
 	}
 	defer client.Close()
+	return callMCPTool(ctx, client, name, args)
+}
 
+// callMCPTool calls one tool on an already connected bridge. It is split out of
+// callStrixTool so the start can call on the connection it is going to keep
+// (021 T032): a scan's owner is the process that spawned it, so the call that
+// spawns it must be the call on the held connection.
+func callMCPTool(ctx context.Context, client mcpClient, name string, args map[string]any) (map[string]any, error) {
 	tools, err := client.Tools(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("the strix bridge listed no tools: %w", err)
+		return nil, fmt.Errorf("%w: it listed no tools: %v", errStrixUnreachable, err)
 	}
 	full := mcp.ToolName(strixBridgeServerName, name)
 	for _, candidate := range tools {

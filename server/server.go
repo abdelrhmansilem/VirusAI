@@ -56,6 +56,12 @@ type Server struct {
 	jwtMu    sync.RWMutex
 	jwtKey   []byte // HS256 signing key loaded from / generated into keyDir/jwt.key
 
+	// strixSess holds one bridge connection per scan this process started (021
+	// T032). The bridge's ownership of a scan lives in the process that spawned
+	// the engine, so stopping a scan means calling that same process again. The
+	// zero value is usable, so a Server built as a literal still has one.
+	strixSess strixSessionRegistry
+
 	scrubSecrets bool // drop VIRUSAI_PG_DSN and the API keys from the environment once read (binary only)
 
 	setupMu    sync.Mutex
