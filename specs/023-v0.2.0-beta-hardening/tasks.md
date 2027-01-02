@@ -87,9 +87,10 @@
 - [ ] **T040** [P] Terminal default profile by host OS, exposed by the engine; UI stops hardcoding
   `powershell`. Files: `server/ptysession/spec.go:31`, `web/src/stores/project-session-store.ts:32,96`.
   Acceptance: Linux first tab is `bash`; Windows is PowerShell; failed profile shows the reason.
-- [ ] **T041** [P] Port conflict: detect busy 8790/8791 before spawn, dialog with "open running instance"
+- [x] **T041** [P] Port conflict: detect busy 8790/8791 before spawn, dialog with "open running instance"
   and "use free ports". Files: `desktop/src/main/portfinder.ts`, `desktop/src/main/index.ts:35,451`.
   Acceptance: installed + standalone simultaneously produces a dialog, never a silent exit.
+  **Already on main before this list was written (corrected 2027-01-02).** The dialog exists with exactly the three answers the line asks for - `promptPortInUse` (`desktop/src/main/index.ts:promptPortInUse:332`) shows "Open running instance", "Use free ports" and "Quit" - and the call site acts on all three instead of exiting silently: `open` launches the running instance's URL and quits, `free` resolves another port, `quit` stops (`desktop/src/main/index.ts:617`). Detection is split by the question that matters: `isEnginePort` asks whether the port is already *our* engine (adopt it), `isPortAvailable` asks whether it can be bound at all, and only a busy port that is not our engine is a conflict (`desktop/src/main/portfinder.ts:isPortAvailable:6`, `desktop/src/main/portfinder.ts:isEnginePort:23`). The comment at the call site records the two things that used to be wrong: silently moving to a free port, and the first version exiting with nothing on screen. **What this tick does not claim:** there is no automated test - the dialog lives in the Electron main process and this repo has no harness for it - so the acceptance ("installed + standalone simultaneously produces a dialog") rests on reading this code and on a manual run, not on a green check. That manual run is the release gate's (T073/T052), not this line's.
 - [ ] **T042** [P] Installer progress: named stages in the NSIS include; landing page states size and
   duration. Files: `desktop/build/`, `WebLandingPage/index.html`. Acceptance: stage text visible during
   a clean install; page numbers match the measured install.
