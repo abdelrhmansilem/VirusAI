@@ -398,3 +398,27 @@ INSERT INTO external_scans (task_id, status, policy, targets, pid) VALUES ($1,'r
 		t.Fatalf("the zombie row is %q, want failed", status)
 	}
 }
+
+// A task that does not exist is refused as the caller's mistake: a 400 with the
+// id named, not a 500 carrying a foreign-key constraint, and no scan row (from
+// the #267 review).
+func TestStrixStartRefusesAnUnknownTask(t *testing.T) {
+	f := strixRouteSetup(t)
+
+	code, out := f.post(t, map[string]any{
+		"task_id": 999999999, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("start for an unknown task = %d: %v, want 400", code, out)
+	}
+	if msg, _ := out["error"].(string); !strings.Contains(msg, "no task 999999999") {
+		t.Fatalf("refusal = %q, want it to name the missing task", msg)
+	}
+	var rows int
+	if err := f.db.QueryRow(`SELECT count(*) FROM external_scans WHERE task_id=999999999`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("%d scan rows were written for a task that does not exist", rows)
+	}
+}

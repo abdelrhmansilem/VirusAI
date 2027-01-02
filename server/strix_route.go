@@ -77,6 +77,23 @@ func (s *Server) strixStartScanHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, err.Error())
 		return
 	}
+	// A task that does not exist is the caller's mistake, not a server fault: the
+	// scan row has a foreign key to it, so without this the insert fails with a
+	// constraint message and a 500 - an operator reading that cannot tell a typo
+	// from a broken database. Checked after the gate, so a refused scan still
+	// leaves nothing but its violation row.
+	if req.TaskID > 0 {
+		var exists bool
+		if err := s.m.pg.QueryRowContext(ctx,
+			`SELECT EXISTS(SELECT 1 FROM tasks WHERE id=$1)`, req.TaskID).Scan(&exists); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !exists {
+			writeErr(w, http.StatusBadRequest, fmt.Sprintf("no task %d: a scan is started for a task that exists", req.TaskID))
+			return
+		}
+	}
 
 	cfg, err := loadStrixConfig(s.m.pg)
 	if err != nil {
