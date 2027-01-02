@@ -25,6 +25,43 @@ export interface StrixPreflight {
   disabled_reason: string;
 }
 
+// 021 T027: what the panel lists under the preflight. A scan row is the operator's
+// record of what was started and under which policy; an import row is what the
+// importer did with that run's findings, including a refusal.
+export interface StrixScan {
+  id: number;
+  task_id: number;
+  engine: string;
+  status: string;
+  policy: string;
+  mode: string;
+  targets: string[];
+  run_dir: string;
+  error: string;
+  started_by: string;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+  is_live: boolean;
+  target_count: number;
+}
+
+export interface StrixImport {
+  id: number;
+  scan_id: number;
+  source: string;
+  external_key: string;
+  finding_id: number;
+  status: string;
+  reason: string;
+  finding_name: string;
+  severity: string;
+  lifecycle_state: string;
+  created_at: string;
+}
+
 export const strixApi = {
   strixPreflight: () => get<StrixPreflight>("/settings/strix"),
+  strixScans: () => get<{ scans: StrixScan[]; limit: number }>("/strix/scans"),
+  strixImports: () => get<{ imports: StrixImport[]; limit: number }>("/strix/imports"),
 };
