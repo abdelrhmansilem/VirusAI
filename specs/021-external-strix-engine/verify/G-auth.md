@@ -38,6 +38,7 @@ ok  	github.com/abdelrhmansilem/virusai/server	1.349s
 - **`blocked` refuses every one of the five tools**, and `proxied` refuses rather than quietly running direct: `TestStrixPolicyRefusesEveryTool`.
 - **The scope assertion is required before anything runs** (`TestStrixBridgeScanStartRequiresScopeAssertion`), and the scan gate refuses with zero preflight probes for every refusal case - so "no subprocess started" is counted, not assumed.
 - **A private or reserved address is not implicitly local**: it is refused unless it is on the stored allowlist, and the refusal names the kind of address.
+- **One allowlist, two readers**: the Go gate reads the stored rows and the bridge reads a file, so the file is a projection of the store written on registration and again before every start - a removed entry is not served from a stale file.
 - **Fail closed on registration**: no bridge script, no interpreter, no run root, or a config the normaliser refuses registers nothing, and an enabled row that can no longer be rebuilt is disabled rather than left expanding (`TestRegistrationFailsClosedWhenTheConfigBreaks`).
 - **Enabling is a write and only a write**: `TestStrixSettingsWriteRegistersTheBridge` drives `PUT /api/settings/strix` and asserts the registry follows in the same request; `TestStrixSettingsWriteRefusesAnUnknownPolicy` asserts a refused write stores nothing.
 

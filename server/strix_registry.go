@@ -100,9 +100,15 @@ func (s *Server) strixBridgeRow(cfg StrixConfig) (*db.MCPServer, error) {
 		strixBridgeBinaryEnv:        normalized.BinaryPath,
 		strixBridgeMaxConcurrentEnv: fmt.Sprintf("%d", normalized.MaxConcurrent),
 	}
-	if list := strings.TrimSpace(os.Getenv(strixBridgeAllowlist)); list != "" {
-		env[strixBridgeAllowlist] = list
+	// The bridge checks the allowlist against a file, and the Go gate checks it
+	// against the stored rows. Two sources for one fence is how the two disagree,
+	// so the file is derived from the store on every registration and every start:
+	// a projection, never an input an operator edits.
+	listPath, err := s.writeStrixAllowlistFile(runRoot)
+	if err != nil {
+		return nil, err
 	}
+	env[strixBridgeAllowlist] = listPath
 	args, _ := json.Marshal([]string{"-u", script})
 	envJSON, _ := json.Marshal(env)
 	return &db.MCPServer{
@@ -243,4 +249,30 @@ func (s *Server) strixSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		"registered": registered,
 		"reason":     reason,
 	})
+}
+
+// strixAllowlistFile is where the bridge reads the lab allowlist from, inside the
+// run root so it travels with the scans it governs.
+const strixAllowlistFile = ".allowlist"
+
+// writeStrixAllowlistFile projects the stored allowlist into the file the bridge
+// reads, and returns its path.
+func (s *Server) writeStrixAllowlistFile(root string) (string, error) {
+	if s.m == nil || s.m.pg == nil {
+		return "", fmt.Errorf("no database: the allowlist cannot be projected")
+	}
+	entries, err := s.m.pg.LabAllowlistEntries()
+	if err != nil {
+		return "", fmt.Errorf("reading the lab allowlist: %w", err)
+	}
+	path := filepath.Join(root, strixAllowlistFile)
+	body := "# Written by VirusAI from the stored lab allowlist. Edits here are overwritten.\n"
+	if len(entries) > 0 {
+		body += strings.Join(entries, "\n") + "\n"
+	}
+	// 0600: the list is the operator's scope, not a shared file.
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		return "", fmt.Errorf("writing the allowlist for the bridge: %w", err)
+	}
+	return path, nil
 }

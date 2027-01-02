@@ -562,3 +562,61 @@ func TestBridgeConcurrencyLimitSurvivesARestart(t *testing.T) {
 		t.Fatal("a refused start left a run directory behind")
 	}
 }
+
+// A zombie is not a live scan. A fresh bridge counts the run root, and a run
+// directory whose engine was killed but never reaped is exactly what a container
+// leaves behind (nothing reaps, so the process stays in state Z). A signal-0
+// check calls that alive, which would keep the concurrency limit used for ever.
+func TestBridgeDoesNotCountAZombieAsALiveScan(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+
+	// A child of this test process, killed and not waited for: a zombie.
+	child := exec.Command("sleep", "60")
+	if err := child.Start(); err != nil {
+		t.Fatalf("could not start the throwaway child: %v", err)
+	}
+	zombie := child.Process.Pid
+	if err := child.Process.Kill(); err != nil {
+		t.Fatalf("could not kill the throwaway child: %v", err)
+	}
+	t.Cleanup(func() { _ = child.Wait() })
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if body, err := os.ReadFile("/proc/" + strconv.Itoa(zombie) + "/stat"); err == nil {
+			fields := strings.Fields(string(body[strings.LastIndex(string(body), ")")+1:]))
+			if len(fields) > 0 && fields[0] == "Z" {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if body, err := os.ReadFile("/proc/" + strconv.Itoa(zombie) + "/stat"); err != nil {
+		t.Skipf("no /proc here: %v", err)
+	} else if fields := strings.Fields(string(body[strings.LastIndex(string(body), ")")+1:])); len(fields) == 0 || fields[0] != "Z" {
+		t.Skipf("the throwaway child is not a zombie here: %v", fields)
+	}
+
+	// A run directory that looks like a scan whose engine is that zombie.
+	dir := runDir(t, root, "scan-0", map[string]any{"status": "running", "pid": zombie}, nil)
+	writeJSON(t, filepath.Join(dir, "bridge-start.json"), map[string]any{"scan_id": "scan-0", "pid": zombie})
+
+	c := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	c.initialize()
+	text, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if isErr {
+		t.Fatalf("a zombie was counted as a live scan, so the limit refused a real start: %s", text)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(text), &started); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	if started.PID > 0 {
+		t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+	}
+}

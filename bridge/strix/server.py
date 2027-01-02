@@ -439,6 +439,31 @@ def tool_scan_status(arguments):
     return _tool_ok(payload)
 
 
+# The kernel states that mean "this pid is not a running process": a zombie has
+# exited and is waiting to be reaped, and X/x is gone. A container whose PID 1
+# does not reap leaves every finished engine as a zombie, so a signal-0 check
+# alone would call a dead scan alive for ever.
+DEAD_STATES = ("Z", "X", "x")
+
+
+def proc_start_ticks(pid):
+    """Field 22 of /proc/<pid>/stat: when the process started, in clock ticks.
+
+    Compared against the value recorded at spawn, this is what tells our engine
+    apart from an unrelated process that later got the same pid. No clock
+    conversion is involved: the two numbers come from the same counter.
+    """
+    try:
+        with open("/proc/%d/stat" % pid, "r", encoding="utf-8") as handle:
+            fields = handle.read().rsplit(")", 1)[-1].split()
+    except (OSError, IndexError):
+        return None
+    try:
+        return int(fields[19])  # field 22 overall: 20 fields follow the command name
+    except (IndexError, ValueError):
+        return None
+
+
 def proc_state(pid):
     """The kernel's state letter for a pid, or None when it cannot be read."""
     try:
@@ -465,10 +490,10 @@ def pid_alive(pid):
     except ProcessLookupError:
         return False
     except PermissionError:
-        return proc_state(pid) != "Z"
+        return proc_state(pid) not in DEAD_STATES
     except OSError:
         return False
-    return proc_state(pid) != "Z"
+    return proc_state(pid) not in DEAD_STATES
 
 
 def read_pid(run):
@@ -527,6 +552,18 @@ def max_concurrent():
     return value if value > 0 else DEFAULT_MAX_CONCURRENT
 
 
+def start_ticks_of(directory):
+    """The start ticks recorded for a run directory, or None when it has none."""
+    for record_name in ("bridge-start.json", "run.json"):
+        record, _, err = read_json_file(directory, record_name)
+        if err or not isinstance(record, dict):
+            continue
+        value = record.get("start_ticks")
+        if isinstance(value, int) and value > 0:
+            return value
+    return None
+
+
 def live_run_dirs(root):
     """The run directories whose engine is alive, or whose start is still in flight.
 
@@ -568,7 +605,14 @@ def live_run_dirs(root):
             live.append(name)
             continue
         if pid and pid_alive(pid):
-            live.append(name)
+            # A pid that was reused by an unrelated process is not our engine:
+            # the start ticks recorded at spawn are the same counter /proc
+            # reports now, so the comparison needs no clock conversion. A record
+            # written before this field existed has nothing to compare, and is
+            # counted on the pid alone.
+            recorded = start_ticks_of(path)
+            if recorded is None or recorded == proc_start_ticks(pid):
+                live.append(name)
             continue
         if not pid:
             try:
@@ -673,6 +717,7 @@ def spawn_scan(scan_id, targets, scope_assertion):
     record = {
         "scan_id": scan_id,
         "pid": process.pid,
+        "start_ticks": proc_start_ticks(process.pid),
         "pgid": pgid,
         "started_at": started_at,
         "argv": argv,
