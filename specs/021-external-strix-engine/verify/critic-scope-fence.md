@@ -31,10 +31,10 @@ policy that quietly behaves as `lab-only` and lets a direct connection through.
 implemented rather than serving it, and refuses an unknown tool name even when everything else would allow
 it. The bridge's own `check` refuses the same two policies.
 
-**Found:** holds at the gate. **But the gate has no caller**: the Go-side `authorizeStrixTool` is not called
-by anything in the tree, because the tool handlers that would call it arrive with the runner. Today the
-fence that actually guards a subprocess is the bridge's own `check`, and the Go gate is a rule waiting for a
-caller. This is recorded, not hidden - `G-auth.md` says the same.
+**Found:** holds at the gate. **But no production path reaches it:** `authorizeStrixTool` has a caller in
+`authorizeStrixScan`, but no production path calls the scan gate that would - `strixScanGate` is itself
+unwired until T010-T014. Today the fence that actually guards a subprocess is the bridge's own `check`, and
+the Go gate is a rule waiting for a caller. This is recorded, not hidden - `G-auth.md` says the same.
 
 ## Claim 3 - "lab-only means a local lab allowlist"
 
@@ -62,19 +62,26 @@ it can refuse is the one value that describes no lab at all.
 **Checked:** the migration's partial unique index allows one live row per task, and the bridge keeps an
 in-memory ownership registry.
 
-**Found - defect 2 (fixed):** nothing counts the live scans before a spawn. `spawn_scan` checks the run directory it
-is about to create and nothing else, so two `scan_start` calls start two engines; and `max_concurrent` is
-stored in configuration and never reaches the bridge - the registry row passes the run root, the policy, the
-binary and the allowlist, and not the limit. The index is per task, so it does not help across tasks either.
-FR-007 is therefore not implemented, and the task list does not name a task for it.
+**Found at the time of this pass - defect 2 (since fixed, and this is the record of what it was):** nothing
+counted the live scans before a spawn. `spawn_scan` checked the run directory it was about to create and
+nothing else, so two `scan_start` calls started two engines; and `max_concurrent` was stored in
+configuration and never reached the bridge - the registry row passed the run root, the policy, the binary and
+the allowlist, and not the limit. The index is per task, so it did not help across tasks either. FR-007 was
+therefore not implemented at that head, and the task list did not name a task for it.
 
 ## Claim 5 - "a refusal starts nothing and leaves no trace to clean up"
 
 **Would be falsified by:** a refused start that leaves a run directory, an audit row or an owned process.
 
-**Checked:** the refusal tests snapshot the run root before and after, and a refused cancel writes nothing.
+**Checked:** `TestBridgeScanStartRefusedStartsNothing` asserts that an out-of-scope start leaves no run
+directory for it, and `TestBridgeScanStartEnforcesTheConcurrencyLimit` asserts the same for a start refused
+by the limit; the before/after snapshots of a directory belong to other paths - `TestStrixBridgeScanStatusChangesNothing`
+for the status read and `TestStrixBridgeCancelWritesNothing` for a refused cancel, which is where a write
+would actually have something to write.
 
-**Found:** holds.
+**Found:** holds, with one honest limit: the run-root checks are `os.Stat` on the directory that would have
+been created, not a full snapshot of the run root. A refused start that wrote somewhere else would not be
+caught by them, and nothing in the code has a place to write before the directory exists.
 
 ## What this pass did not examine
 
