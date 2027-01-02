@@ -117,7 +117,8 @@ wanted later it is a deliberate refactor with its own spec, not a task here.
 ### T3.5: Dependency Audit CI (FR-13)
 - [ ] Add govulncheck to CI
 - [ ] Add npm audit to CI
-- [ ] Add Renovate config
+- [x] Add Renovate config
+  **Added 2027-01-02.** `renovate.json` at the repository root extends `config:recommended` and then narrows it to this repository's shape: Go modules and npm are grouped separately, a major update waits for approval on the dependency dashboard instead of opening a PR nobody asked for, GitHub Actions are grouped, and vulnerability alerts bypass the weekly schedule because a security fix should not wait for Monday. Three concurrent PRs is the cap, so dependency noise cannot bury review work. **Every grouping rule is disjoint by manager and update type (2027-01-02, from review):** the first version had the manager rules before a bare `minor`/`patch` rule, and Renovate applies the LAST rule that sets an option - so a Go or npm minor/patch would have landed in one shared group, which is the opposite of what the file and this line said. Each rule now matches exactly one (manager, update type) pair, so ordering cannot silently override a grouping. The file is valid JSON (`jq -e .` passes); Renovate itself only runs once the app is enabled on the repository, which is an owner action outside this tree.
 - [ ] Add SBOM generation
 
 ### T3.6: Audit Log Query API (FR-14)
