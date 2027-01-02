@@ -159,6 +159,10 @@ CANCEL_GRACE_SECONDS = 5.0
 # bridge never guesses a home directory, because a guessed root is a root that
 # reads somebody else's scans.
 RUN_ROOT_ENV = "STRIX_BRIDGE_RUN_ROOT"
+# How many scans may run at once (021 FR-007). One by default: a second engine on
+# the same lab at the same time is a different experiment, not a bigger one.
+MAX_CONCURRENT_ENV = "STRIX_BRIDGE_MAX_CONCURRENT"
+DEFAULT_MAX_CONCURRENT = 1
 
 # A scan id names a directory, so it is validated as one: letters, digits, dot,
 # underscore and hyphen, starting with a letter or digit, at most 64 characters.
@@ -505,6 +509,35 @@ def policy():
     return os.environ.get(POLICY_ENV, "").strip()
 
 
+def max_concurrent():
+    """The configured scan limit, or the default when unset or unreadable.
+
+    A value that is not a positive integer falls back to the default rather than
+    meaning "unlimited": a typo must not remove the limit.
+    """
+    raw = os.environ.get(MAX_CONCURRENT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_MAX_CONCURRENT
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_CONCURRENT
+    return value if value > 0 else DEFAULT_MAX_CONCURRENT
+
+
+def running_scans():
+    """The scans this bridge started whose process is still alive."""
+    live = []
+    for scan_id, record in list(OWNED_SCANS.items()):
+        process = record.get("process") if isinstance(record, dict) else None
+        pid = record.get("pid") if isinstance(record, dict) else None
+        if pid is None and isinstance(process, dict):
+            pid = process.get("pid")
+        if isinstance(pid, int) and pid > 0 and pid_alive(pid):
+            live.append(scan_id)
+    return live
+
+
 def spawn_scan(scan_id, targets, scope_assertion):
     """Start one engine run in its own process group, or refuse. Returns (payload, error).
 
@@ -522,6 +555,15 @@ def spawn_scan(scan_id, targets, scope_assertion):
         scope.check(targets, scope_assertion, policy(), allowlist)
     except scope.ScopeRefusal as exc:
         return None, exc.reason
+
+    # 021 FR-007: the limit is checked here, after the scope check and before a
+    # directory exists, so a refusal still starts nothing. Counting the live
+    # registry rather than a stored number is what makes it true after a restart.
+    limit = max_concurrent()
+    live = running_scans()
+    if len(live) >= limit:
+        return None, ("the bridge is running %d scan(s) and the limit is %d (%s); "
+                      "cancel one or raise the limit" % (len(live), limit, MAX_CONCURRENT_ENV))
 
     directory = os.path.join(root, scan_id)
     if os.path.exists(directory):

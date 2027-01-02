@@ -438,3 +438,77 @@ func TestBridgeCancelReleasesOwnershipEvenWhenTheAuditFails(t *testing.T) {
 		t.Fatalf("the stopped scan is still owned: %s", second)
 	}
 }
+
+// 021 FR-007: one scan at a time by default. A second start is refused with the
+// limit named, and nothing is created for it - and the limit is a configuration
+// value, not a constant, so raising it lets the second one through.
+func TestBridgeScanStartEnforcesTheConcurrencyLimit(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+	env := scanEnv(t, root, binDir, allow)
+
+	c := startBridgeEnv(t, env)
+	c.initialize()
+	first, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if isErr {
+		t.Fatalf("the first scan was refused: %s", first)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(first), &started); err != nil {
+		t.Fatalf("payload is not JSON: %s", first)
+	}
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	second, isErr := c.callTool("scan_start", map[string]any{
+		"scan_id": "scan-2", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if !isErr {
+		t.Fatalf("a second scan started while one was running: %s", second)
+	}
+	if !strings.Contains(second, "limit is 1") {
+		t.Fatalf("refusal = %q, want the limit named", second)
+	}
+	if _, err := os.Stat(filepath.Join(root, "scan-2")); err == nil {
+		t.Fatal("a refused start left a run directory behind")
+	}
+}
+
+// The same start is allowed when the operator raised the limit, so the refusal
+// above is the configuration and not a hard-coded one.
+func TestBridgeScanStartHonoursARaisedLimit(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+	env := scanEnv(t, root, binDir, allow)
+	env["STRIX_BRIDGE_MAX_CONCURRENT"] = "2"
+
+	c := startBridgeEnv(t, env)
+	c.initialize()
+	var pids []int
+	for _, id := range []string{"scan-1", "scan-2"} {
+		text, isErr := c.callTool("scan_start", map[string]any{
+			"scan_id": id, "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+		})
+		if isErr {
+			t.Fatalf("%s was refused with the limit raised to 2: %s", id, text)
+		}
+		var started struct {
+			PID int `json:"pid"`
+		}
+		if err := json.Unmarshal([]byte(text), &started); err != nil {
+			t.Fatalf("payload is not JSON: %s", text)
+		}
+		pids = append(pids, started.PID)
+	}
+	for _, pid := range pids {
+		t.Cleanup(func(pid int) func() { return func() { _ = exec.Command("kill", "-9", strconv.Itoa(pid)).Run() } }(pid))
+	}
+	if len(pids) != 2 {
+		t.Fatalf("started %d scans, want two", len(pids))
+	}
+}
