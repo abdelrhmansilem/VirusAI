@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/abdelrhmansilem/virusai/db"
+	"github.com/abdelrhmansilem/virusai/report"
 )
 
 func strixImportFixture(t *testing.T) (*db.DB, *Server, int64, int64) {
@@ -362,5 +363,88 @@ func TestTwoRecordsInOneImport(t *testing.T) {
 	}
 	if ledger != 2 {
 		t.Fatalf("%d ledger rows, want one per record", ledger)
+	}
+}
+
+// 019 T014: a deterministic tool finding enters the candidate ledger, not only
+// the task-scoped findings table. One root cause is one candidate, and the tool
+// is one of its actors - so a second import of the same finding is a second
+// submission, never a second candidate.
+func TestToolFindingEntersCandidate(t *testing.T) {
+	d, s, taskID, scanID := strixImportFixture(t)
+	_ = taskID
+	req := StrixImportRequest{
+		ScanID:  scanID,
+		Records: []StrixImportRecord{completeStrixRecord()},
+		Artifacts: []StrixImportArtifact{
+			{Path: "vulnerabilities.json", SHA256: strings.Repeat("a", 64), Size: 512},
+		},
+	}
+	// The ledger is global across tasks, so this test measures what its own import
+	// added rather than an absolute count: another test's rows for the same
+	// finding must not stand in for this one.
+	rec0 := completeStrixRecord()
+	key0 := db.DedupKey(rec0.CWE, rec0.Host, report.RootCauseKey(rec0.Host, rec0.CWE, rec0.Title))
+	subsFor := func() int {
+		var n int
+		if err := d.QueryRow(`SELECT count(*) FROM ledger_submissions s
+			JOIN candidates c ON c.id = s.candidate_id WHERE c.dedup_key=$1`, key0).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// This test creates a global ledger row; take it away again so repeated runs
+	// do not accumulate candidates for the same finding.
+	t.Cleanup(func() {
+		_, _ = d.Exec(`DELETE FROM candidates WHERE dedup_key=$1`, key0)
+	})
+	before := subsFor()
+	res, err := s.ImportStrixFindings(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := subsFor()
+	if after-before != 1 {
+		t.Fatalf("the import added %d ledger submissions, want 1", after-before)
+	}
+	if res.Created != 1 || res.LedgerLinked != 1 {
+		t.Fatalf("import result = %+v, want one created finding and one ledger submission", res)
+	}
+
+	// The submission is there, with the actor that produced it. The candidate is
+	// looked up by its own dedup key rather than "the newest tool row", so a row
+	// another test left in this database cannot stand in for this finding.
+	rec := completeStrixRecord()
+	key := db.DedupKey(rec.CWE, rec.Host, report.RootCauseKey(rec.Host, rec.CWE, rec.Title))
+	var candidateID int64
+	var actor, role, outcome string
+	if err := d.QueryRow(`
+		SELECT c.id, s.actor, s.role, s.dedup_outcome
+		FROM candidates c JOIN ledger_submissions s ON s.candidate_id = c.id
+		WHERE c.dedup_key=$1 ORDER BY s.id DESC LIMIT 1`, key).
+		Scan(&candidateID, &actor, &role, &outcome); err != nil {
+		t.Fatalf("no ledger submission for the tool finding (key %s): %v", key, err)
+	}
+	if actor != "tool" || role != "tool" {
+		t.Fatalf("submission actor = %q/%q, want tool/tool", actor, role)
+	}
+	_ = outcome
+
+	// The same finding again: a second submission on the same candidate.
+	if _, err := s.ImportStrixFindings(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if second := subsFor(); second-after != 1 {
+		t.Fatalf("the second import added %d submissions, want 1 on the same candidate", second-after)
+	}
+	if _, err := d.SubmissionsFor(context.Background(), candidateID); err != nil {
+		t.Fatal(err)
+	}
+	var candidates int
+	if err := d.QueryRow(`SELECT count(*) FROM candidates WHERE id=$1`, candidateID).Scan(&candidates); err != nil {
+		t.Fatal(err)
+	}
+	if candidates != 1 {
+		t.Fatalf("%d candidates, want 1", candidates)
 	}
 }

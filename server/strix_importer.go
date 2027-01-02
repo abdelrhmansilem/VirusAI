@@ -119,13 +119,18 @@ type StrixImportRequest struct {
 
 // StrixImportResult is what an import did, in the terms the operator asked in.
 type StrixImportResult struct {
-	Created    int      `json:"created"`
-	Duplicates int      `json:"duplicates"`
-	Incomplete int      `json:"incomplete"`
-	Refused    int      `json:"refused"`
-	Linked     int      `json:"linked"`
-	FindingIDs []int64  `json:"finding_ids"`
-	Refusals   []string `json:"refusals"`
+	Created    int `json:"created"`
+	Duplicates int `json:"duplicates"`
+	Incomplete int `json:"incomplete"`
+	Refused    int `json:"refused"`
+	Linked     int `json:"linked"`
+	// LedgerLinked and LedgerRefused are the candidate ledger's answer (019
+	// T014): a deterministic tool finding is submitted there like the three
+	// agent actors, so one root cause is one candidate whatever surfaced it.
+	LedgerLinked  int      `json:"ledger_linked"`
+	LedgerRefused int      `json:"ledger_refused"`
+	FindingIDs    []int64  `json:"finding_ids"`
+	Refusals      []string `json:"refusals"`
 }
 
 // missingFields names the 020 required fields this record does not carry.
@@ -267,8 +272,33 @@ func (s *Server) ImportStrixFindings(ctx context.Context, req StrixImportRequest
 			result.Incomplete++
 		}
 		// 020 dedupe, on the same root-cause key the review path uses (T025).
-		if canonical, err := s.m.pg.LinkRootCause(ctx, id, taskID, report.RootCauseKey(candidate.Host, candidate.VulnClass, candidate.Name)); err == nil && canonical > 0 {
+		rootCause := report.RootCauseKey(candidate.Host, candidate.VulnClass, candidate.Name)
+		if canonical, err := s.m.pg.LinkRootCause(ctx, id, taskID, rootCause); err == nil && canonical > 0 {
 			result.Linked++
+		}
+		// 019 T014: the same finding also enters the candidate ledger, with the
+		// actor that produced it. Without this a deterministic tool finding is a
+		// task-scoped row and nothing else, so the ledger's dedup identity - one
+		// root cause, one candidate, three submissions - would only ever see the
+		// agents. A ledger failure does not undo the finding that was just
+		// created: it is counted and reported, and the import still returns what
+		// it did.
+		evidence := make([]string, 0, len(artifacts))
+		for _, a := range artifacts {
+			evidence = append(evidence, a.Path)
+		}
+		if _, err := s.m.pg.SubmitCandidate(ctx, db.CandidateSubmission{
+			Class:     candidate.VulnClass,
+			Target:    candidate.Host,
+			RootCause: rootCause,
+			Evidence:  evidence,
+			Actor:     "tool",
+			Role:      "tool",
+			Note:      "deterministic tool finding: " + candidate.Name,
+		}); err != nil {
+			result.LedgerRefused++
+		} else {
+			result.LedgerLinked++
 		}
 		s.recordStrixImport(ctx, req.ScanID, record, id, "imported", candidate.Note)
 	}
