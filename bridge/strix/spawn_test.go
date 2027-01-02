@@ -512,3 +512,53 @@ func TestBridgeScanStartHonoursARaisedLimit(t *testing.T) {
 		t.Fatalf("started %d scans, want two", len(pids))
 	}
 }
+
+// The limit has to survive a restart, because the engine does: it runs in its
+// own session and outlives the bridge that started it. Counting this process's
+// memory would report zero live scans the moment the bridge restarts, which is
+// the opposite of the limit - so the count comes from the run root.
+func TestBridgeConcurrencyLimitSurvivesARestart(t *testing.T) {
+	root := t.TempDir()
+	binDir := fakeStrix(t)
+	allow := writeAllowlist(t, "lab.example.test")
+
+	first := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	first.initialize()
+	text, isErr := first.callTool("scan_start", map[string]any{
+		"scan_id": "scan-1", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if isErr {
+		t.Fatalf("the first scan was refused: %s", text)
+	}
+	var started struct {
+		PID int `json:"pid"`
+	}
+	if err := json.Unmarshal([]byte(text), &started); err != nil {
+		t.Fatalf("payload is not JSON: %s", text)
+	}
+	t.Cleanup(func() { _ = exec.Command("kill", "-9", strconv.Itoa(started.PID)).Run() })
+
+	// The bridge dies; the engine, in its own session, does not.
+	if err := first.cmd.Process.Kill(); err != nil {
+		t.Fatalf("could not stop the first bridge: %v", err)
+	}
+	_ = first.cmd.Wait()
+	if !processAlive(started.PID) {
+		t.Fatal("the engine died with the bridge, so this test would prove nothing")
+	}
+
+	second := startBridgeEnv(t, scanEnv(t, root, binDir, allow))
+	second.initialize()
+	refused, isErr := second.callTool("scan_start", map[string]any{
+		"scan_id": "scan-2", "targets": []string{"https://lab.example.test/app"}, "scope_assertion": "lab box",
+	})
+	if !isErr {
+		t.Fatalf("a restarted bridge started a second scan with the limit at 1: %s", refused)
+	}
+	if !strings.Contains(refused, "limit is 1") {
+		t.Fatalf("refusal = %q, want the limit named", refused)
+	}
+	if _, err := os.Stat(filepath.Join(root, "scan-2")); err == nil {
+		t.Fatal("a refused start left a run directory behind")
+	}
+}
