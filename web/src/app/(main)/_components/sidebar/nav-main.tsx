@@ -313,6 +313,14 @@ function NavCollapsibleItem({ item, isActive, defaultOpen, isSubItemActive }: Na
   );
 }
 
+// The badge value is an id, not the words: "soon" reads as "Soon" and
+// "coming-soon" as "Coming soon", so the label lives here rather than in the id.
+const BADGE_LABELS: Record<NavBadge, string> = {
+  new: "New",
+  soon: "Soon",
+  "coming-soon": "Coming soon",
+};
+
 function NavItemBadge({ badge }: { badge?: NavBadge }) {
   if (!badge) {
     return null;
@@ -325,9 +333,10 @@ function NavItemBadge({ badge }: { badge?: NavBadge }) {
         badge === "new" &&
           "border-green-600 text-green-600 peer-hover/menu-button:text-green-600 peer-data-active/menu-button:text-green-600",
         badge === "soon" && "border-muted-foreground text-muted-foreground",
+        badge === "coming-soon" && "border-muted-foreground text-muted-foreground",
       )}
     >
-      {badge}
+      {BADGE_LABELS[badge]}
     </SidebarMenuBadge>
   );
 }

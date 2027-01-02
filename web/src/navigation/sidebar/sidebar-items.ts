@@ -28,7 +28,7 @@ import {
   Wrench,
 } from "lucide-react";
 
-export type NavBadge = "new" | "soon";
+export type NavBadge = "new" | "soon" | "coming-soon";
 
 export interface NavSubItem {
   id: string;
@@ -75,7 +75,10 @@ export const sidebarItems: NavGroup[] = [
       { id: "dashboard", title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
       { id: "chat", title: "Chat", url: "/chat", icon: MessageSquare },
       { id: "tasks", title: "Tasks", url: "/function/tasks", icon: Target },
-      { id: "browser", title: "Browser", url: "/function/browser", icon: Globe },
+      // 023 T043: the pane ships disabled (BROWSER_PANE_DISABLED in
+      // web/src/components/ide/browser-pane.tsx), so the entry says so instead of
+      // reading like a shipped feature.
+      { id: "browser", title: "Browser", url: "/function/browser", icon: Globe, badge: "coming-soon" },
       { id: "terminal", title: "Terminal", url: "/function/terminal", icon: Terminal },
       { id: "proxy", title: "Proxy", url: "/function/proxy", icon: Shield },
       { id: "findings", title: "Findings", url: "/function/findings", icon: Bug },
