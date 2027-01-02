@@ -71,6 +71,13 @@ class AllowlistTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertEqual(refusal(scope.Allowlist.parse, [bad]).check, "allowlist")
 
+    def test_zero_length_prefix_refused(self):
+        # 0.0.0.0/0 is every address: an entry that describes no lab is refused
+        # the way a wildcard is, so a copied list cannot open the fence.
+        for bad in ["0.0.0.0/0", "::/0"]:
+            with self.subTest(bad=bad):
+                self.assertEqual(refusal(scope.Allowlist.parse, [bad]).check, "allowlist")
+
     def test_private_is_not_local(self):
         allow = scope.Allowlist.parse([])
         for addr in ["10.0.0.1", "192.168.1.1", "172.16.0.1", "127.0.0.1", "169.254.169.254", "::1", "fd00::1"]:

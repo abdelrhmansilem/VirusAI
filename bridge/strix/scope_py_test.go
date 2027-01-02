@@ -14,7 +14,7 @@ import (
 // scopeTestCount is how many cases scope_test.py has. A collection that breaks,
 // or a file replaced with an empty class, still exits 0 and prints "Ran 0 tests" -
 // so the count is checked, not just the exit code.
-const scopeTestCount = 19
+const scopeTestCount = 20
 
 func TestBridgeScopePythonTests(t *testing.T) {
 	python, err := exec.LookPath("python3")
