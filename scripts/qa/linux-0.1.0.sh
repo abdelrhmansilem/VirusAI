@@ -117,7 +117,8 @@ issue4_token_in_log() {
 # Issue 5: on Linux the first terminal tab ran PowerShell. The engine is not the
 # culprit - /api/pty/profiles answers "shell" on linux - the client was: the
 # project-session store hardcoded the default tab's profile to "powershell"
-# (web/src/stores/project-session-store.ts:47 on 0.1.0-beta.1). So this reads the
+# (on tag v0.1.0-beta.1 that is lines 32 and 96; on this head the same hardcode is
+# web/src/stores/project-session-store.ts:47). So this reads the
 # web assets the engine serves and looks for that hardcode, and records what the
 # engine itself answers next to it.
 issue5_terminal_profile() {
